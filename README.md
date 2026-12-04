@@ -6,11 +6,14 @@ This repository holds no source. Each plugin's source is in [`capabilities/plugi
 
 ## How Outer reads it
 
-Each [release](https://github.com/OuterMachines/plugins/releases) is one publication of the whole marketplace, tagged `plugins-<date>-<time>` and marked latest. Outer reads its catalog from:
+Plugins follow the same channels as the app. A beta build of Outer reads the beta catalog, and a stable build reads the stable one:
 
-```
-https://github.com/OuterMachines/plugins/releases/latest/download/marketplace.json
-```
+| Channel | Catalog |
+|:--------|:--------|
+| Beta | `https://github.com/OuterMachines/plugins/releases/download/plugins-beta/marketplace.json` |
+| Stable | `https://github.com/OuterMachines/plugins/releases/latest/download/marketplace.json` |
+
+Each beta publication is a pre-release tagged `plugins-<date>-<time>`, and the `plugins-beta` release always holds the newest beta catalog. Promoting to stable builds nothing: it makes a new release marked latest whose catalog names the same files as the beta's.
 
 Files are named by their content and uploaded once. A release holds only the files that changed since the one before, and the catalog names every file by its full address, including files in earlier releases.
 
