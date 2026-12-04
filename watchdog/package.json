@@ -1,0 +1,27 @@
+{
+  "name": "@outer/plugin-watchdog",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Watchdog: a standing agent that catches the problems Tasks raise that nothing above them handled, fixes what it can and passes the rest to the right person.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#watchdog/*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts ."
+  }
+}

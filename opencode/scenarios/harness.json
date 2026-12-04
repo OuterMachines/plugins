@@ -1,0 +1,547 @@
+{
+  "harness": "opencode",
+  "environment": {
+    "models": ["claude-haiku-4-5"],
+    "modelOrigins": ["https://api.anthropic.com"]
+  },
+  "prerequisites": [
+    "Prepared Outer product with the opencode, anthropic, local-computer and merger plugins",
+    "Darwin host with sandbox-exec; the model is the scripted model server and no provider sign-in is used"
+  ],
+  "artifacts": {
+    "harness": "opencode",
+    "modelRoute": "anthropic-api-key/claude-haiku-4-5",
+    "place": "local-computer-sandboxed",
+    "transport": "scripted model through authorized model egress",
+    "findings": [
+      "When an environment stops, opencode serve processes are left alive: 9 after ten standing Tasks, 3 or 4 after the conformance set (seen 2026-10-13). The runner ends them and lists them. Owner: the OpenCode plugin"
+    ]
+  },
+  "configure": {
+    "id": "configure",
+    "lane": "L2",
+    "budgetMs": 180000,
+    "prerequisites": [],
+    "artifacts": {
+      "shows": "A fresh Space runs OpenCode on the scripted model inside local-computer-sandboxed, asking before commands, with every model request held except the Scribe's half-hour and the Reminder's hourly background requests, which are answered at once with a short final message so a background Task does not stay mid-turn. The creator's own unconfined computer, which every new Space is born with, is detached and the Space is read back to show the sandbox is the only place attached before any provider or harness plugin is enabled in it, so no Attempt of any Task or program in it can be placed anywhere else and its standing root cannot be prepared anywhere else"
+    },
+    "requires": ["harness"],
+    "steps": [
+      {
+        "id": "space",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.create",
+          "input": {
+            "body": { "slug": "scenarios", "displayName": "Scenarios" }
+          },
+          "timeoutMs": 60000,
+          "select": "/data/space/id"
+        },
+        "assert": [{ "pointer": "", "expect": { "present": true } }]
+      },
+      {
+        "id": "space-local-computer",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "local-computer" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-local-computer",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "attach-sandbox",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "attach_place",
+              "placeId": "local-computer-sandboxed"
+            }
+          },
+          "timeoutMs": 60000,
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "sandbox-asks",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "configure_place_permissions",
+              "placeId": "local-computer-sandboxed",
+              "choice": "ask_for_approval",
+              "commandRules": []
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "sandbox-default",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "set_default_place",
+              "placeId": "local-computer-sandboxed"
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "detach-own-computer",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "detach_place",
+              "placeId": "local-computer"
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "only-sandbox-attached",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": { "spaceSlug": "scenarios" }
+          },
+          "select": "/data/places"
+        },
+        "retain": "/*/placeId",
+        "assert": [
+          {
+            "pointer": "/*/placeId",
+            "expect": {
+              "equals": [
+                "local-computer-sandboxed",
+                "local-computer-unsafe",
+                "local-computer"
+              ]
+            }
+          },
+          {
+            "pointer": "/*/attached",
+            "expect": { "equals": [true, false, false] }
+          },
+          {
+            "pointer": "/*/isDefault",
+            "expect": { "equals": [true, false, false] }
+          }
+        ]
+      },
+      {
+        "id": "account-anthropic",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "anthropic" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "account-anthropic",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "space-anthropic",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "anthropic" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-anthropic",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "space-opencode",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "opencode" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-opencode",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "scripted-key",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.auth.providers.apiKey.set",
+          "input": {
+            "path": { "providerId": "anthropic" },
+            "body": { "apiKey": "sk-ant-scripted-scenarios" }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "execution-choice",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "select_execution",
+              "choiceId": "[\"opencode\",\"opencode\",\"anthropic-api-key/claude-haiku-4-5\"]"
+            }
+          },
+          "select": "/data/selectedChoiceId"
+        },
+        "assert": [{ "pointer": "", "expect": { "present": true } }]
+      },
+      {
+        "id": "auxiliary-model-rules",
+        "operation": "model.rules",
+        "input": {
+          "rules": [
+            {
+              "id": "opencode-title",
+              "match": {
+                "toolCount": 0,
+                "systemIncludes": "You are a title generator."
+              },
+              "actions": [{ "say": "Scripted scenario" }]
+            },
+            {
+              "id": { "$binding": "harness", "pointer": "/compaction/rule" },
+              "match": {
+                "$binding": "harness",
+                "pointer": "/compaction/request"
+              },
+              "actions": [
+                {
+                  "say": {
+                    "$binding": "harness",
+                    "pointer": "/compaction/reply"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "background-scribe",
+              "match": {
+                "messageIncludes": ["Your trigger \"every-30-minutes\" fired"]
+              },
+              "actions": [{ "say": "Nothing new since the last run." }]
+            },
+            {
+              "id": "background-reminder",
+              "match": {
+                "messageIncludes": ["Your trigger \"every-hour\" fired"]
+              },
+              "actions": [{ "say": "Nothing was forgotten." }]
+            },
+            {
+              "id": "background-raises",
+              "match": { "messageIncludes": ["raised a problem"] },
+              "actions": [{ "say": "Noted." }]
+            }
+          ]
+        },
+        "assert": [
+          { "pointer": "/configured", "expect": { "equals": 5 } },
+          { "pointer": "/appliesTo", "expect": { "equals": "future_requests" } }
+        ]
+      },
+      {
+        "id": "hold-model",
+        "operation": "model.hold",
+        "input": { "enabled": true },
+        "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+      }
+    ]
+  },
+  "bindings": {
+    "contextBudget": {
+      "toolsBytes": 82500,
+      "systemBytes": 8500,
+      "messagesBytes": 13500
+    },
+    "pricing": {
+      "costlyModel": "claude-opus-5-5",
+      "refusalReads": "Today's spending budget (500000 micro-dollars) is used up",
+      "providerId": "anthropic",
+      "routeModelId": "claude-haiku-4-5",
+      "usdMicros": 14250,
+      "inputRateId": "provider-import:models-dev:anthropic:claude-haiku-4-5:freshTokens:base:v1",
+      "outputRateId": "provider-import:models-dev:anthropic:claude-haiku-4-5:outputTokens:base:v1",
+      "cacheReadRateId": "provider-import:models-dev:anthropic:claude-haiku-4-5:reusedTokens:base:v1",
+      "cacheWriteRateId": "provider-import:models-dev:anthropic:claude-haiku-4-5:cacheWriteTokens:base:v1"
+    },
+    "selection": {
+      "processorId": "opencode",
+      "modelRouteRef": {
+        "kind": "model_route",
+        "accessProviderId": "opencode",
+        "routeId": "anthropic-api-key/claude-haiku-4-5"
+      },
+      "reasoning": { "kind": "omit" },
+      "speed": { "kind": "standard" }
+    },
+    "turn": { "toolName": "outer_create_task" },
+    "steer": { "attempt": 1 },
+    "restart": { "attempts": [1, 1] },
+    "home": { "private": "TMPDIR" },
+    "native": {
+      "writePullNew": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull-new.txt",
+              "content": "pull-new"
+            }
+          }
+        ],
+        "path": "scenario-pull-new.txt",
+        "content": "pull-new"
+      },
+      "writePullMine": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull-mine.txt",
+              "content": "pull-mine"
+            }
+          }
+        ],
+        "path": "scenario-pull-mine.txt",
+        "content": "pull-mine"
+      },
+      "writePullOwn": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull.txt",
+              "content": "pull-own"
+            }
+          }
+        ],
+        "path": "scenario-pull.txt",
+        "content": "pull-own"
+      },
+      "writePullFolder": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull.txt",
+              "content": "pull-folder"
+            }
+          }
+        ],
+        "path": "scenario-pull.txt",
+        "content": "pull-folder"
+      },
+      "writeA": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-a.txt",
+              "content": "scenario-a-ok"
+            }
+          }
+        ],
+        "path": "scenario-a.txt",
+        "content": "scenario-a-ok"
+      },
+      "writeB": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-b.txt",
+              "content": "scenario-b-ok"
+            }
+          }
+        ],
+        "path": "scenario-b.txt",
+        "content": "scenario-b-ok"
+      },
+      "readB": {
+        "actions": [
+          {
+            "tool": "read",
+            "input": {
+              "path": "folder/scenario-b.txt",
+              "offset": 1,
+              "limit": 2000
+            }
+          }
+        ],
+        "result": "scenario-b-ok"
+      },
+      "writeC": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-c.txt",
+              "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+            }
+          }
+        ],
+        "path": "scenario-c.txt",
+        "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+      },
+      "readC": {
+        "actions": [
+          {
+            "tool": "read",
+            "input": {
+              "path": "folder/scenario-c.txt",
+              "offset": 1,
+              "limit": 2000
+            }
+          }
+        ]
+      }
+    },
+    "outer": {
+      "checkout": {
+        "actions": [
+          {
+            "tool": "outer_task_files",
+            "input": { "action": "checkout", "folders": "all" }
+          }
+        ]
+      },
+      "merge": {
+        "actions": [
+          { "tool": "outer_task_files", "input": { "action": "merge" } }
+        ]
+      },
+      "settle": {
+        "actions": [
+          { "tool": "outer_update_task", "input": { "action": "settle" } }
+        ]
+      },
+      "message": {
+        "actions": [
+          {
+            "tool": "outer_send_message",
+            "input": { "text": "outer-tool-effect-ok" }
+          }
+        ],
+        "text": "outer-tool-effect-ok"
+      },
+      "createTask": {
+        "actions": [
+          {
+            "tool": "outer_create_task",
+            "input": {
+              "nodes": [
+                {
+                  "key": "child",
+                  "goal": {
+                    "statement": "Produce the child result.",
+                    "details": null
+                  },
+                  "executionSelection": {
+                    "processorId": "opencode",
+                    "modelRouteRef": {
+                      "kind": "model_route",
+                      "accessProviderId": "opencode",
+                      "routeId": "anthropic-api-key/claude-haiku-4-5"
+                    },
+                    "reasoning": { "kind": "omit" },
+                    "speed": { "kind": "standard" }
+                  },
+                  "place": "local-computer-sandboxed"
+                }
+              ]
+            }
+          }
+        ],
+        "goal": "Produce the child result."
+      },
+      "remember": "outer_mcp_memory_remember"
+    },
+    "compaction": {
+      "rule": "opencode-summary",
+      "request": {
+        "messageIncludes": [
+          "Return only the structured summary in the requested format."
+        ]
+      },
+      "usage": { "input": 190000, "output": 200 },
+      "filler": "The first turn is answered at length so that the harness has earlier context to summarize. ",
+      "reply": "## Objective\nAnswer each turn briefly and wait for the next one.\n\n## Requirements\n- Keep answers brief.\n\n## Decisions\n- None.\n\n## Work State\n### Completed\n- Scripted summary: the first turn was answered at length.\n\n### Active\n- None.\n\n### Blocked\n- None.\n\n## Next Move\nWait for the next turn.\n\n## Relevant Files\n- None.\n\n## Important Context\n- None.",
+      "summary": "Scripted summary: the first turn was answered at length."
+    },
+    "space": {
+      "effort": {
+        "modelRouteRef": {
+          "kind": "model_route",
+          "accessProviderId": "opencode",
+          "routeId": "anthropic-api-key/claude-haiku-4-5"
+        },
+        "value": "high"
+      }
+    }
+  },
+  "units": {
+    "conformance": ["opencode-summary-is-asked-in-the-turn-that-needs-it"]
+  },
+  "unsupported": {
+    "pricing/unknown-model-is-unpriced": "OpenCode's route names a model the price table holds, so a reply naming an unknown model is priced at the route's model. route-model-prices-unknown-reply shows that",
+    "kept-session/conversation-after-a-model-change": "The scripted place connects this harness to one model, so the Space's choice has no other model of this harness to move to"
+  }
+}

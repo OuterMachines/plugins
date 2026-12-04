@@ -1,0 +1,822 @@
+export const runtimePackNpmPins = {
+  schemaVersion: "outer.runtime-pack-npm-pins.v1",
+  packageName: "playwright-core",
+  version: "1.64.1",
+  package: {
+    packageName: "playwright-core",
+    integrity:
+      "sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ==",
+    tarballSha256:
+      "sha256:3af03703c967c95037454f2283f709d53ce804a4776d4219d319f5bbcc2a0185",
+    bytes: 3172161,
+    files: [
+      {
+        path: "bin/install_media_pack.ps1",
+        sha256:
+          "sha256:bc20f049badf021e3a53bdb4156603caa5ef482c9a9a251f927605e676a44171",
+        bytes: 174,
+        executable: false,
+      },
+      {
+        path: "bin/install_webkit_wsl.ps1",
+        sha256:
+          "sha256:bc61beda37a808eef27d39ce684baa792f6d17737a25a432b1a84d3b591ab815",
+        bytes: 1464,
+        executable: false,
+      },
+      {
+        path: "bin/reinstall_chrome_beta_linux.sh",
+        sha256:
+          "sha256:dc8c22b9dde76583cece2857575b88094299615f3136a3c598149710c45dee3a",
+        bytes: 1217,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_chrome_beta_mac.sh",
+        sha256:
+          "sha256:a92eaeb4ebcf5633a4e9c981481e14c80764fc81b6fcbc0565398e50ff319433",
+        bytes: 563,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_chrome_beta_win.ps1",
+        sha256:
+          "sha256:b6d9e44742feafb98d5edc56fa20042949973cf30d141a1c5b4fb384096967c5",
+        bytes: 957,
+        executable: false,
+      },
+      {
+        path: "bin/reinstall_chrome_stable_linux.sh",
+        sha256:
+          "sha256:dc72ab3567a4ce43bd8353d4ecf41f1d9c03e870169367cd3ed9043aabf67dd1",
+        bytes: 1212,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_chrome_stable_mac.sh",
+        sha256:
+          "sha256:bb43a96c192a6cc81524ade0264686fff7809c019a89f7db0a9849635879c3be",
+        bytes: 519,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_chrome_stable_win.ps1",
+        sha256:
+          "sha256:3d96c4e2f4ebbb3fad44cf3ba58d9cf90af1c9fb3073e3b27d45a74cf005515b",
+        bytes: 923,
+        executable: false,
+      },
+      {
+        path: "bin/reinstall_msedge_beta_linux.sh",
+        sha256:
+          "sha256:10b26f35dbc2000b94edf1172d803a29c5873a4eb8d523afbc687997b642767e",
+        bytes: 1494,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_msedge_beta_mac.sh",
+        sha256:
+          "sha256:0036d738bc90d686100d81f328ba0003bf07863f5500b792c8da391d149750fa",
+        bytes: 377,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_msedge_beta_win.ps1",
+        sha256:
+          "sha256:b173c378a59f0cc38033cee702de1f44f09276c9b2270d1a650ebe66ee312433",
+        bytes: 874,
+        executable: false,
+      },
+      {
+        path: "bin/reinstall_msedge_dev_linux.sh",
+        sha256:
+          "sha256:00e4947e7a4f8339c6db09c87976d808583c07f9179e4aa7694d88614b82fe95",
+        bytes: 1489,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_msedge_dev_mac.sh",
+        sha256:
+          "sha256:6f899e3b311f742c24ca37ff9e32298e8290514ffc14bf588cc51556a29da4c0",
+        bytes: 372,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_msedge_dev_win.ps1",
+        sha256:
+          "sha256:46f7f98c81cb0abe687d7f4a5afea9b897a38d2a6dd6f6662fbd847f7a22bd51",
+        bytes: 869,
+        executable: false,
+      },
+      {
+        path: "bin/reinstall_msedge_stable_linux.sh",
+        sha256:
+          "sha256:ec0a31a5f09c565e108473a1850895a4458ab00c713ac1de3aa2001912e4668f",
+        bytes: 1507,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_msedge_stable_mac.sh",
+        sha256:
+          "sha256:3af1e893527ff2257aa2dbc3b259a053b92f45c3eadb13e38eba46e87902655d",
+        bytes: 371,
+        executable: true,
+      },
+      {
+        path: "bin/reinstall_msedge_stable_win.ps1",
+        sha256:
+          "sha256:40bb5fcbfcebbbe2ce43c6e736e7c5deefc5be03b6e9c6914423c06ec1f591be",
+        bytes: 856,
+        executable: false,
+      },
+      {
+        path: "browsers.json",
+        sha256:
+          "sha256:2cfd419f71ac6475d81e1301fa86c34cf2a2a6bae2a0da4b5a2b18310216b6bf",
+        bytes: 1135,
+        executable: false,
+      },
+      {
+        path: "cli.js",
+        sha256:
+          "sha256:7c46f799363eee3e0bb7a7d7c870a92316a1601bf6fda780b656df4209542aa9",
+        bytes: 867,
+        executable: true,
+      },
+      {
+        path: "index.d.ts",
+        sha256:
+          "sha256:7a8ec10b0834eb7183e4bfcd929838ac77583828e343211bb73676d1e47f6f01",
+        bytes: 634,
+        executable: false,
+      },
+      {
+        path: "index.js",
+        sha256:
+          "sha256:a58fb2cec4293e7dcf73c58a179898a4f3986666451a19da4e731fa3af63265b",
+        bytes: 697,
+        executable: false,
+      },
+      {
+        path: "index.mjs",
+        sha256:
+          "sha256:3d36e2132d3c8b62397d23f0bb4177336aaee503203ae2a2c90fbeb5bf3317dd",
+        bytes: 1063,
+        executable: false,
+      },
+      {
+        path: "lib/bootstrap.js",
+        sha256:
+          "sha256:39dd64cc9472275d1b25c170fefa2a98353bcca598b741788faac2e6e15fc737",
+        bytes: 5739,
+        executable: false,
+      },
+      {
+        path: "lib/coreBundle.js",
+        sha256:
+          "sha256:829521b67ed7be90c7d6d6098ff39f2241562d47e4ad7ccab13710924a56001d",
+        bytes: 3585406,
+        executable: false,
+      },
+      {
+        path: "lib/entry/cliDaemon.js",
+        sha256:
+          "sha256:062f256fb29a7bf91793a014b9c3f1f9cf2dc6b12e40a8a2ebba88a630ae16a0",
+        bytes: 197,
+        executable: false,
+      },
+      {
+        path: "lib/entry/dashboardApp.js",
+        sha256:
+          "sha256:209962c6eaeef11629f226d6a2ab33ec7a2480754242b6e19590a9e6eb71d126",
+        bytes: 108,
+        executable: false,
+      },
+      {
+        path: "lib/entry/mcp.js",
+        sha256:
+          "sha256:cc87dc0020cb41caebbf04f50e42bc7835b033a6d80e9c3f0a3d0b3dbdf341c7",
+        bytes: 442,
+        executable: false,
+      },
+      {
+        path: "lib/entry/oopBrowserDownload.js",
+        sha256:
+          "sha256:87567cdbd67dd2f50bb232d47d3784701ece7c81e39c0287bb7d1b466b68cf06",
+        bytes: 120,
+        executable: false,
+      },
+      {
+        path: "lib/package.js",
+        sha256:
+          "sha256:9f938e1d44a0dd231b1660ca62f7dae964859b79cbdc370b8542c5d375ca3c05",
+        bytes: 2112,
+        executable: false,
+      },
+      {
+        path: "lib/server/chromium/appIcon.png",
+        sha256:
+          "sha256:6ba994f05c5cf18e22d9b6bef9898fbdec6ad4d4d77f5187d0609cb42d72d01e",
+        bytes: 16565,
+        executable: false,
+      },
+      {
+        path: "lib/server/electron/loader.js",
+        sha256:
+          "sha256:ade9159c9691597140bb2658b85f5055ff3fa7bc5c0e2b6d5532f9fbd46dfdaa",
+        bytes: 5407,
+        executable: false,
+      },
+      {
+        path: "lib/serverRegistry.js",
+        sha256:
+          "sha256:38025f08f335705b099b9f188bf45b5908a56a722825fe895b1e90f56d5595b6",
+        bytes: 57039,
+        executable: false,
+      },
+      {
+        path: "lib/serverRegistry.js.LICENSE",
+        sha256:
+          "sha256:3098a6efcbc11752cbdf6075fa65480f5470f78c8d981fab9c0796dc9a41cefe",
+        bytes: 2982,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/channelSessions.js",
+        sha256:
+          "sha256:6b9c613e87340f48ad7182addd7495a8ff3fbe55feb1bbd0ce04f59f1552e126",
+        bytes: 7087,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/cli.js",
+        sha256:
+          "sha256:3f9694e461ef0d6ebab068fdf3da98e1f3bce7cd4d2c32e667f2d0fb218c6472",
+        bytes: 225,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/help.json",
+        sha256:
+          "sha256:922b302fdf697f32c37d9ac4de453c98f89f8edfc15b1d310fad347107a12bf1",
+        bytes: 44187,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/minimist.js",
+        sha256:
+          "sha256:9430489ebc06fd02231dccfe844516f743e812a9ac4fe8e6748a67718738851c",
+        bytes: 4109,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/output.js",
+        sha256:
+          "sha256:de5701d6dba77b3c77471c3e81ad901dfd1a9122d38f25f5c06fa1356dc002b6",
+        bytes: 12359,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/program.js",
+        sha256:
+          "sha256:c22d2d11c862df198228d9612e6bf6d42d86079d0445f151f0efa9a26d034189",
+        bytes: 16554,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/registry.js",
+        sha256:
+          "sha256:4976cd5b2b3a25572cc1a4b5f055a756dacd4cc1b19d48987ee3253428e759b8",
+        bytes: 6768,
+        executable: false,
+      },
+      {
+        path: "lib/tools/cli-client/session.js",
+        sha256:
+          "sha256:8c3f9aff3fab537771cb560e1bad3e417e16b3315b7a3dc10a305faeca3f6024",
+        bytes: 9650,
+        executable: false,
+      },
+      {
+        path: "lib/tools/dashboard/appIcon.png",
+        sha256:
+          "sha256:38037bcf18c7f9b950da2e1a2d8800d38fb27637ccda293d38368a3704b67f18",
+        bytes: 18945,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/element-attributes.md",
+        sha256:
+          "sha256:bf19aa4671e0a50a0fefa9c790f39124e803060eefe395042b723c29fcb7faa2",
+        bytes: 665,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/playwright-tests.md",
+        sha256:
+          "sha256:c5b0719fef2cfdff50bd744051b2f9afc119775db4b48e9b2882c1cf3886797c",
+        bytes: 1690,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/pr-attachments.md",
+        sha256:
+          "sha256:24b118e74598be72e73e24fe223d295b9099c85b1860a7c8f6e5690c9038fa2a",
+        bytes: 2830,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/request-mocking.md",
+        sha256:
+          "sha256:54e801c9663fc2b6d68ceb058cb1c360724c2499f42acc7852a68e83e5b5f37c",
+        bytes: 2182,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/running-code.md",
+        sha256:
+          "sha256:3029569ed6ddaeffc0b87badde967efdc2973b1677f078830098146eb3b78ebe",
+        bytes: 5913,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/session-management.md",
+        sha256:
+          "sha256:a4f16271f95d3eec7bc56e659d8adbb8f6ad7d603a6fa15efdcdd071a50c6ce3",
+        bytes: 5929,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/storage-state.md",
+        sha256:
+          "sha256:9ac47f9ae4a1aedcd2077f8ac9ab1ba6bee1962cb83ff51adcd36fb6d83b5ec6",
+        bytes: 5198,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/test-generation.md",
+        sha256:
+          "sha256:27ecb11ef647999bd7486695bb1aacc3682097e6bb5742804cb6c8769c2b5364",
+        bytes: 16070,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/tracing.md",
+        sha256:
+          "sha256:ef73e71bee792e341df9cd4f60529c929ade48b538ac76e033f4f20843e8dbda",
+        bytes: 3456,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/references/video-recording.md",
+        sha256:
+          "sha256:1c800b897824cb54394c34265d8ebffdbb530adfc8d612c5d798b667a1799f48",
+        bytes: 9388,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-cli/SKILL.md",
+        sha256:
+          "sha256:49bebc4b652d58860e91d6478fa446645e349ba8556667cc02702645d7ffde0b",
+        bytes: 15662,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-component-testing/references/gallery-spec.md",
+        sha256:
+          "sha256:0ca25dde6112eb379f56eb618585b64dc2dfd13c2f7f956ac7eabbd76a68912b",
+        bytes: 6199,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-component-testing/references/migration.md",
+        sha256:
+          "sha256:bc3a336f7970bb7455fa5a38f937e45b35fb0c18d6c3b9f37916a4ff757b7acc",
+        bytes: 5031,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-component-testing/references/react.md",
+        sha256:
+          "sha256:54af9cc1cdb6d4ccdb8e811c0abb29b960d5c9304f4df7d1dcf9b8df3f973102",
+        bytes: 3115,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-component-testing/references/typing.md",
+        sha256:
+          "sha256:c511025b5c9b02d7f49034a5613c8b478193bf60c90ea6dddb3faf9c6985c82b",
+        bytes: 6883,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-component-testing/references/vue.md",
+        sha256:
+          "sha256:d1b129f126c700702a3c00ad8eb6c86898bc941c29a656c1191eb7230650bf8b",
+        bytes: 3374,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-component-testing/SKILL.md",
+        sha256:
+          "sha256:60f57b31767d562c30cc5332081418c2945f4d9c998efa6e09191333654dd429",
+        bytes: 10404,
+        executable: false,
+      },
+      {
+        path: "lib/tools/skills/playwright-trace/SKILL.md",
+        sha256:
+          "sha256:c76d28244c05a6474f6030213127cd62253208b06430ea2378576f0669db2c9a",
+        bytes: 4862,
+        executable: false,
+      },
+      {
+        path: "lib/tools/utils/extension.js",
+        sha256:
+          "sha256:404ae19e57a7c7c5ed3e6ecf9df26a3fcf95867250732f954823078ccb879e63",
+        bytes: 4689,
+        executable: false,
+      },
+      {
+        path: "lib/tools/utils/socketConnection.js",
+        sha256:
+          "sha256:973c2bea70a1f1445f4673f99e9fa351e50a2ec9fd93d7381b2c41bb4de764dd",
+        bytes: 3317,
+        executable: false,
+      },
+      {
+        path: "lib/utilsBundle.js",
+        sha256:
+          "sha256:75f1431ea7ee00b2b291a0a72d4fa1c07ae04d999f21a00cd03b8f454a5840fc",
+        bytes: 3085095,
+        executable: false,
+      },
+      {
+        path: "lib/utilsBundle.js.LICENSE",
+        sha256:
+          "sha256:1362b7f413c08083af537384162ab69a323d019fe26e0a2cd78536fafd6b9cbf",
+        bytes: 106591,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/codeMirrorModule--QdMvsKi.css",
+        sha256:
+          "sha256:20be824a82832b62cc04642d31da3c609fd280b23f1cdcb1e622c4f40aac5ab8",
+        bytes: 6251,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/codeMirrorModule-CQ8RZGBm.js",
+        sha256:
+          "sha256:56b9c6a50c09dfac28eea5ec3e76c8ae85a26009b20ebac9928959cf3c3312bb",
+        bytes: 307374,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/codicon-DCmgc-ay.ttf",
+        sha256:
+          "sha256:0f1d5219934e96e83b8db162d60b4d8c09b5de1e7d38031cbafe4a3c0f2889c9",
+        bytes: 80340,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/firefox-1bWoP6pv.svg",
+        sha256:
+          "sha256:3f3742d1e78c0db6c2d3531250f70c30675ee5310de32fa89befaf738c54efd0",
+        bytes: 7488,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/firefox-beta-k3eOH_eK.svg",
+        sha256:
+          "sha256:7eab5ffdc25903ba33a7202f7fffa1999f119c7be45a39e9e703c118904f917a",
+        bytes: 9280,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/firefox-nightly-Cp5nfeDT.svg",
+        sha256:
+          "sha256:f311c074b0fa999fcd6b73441301fb54ee87a48ff3bf05f318647928110476da",
+        bytes: 9143,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/index-AwgwcYie.css",
+        sha256:
+          "sha256:82d06f291a7d0860e1b1e1803ab6f2e49c637541779a37168652e10b062b67f9",
+        bytes: 139111,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/index-hRvO4yU2.js",
+        sha256:
+          "sha256:3a05ed0b026442a1459952df25b9a836d4fa1a917838cf6f9357daefc0e42285",
+        bytes: 336491,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/assets/safari-na3_-uQk.svg",
+        sha256:
+          "sha256:80fd72ca5eb8545f1981277b31f4f92951d469d4efebd078e4086b676fe517dc",
+        bytes: 5254,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/index.html",
+        sha256:
+          "sha256:202903aad66040604bc1a0c85615dda4bfc7e6f4a4674e60d9eda4d44f6faea7",
+        bytes: 1078,
+        executable: false,
+      },
+      {
+        path: "lib/vite/dashboard/playwright-logo.svg",
+        sha256:
+          "sha256:511524a1c145819303a18fb71870a4307c3e740f9e9722f7686a2b42b0995b6c",
+        bytes: 5645,
+        executable: false,
+      },
+      {
+        path: "lib/vite/htmlReport/index.html",
+        sha256:
+          "sha256:ce7c098020a0eb9ce10edd416245ea6da50dfeaab18dfd0a2176979d22643be6",
+        bytes: 464,
+        executable: false,
+      },
+      {
+        path: "lib/vite/htmlReport/report.css",
+        sha256:
+          "sha256:d98a244bf950333ade383b109e97d396f970f650b20f2e5ef5ecc2740205dff7",
+        bytes: 100452,
+        executable: false,
+      },
+      {
+        path: "lib/vite/htmlReport/report.js",
+        sha256:
+          "sha256:0ecf5329ce34f0b809753392b8715521c30eeb46e24f7749d2537c06aa5bcea4",
+        bytes: 415889,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/assets/codeMirrorModule--QdMvsKi.css",
+        sha256:
+          "sha256:20be824a82832b62cc04642d31da3c609fd280b23f1cdcb1e622c4f40aac5ab8",
+        bytes: 6251,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/assets/codeMirrorModule-DK72OMRi.js",
+        sha256:
+          "sha256:44cc2e8413f941b4ce136fae229ce375a0bfe15e9f1172dc0deb0230791149f4",
+        bytes: 307374,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/assets/codicon-DCmgc-ay.ttf",
+        sha256:
+          "sha256:0f1d5219934e96e83b8db162d60b4d8c09b5de1e7d38031cbafe4a3c0f2889c9",
+        bytes: 80340,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/assets/index-BZpYJZ-P.css",
+        sha256:
+          "sha256:cc24563b96f286614b88f74da413e9984de263227971c4cdfabe1f73be095514",
+        bytes: 85502,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/assets/index-Cn0mmDuv.js",
+        sha256:
+          "sha256:b57add9e1086d2b7058a66f77a1c19ba8bfbcf1f76831565e7662892c68d601a",
+        bytes: 358646,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/index.html",
+        sha256:
+          "sha256:8338faa7d5856d725400a1c1aa37541bf45ad0e9ca0391b05d622118a47d5bc0",
+        bytes: 1078,
+        executable: false,
+      },
+      {
+        path: "lib/vite/recorder/playwright-logo.svg",
+        sha256:
+          "sha256:6b0a4367bdeab10995bc239278f04c68c10e48adbec15e799e01909a0d66dcb9",
+        bytes: 5033,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/assets/codeMirrorModule-BEB2e8M3.js",
+        sha256:
+          "sha256:0da75d228abc1d8b940aa04ec086570dace7b2e7b2ccc5f4bc16f05e79bdb7d7",
+        bytes: 307393,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/assets/defaultSettingsView-D-g2vrvf.js",
+        sha256:
+          "sha256:554bdef910d18e763118f1221667b809edafba46e29e3f8de4b9dcf21c6b7d79",
+        bytes: 667649,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/assets/urlMatch-L3liM589.js",
+        sha256:
+          "sha256:1bc6321e32d11c31a452bc75896f0b344e6153321854d9f1658818be7f845c16",
+        bytes: 2510,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/assets/xtermModule-B794rD2Z.js",
+        sha256:
+          "sha256:7f3c6bda9e7b6327740dff3b946c68a52027357ef2b14b1ea373aa614cbb7977",
+        bytes: 288730,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/codeMirrorModule.-QdMvsKi.css",
+        sha256:
+          "sha256:20be824a82832b62cc04642d31da3c609fd280b23f1cdcb1e622c4f40aac5ab8",
+        bytes: 6251,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/codicon.DCmgc-ay.ttf",
+        sha256:
+          "sha256:0f1d5219934e96e83b8db162d60b4d8c09b5de1e7d38031cbafe4a3c0f2889c9",
+        bytes: 80340,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/defaultSettingsView.C8BeHuxd.css",
+        sha256:
+          "sha256:278101b68ab48ee6323a6afbf4e0e629324e10e96902a62a0875643a1bba3d94",
+        bytes: 107270,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/index.B_TqY17P.css",
+        sha256:
+          "sha256:08a212fcacae1866f44f065654afcc4c7d03409c68c74b3315c5bda17a0ca003",
+        bytes: 2055,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/index.html",
+        sha256:
+          "sha256:4c168083713c6868f577f492f3d50eecdfbf6235e0b0af421796b7ddd9013bd6",
+        bytes: 2363,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/index.oNry3Hjv.js",
+        sha256:
+          "sha256:87f339e5e169f67633a91e17d9c8f65afb8de66d9b88a4167c79da78f562518d",
+        bytes: 6628,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/manifest.webmanifest",
+        sha256:
+          "sha256:d8540500603a32a39fe7e5a0375dc0f9ebafd11118e06a846db7efc608223ab9",
+        bytes: 429,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/playwright-logo.svg",
+        sha256:
+          "sha256:6b0a4367bdeab10995bc239278f04c68c10e48adbec15e799e01909a0d66dcb9",
+        bytes: 5033,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/snapshot.B_Jk1wbt.js",
+        sha256:
+          "sha256:d4d09e05451d107d8e1a6bbd041405fe518b9fd2833890e4ebaaad83b7f554f5",
+        bytes: 650,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/snapshot.html",
+        sha256:
+          "sha256:c608c8899c95c5a74d3f556e20146c3d852b9df85ae2854c659a7cc773c9b727",
+        bytes: 389,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/sw.bundle.js",
+        sha256:
+          "sha256:d1d6fec6687eb3fd93a8990bd9daa3951422695afffae2382f97f10811cf1c30",
+        bytes: 96737,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/uiMode.CyMfwkXJ.css",
+        sha256:
+          "sha256:fb403cf0b07007bc1d771e29737f7408924da300e2fab8b289a3ef2e8fc08d7b",
+        bytes: 54590,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/uiMode.CYwC_gH1.js",
+        sha256:
+          "sha256:c920eaa161f65b6c0dd431a642c4bdf2e6262ae51335c02d155b187f48c0296c",
+        bytes: 38121,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/uiMode.html",
+        sha256:
+          "sha256:6de2f5db7f7532c30e8b1381752a1daf23facbdef6bea130cef0cfa5a003eb22",
+        bytes: 727,
+        executable: false,
+      },
+      {
+        path: "lib/vite/traceViewer/xtermModule.kHJ-D0s7.css",
+        sha256:
+          "sha256:0dd60056134e6a2994a86b59a1e9789b9f04e92924da109aef8c923acaf08ce5",
+        bytes: 2853,
+        executable: false,
+      },
+      {
+        path: "lib/webp_codec.LICENSE",
+        sha256:
+          "sha256:995c7ee35aceb7666829b7a501ca89c0864e12b493c1174b155774ab1e03d831",
+        bytes: 8841,
+        executable: false,
+      },
+      {
+        path: "lib/webp_codec.wasm",
+        sha256:
+          "sha256:164cd9583a3e4d081f767d3b41ff0a730443dc7535fcc5caff83561463384b79",
+        bytes: 565369,
+        executable: true,
+      },
+      {
+        path: "lib/xdg-open",
+        sha256:
+          "sha256:7d759d54f0d4ce1beeb34ee62c587985b5042374e8de237b0dcb8cd47aa698cf",
+        bytes: 32416,
+        executable: true,
+      },
+      {
+        path: "LICENSE",
+        sha256:
+          "sha256:45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb",
+        bytes: 11601,
+        executable: false,
+      },
+      {
+        path: "NOTICE",
+        sha256:
+          "sha256:6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d",
+        bytes: 254,
+        executable: false,
+      },
+      {
+        path: "package.json",
+        sha256:
+          "sha256:8aa1c9863fa8dea324e674254158cdc79440f4124ef2d84d38053013541cb7d6",
+        bytes: 876,
+        executable: false,
+      },
+      {
+        path: "README.md",
+        sha256:
+          "sha256:d16ff7f8e38fa1fc954f695ad551cdc118d9c9bdd5f3d83203901f4c317d7d7e",
+        bytes: 120,
+        executable: false,
+      },
+      {
+        path: "ThirdPartyNotices.txt",
+        sha256:
+          "sha256:a549d329bad8806fe279f0ecae0fc0270dec7e7c2dc8ec10f90e394f7c32b144",
+        bytes: 676,
+        executable: false,
+      },
+      {
+        path: "types/protocol.d.ts",
+        sha256:
+          "sha256:ccd722dea5eca655cf111348ec27a38a376d467407c4cc763d31514550d04d5d",
+        bytes: 819286,
+        executable: false,
+      },
+      {
+        path: "types/structs.d.ts",
+        sha256:
+          "sha256:c9b9179b7291c8562eb0fb781219ddbdcf36149ebd7bd355e5b4a553d6b60b81",
+        bytes: 2455,
+        executable: false,
+      },
+      {
+        path: "types/types.d.ts",
+        sha256:
+          "sha256:c458c9da21dde7732dd440f4f2f861ec66ef89813955a591157ec30e4a90186e",
+        bytes: 1150893,
+        executable: false,
+      },
+    ],
+    totalBytes: 13656167,
+  },
+  platforms: {},
+} as const

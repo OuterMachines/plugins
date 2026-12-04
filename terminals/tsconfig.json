@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "#terminals/*": ["./src/*.ts"],
+      "#terminals-packs/*": ["./runtime-packs/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "runtime-packs/*.json"]
+}

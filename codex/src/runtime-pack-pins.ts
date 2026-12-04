@@ -1,0 +1,1287 @@
+export const runtimePackNpmPins = {
+  schemaVersion: "outer.runtime-pack-npm-pins.v1",
+  packageName: "@openai/codex",
+  version: "0.174.0",
+  platforms: {
+    "darwin-arm64": {
+      packageName: "@openai/codex",
+      version: "0.174.0-darwin-arm64",
+      integrity:
+        "sha512-ie0JZzv1LN9jfbD8qNHYFSFNKdcaupfzHyxlXEyIpmyImAOq3Hf5Gj0FvQybgPIj7whAbypDM7Ym8ykf2AVANA==",
+      tarballSha256:
+        "sha256:e5a1b67b210b12e19e9c4b2e6d4718900bf11c2807e893f50e18c7fec930c543",
+      bytes: 138086783,
+      files: [
+        {
+          path: "package.json",
+          sha256:
+            "sha256:9c2b9f83b6c08ba1295ea633845ac6040ef76bb212a6650beee902320bad14c0",
+          bytes: 517,
+          executable: false,
+        },
+        {
+          path: "README.md",
+          sha256:
+            "sha256:ba4e1f69ff48386e72a9c5e1edaf76aad64a475c2d51af79ccba6d1128261ba7",
+          bytes: 3334,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/bin/codex",
+          sha256:
+            "sha256:5a636cfee64f3f39399a37ba9808fdeb737c6d90c5534dfa90deab7b8b9126c7",
+          bytes: 279061520,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/bin/codex-code-mode-host",
+          sha256:
+            "sha256:24a9270b23b65f641f97a07ff2c33eee455b9a3be4e5891a716f04414129c3e2",
+          bytes: 59591312,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-package.json",
+          sha256:
+            "sha256:442888c2b5ebc44b40301eadc528f30a9b3c0b3c955a388979fc8279649498dd",
+          bytes: 200,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-path/rg",
+          sha256:
+            "sha256:ec2f4783fe6e36050a8b466c997ebb2046ee2a8555c25c18a08cbdde1362df68",
+          bytes: 3849760,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/bin/codex-voice-host",
+          sha256:
+            "sha256:2fda6174fb7a6bfec0a3d5da0f239b1094d72999493363c7b439d06292bbc2b9",
+          bytes: 10117568,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libffi.8.dylib",
+          sha256:
+            "sha256:31095a6128ad4a0f1b92b752cfaf1bf91aeb0dd54b5f3112275f46d1d697899b",
+          bytes: 136768,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgio-2.0.0.dylib",
+          sha256:
+            "sha256:dbba3a90a04b3f8db4f568575d8502ebcbf595d2673123eba3f04ac012d544fb",
+          bytes: 1903344,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libglib-2.0.0.dylib",
+          sha256:
+            "sha256:435ed442204d063cf160bd63843c7b9baab141ed1495c1f0ca80ac43fa156085",
+          bytes: 1354064,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgmodule-2.0.0.dylib",
+          sha256:
+            "sha256:bc34baa8a380db3bcbe18bd833612aa9d57d9c0cf3eddc0efbb221ee8bdba309",
+          bytes: 68720,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgobject-2.0.0.dylib",
+          sha256:
+            "sha256:d2b9ceb9b6ae5c910948bc282ffb3a2d0f499d29640b4f092921125f180f1cfa",
+          bytes: 417008,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstapp-1.0.0.dylib",
+          sha256:
+            "sha256:bdddca7f8d6039c4ae55db63588269dea3c87b5f7b5bf675756b4d0ed61979b3",
+          bytes: 151984,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstaudio-1.0.0.dylib",
+          sha256:
+            "sha256:cfacc0f8344b56ef3690c974ba91851a021ae7065d09931a3fb9d2b08cb0d578",
+          bytes: 560384,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstbase-1.0.0.dylib",
+          sha256:
+            "sha256:83468d1fa1237509e31766d3f2d145e0dfcbbe807f64758ee5550c8d1d0d21bb",
+          bytes: 520256,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstnet-1.0.0.dylib",
+          sha256:
+            "sha256:e7fa9ef5b92e8929fa776ecefa78eae662365b400eba41bcbb74a15a71215ec7",
+          bytes: 115920,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstpbutils-1.0.0.dylib",
+          sha256:
+            "sha256:5d24de684aafbf0376e4b97931d8c42d16ad45c8c96786d0b6a1b0821673aeef",
+          bytes: 323568,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstreamer-1.0.0.dylib",
+          sha256:
+            "sha256:7e7f6879eb8a1ce5d74caa16260e3155284c9a3885d237a92fd04c14c77ced10",
+          bytes: 1357856,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstrtp-1.0.0.dylib",
+          sha256:
+            "sha256:cc2b3b6c223684f162a94f976c6268d949a136c5bf0c60d9bcaa9f8dc2f8f363",
+          bytes: 222192,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgsttag-1.0.0.dylib",
+          sha256:
+            "sha256:934f65b1ec8ee42853578de19f77d6c407ea478e8ece4174b796d61020fbfe0f",
+          bytes: 283280,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libgstvideo-1.0.0.dylib",
+          sha256:
+            "sha256:f9ba7c4daa3b96af187038919354b6c7b951de24322f4e2ce741887a6a59b28d",
+          bytes: 948944,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libintl.8.dylib",
+          sha256:
+            "sha256:8f56f96169894fb875bfd31978f36bebf865cd0ba612a03b415930b89b21df17",
+          bytes: 50080,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libopus.0.dylib",
+          sha256:
+            "sha256:6a264f4ed9a34cbdadbd2e9fd78acb0896d9ef5b782f96b5b7c4e160aa010b85",
+          bytes: 520480,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libpcre2-8.0.dylib",
+          sha256:
+            "sha256:cc3111f52e5f88622ae0882db224f3af4af4188161d72fe3a55b53560ca05ccd",
+          bytes: 456832,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/lib/libz.1.dylib",
+          sha256:
+            "sha256:050d73739c091516502f3c7aeb39c0a1730d3becd8b728005ccc4e8c40b14ea7",
+          bytes: 139712,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/LGPL-2.1.txt",
+          sha256:
+            "sha256:ad2eec519ebd4b5df86ea84dff24ae3bfa2edea846a703b58902dd221ae375db",
+          bytes: 26431,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/libffi.txt",
+          sha256:
+            "sha256:17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c",
+          bytes: 1132,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/Opus.txt",
+          sha256:
+            "sha256:01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+          bytes: 1945,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/PCRE2.md",
+          sha256:
+            "sha256:197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
+          bytes: 4011,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/proxy-libintl.txt",
+          sha256:
+            "sha256:d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5",
+          bytes: 25292,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/sljit.txt",
+          sha256:
+            "sha256:5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb",
+          bytes: 1444,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/licenses/zlib.txt",
+          sha256:
+            "sha256:e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          bytes: 1002,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/manifest.json",
+          sha256:
+            "sha256:d461a0363947522aba5944df8ab71c38c7e041f9ac4c888047e70b005a0d67ae",
+          bytes: 4637,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/NOTICE.md",
+          sha256:
+            "sha256:40097a1799441051aa0b6645cdc819cceb19be73cdd265eb602aa2b15e0b1f48",
+          bytes: 2403,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstapp.dylib",
+          sha256:
+            "sha256:74ad4dc26e0d91cc63cce99594984140c30455a4cf4c2d4812a776e7c82b1db5",
+          bytes: 49872,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstaudioconvert.dylib",
+          sha256:
+            "sha256:e23f55eafa274ee814dc0c50c31508cc226f27f76d7e29b3e28be4bd35b142e8",
+          bytes: 93344,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstaudioresample.dylib",
+          sha256:
+            "sha256:ef7c84ee88d8cd73cebe14fb58f8219279097a27e7bd3a34f59c10193d37c31f",
+          bytes: 91696,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstcoreelements.dylib",
+          sha256:
+            "sha256:d508a6e88582328fac10d6a76242639973cb421b0fca4283435c0825654582d0",
+          bytes: 458832,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstopus.dylib",
+          sha256:
+            "sha256:8dc5e6f776198578dfba01640bc41d179443caa29ce2a15e070e001c8e7edf4e",
+          bytes: 131120,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstrtp.dylib",
+          sha256:
+            "sha256:f43b639029de1e69d3e9baa0b5613ca0f5664df2f84887515112fd41c24811a3",
+          bytes: 674960,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/plugins/libgstrtpmanager.dylib",
+          sha256:
+            "sha256:8a01993a823f79070e480480ec2b74b2dd1133824ce09f9b814533e3bf9d3e6f",
+          bytes: 538400,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/runtime.json",
+          sha256:
+            "sha256:42f90096d5bf5d54c45b8eb9534ba0f9b10db8654b963d3a1b5fd137fc6f6a35",
+          bytes: 14915,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-apple-darwin/codex-resources/voice/sources.json",
+          sha256:
+            "sha256:5613f37012effc3e28cdad52a7c88b9098aaaf7aae43f3cb7199f55ffbb15908",
+          bytes: 4911,
+          executable: false,
+        },
+      ],
+      totalBytes: 364281950,
+    },
+    "darwin-x64": {
+      packageName: "@openai/codex",
+      version: "0.174.0-darwin-x64",
+      integrity:
+        "sha512-1LyS4j3cZMJ3Hcad2z9nYWw+c/NXBQTlTfbKJJEXtK4scp3ukqBmo8Zy34GGNgm6k83HF9LYBmSxgt+nom6O5g==",
+      tarballSha256:
+        "sha256:c84f3b855c2b282f98830944bab6bf26af89bcc446e296c384f21c4bfe0f1a4b",
+      bytes: 148885797,
+      files: [
+        {
+          path: "package.json",
+          sha256:
+            "sha256:69c74973ec23b49c3abf4c925d3e81fb0a6f7f72985a30e8644ab0c20d0ac2b8",
+          bytes: 513,
+          executable: false,
+        },
+        {
+          path: "README.md",
+          sha256:
+            "sha256:ba4e1f69ff48386e72a9c5e1edaf76aad64a475c2d51af79ccba6d1128261ba7",
+          bytes: 3334,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/bin/codex",
+          sha256:
+            "sha256:eb2f2f803a94c7e2299f79c4fbd08c465bba0c09c6ab9e084f88e43cb4e054a8",
+          bytes: 297903744,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/bin/codex-code-mode-host",
+          sha256:
+            "sha256:2c06bbe14cb8839d53cf60295eb6494d6996d794f3503a9ed806baf1c7e79b80",
+          bytes: 62345824,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-package.json",
+          sha256:
+            "sha256:595ddf7cf83214e2e03c1ae77dcad34d806fca50265c0c410d947d2c03f7eec6",
+          bytes: 199,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-path/rg",
+          sha256:
+            "sha256:d0f30683f6d9bebd4e00b0f1ad753c52682eb7f6b3c643ba8172023220985b23",
+          bytes: 4273072,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/bin/codex-voice-host",
+          sha256:
+            "sha256:9585eac8431d6dbc1296cfe518ed6f016993c0f6f28ddf00831b21bcd8319b44",
+          bytes: 10689392,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libffi.8.dylib",
+          sha256:
+            "sha256:b2b6091b33a830340bbe94332cb935291bdf5a9673007b0c352f6c5b03c4c552",
+          bytes: 77056,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgio-2.0.0.dylib",
+          sha256:
+            "sha256:2b81b08ff1997aee0639058b173fde7ad343535c1e4d53e57fa7a65e542ebb79",
+          bytes: 1845984,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libglib-2.0.0.dylib",
+          sha256:
+            "sha256:4c37987baec3a7db38bcdbc188754320fc7527725987f50b7e747a6aafaba834",
+          bytes: 1344304,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgmodule-2.0.0.dylib",
+          sha256:
+            "sha256:8268d41039748d817d4a62d426d941eface030b1cb5b544fb98b0e996176610a",
+          bytes: 44336,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgobject-2.0.0.dylib",
+          sha256:
+            "sha256:b455d2ec5ef8dbaa2c522724f77452e3e276bf902916025f33ac7778e8b8d943",
+          bytes: 386816,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstapp-1.0.0.dylib",
+          sha256:
+            "sha256:d77946821bb1c448de763155ff77450700b232fc5eb32ef604481ee6b3bd1027",
+          bytes: 119840,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstaudio-1.0.0.dylib",
+          sha256:
+            "sha256:cd7988d3d79de1ae14a184c2a983d08f00278ee6f5efc427fa97ebcbd6002c0d",
+          bytes: 585424,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstbase-1.0.0.dylib",
+          sha256:
+            "sha256:ca30e363927fa52cdb8bee28e2fd454549cffc4531775a677d579e4080fdf791",
+          bytes: 526416,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstnet-1.0.0.dylib",
+          sha256:
+            "sha256:a053a1acbe06a6235e8dc33712ac799fc4903cff72d79d84217062ed6049dd3f",
+          bytes: 92464,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstpbutils-1.0.0.dylib",
+          sha256:
+            "sha256:3aea07f36a462d7ea3dc86dc6de14521113fdc07bc132a1051ea1441776aae74",
+          bytes: 326304,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstreamer-1.0.0.dylib",
+          sha256:
+            "sha256:e83dd121caef9d06b17c68ba6cd626f1b722eeda9f2fe6fadd3e88cb9596f1f8",
+          bytes: 1325680,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstrtp-1.0.0.dylib",
+          sha256:
+            "sha256:ea710bd7c8aec0a328a11e61624371934d02f977156507447ab899beb2b1810c",
+          bytes: 193440,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgsttag-1.0.0.dylib",
+          sha256:
+            "sha256:367bf84b822e8cbe85489ee8d971364d35e6e7e5dc24059e16ee7ef5738ba014",
+          bytes: 267344,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libgstvideo-1.0.0.dylib",
+          sha256:
+            "sha256:41ddb3d1bb05cf182740626a07b0337aa87a27cf0db5e625f2365b46d642bb42",
+          bytes: 928288,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libintl.8.dylib",
+          sha256:
+            "sha256:acb1e457f43b5c05c489a54b800686a1e333b4aebd50cbca48e32e657898ab0f",
+          bytes: 29632,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libopus.0.dylib",
+          sha256:
+            "sha256:75dd4c08b2477d627d92513557fa5ac3ca01a3b300f2a1dbd033b03e5f11b1f4",
+          bytes: 558416,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libpcre2-8.0.dylib",
+          sha256:
+            "sha256:110d9645fabae2bed4ca66349fd86c2d68b2dcec3213d39792f836a2c9907716",
+          bytes: 465312,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/lib/libz.1.dylib",
+          sha256:
+            "sha256:2589469b0ffd319e144545cb1ec115b87266a037e40f1d6f38a8778d828ec138",
+          bytes: 127472,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/LGPL-2.1.txt",
+          sha256:
+            "sha256:ad2eec519ebd4b5df86ea84dff24ae3bfa2edea846a703b58902dd221ae375db",
+          bytes: 26431,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/libffi.txt",
+          sha256:
+            "sha256:17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c",
+          bytes: 1132,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/Opus.txt",
+          sha256:
+            "sha256:01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+          bytes: 1945,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/PCRE2.md",
+          sha256:
+            "sha256:197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
+          bytes: 4011,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/proxy-libintl.txt",
+          sha256:
+            "sha256:d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5",
+          bytes: 25292,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/sljit.txt",
+          sha256:
+            "sha256:5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb",
+          bytes: 1444,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/licenses/zlib.txt",
+          sha256:
+            "sha256:e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          bytes: 1002,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/manifest.json",
+          sha256:
+            "sha256:864b4f2da1983683d77136e64c754161875e0268e23bea679e2e4048af19f808",
+          bytes: 4635,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/NOTICE.md",
+          sha256:
+            "sha256:40097a1799441051aa0b6645cdc819cceb19be73cdd265eb602aa2b15e0b1f48",
+          bytes: 2403,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstapp.dylib",
+          sha256:
+            "sha256:ea80cbea63e66879abb376c926d792880c61254e232f34afa157a3d42b773f51",
+          bytes: 33488,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstaudioconvert.dylib",
+          sha256:
+            "sha256:553682065a9407af28ee95ef06f459950487e31e6176381a2acc7e852a4df795",
+          bytes: 68176,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstaudioresample.dylib",
+          sha256:
+            "sha256:168ec61a7a402920881b9c8a5f32ec9fda6b4ee81ea301c3c10dbc17c0744264",
+          bytes: 62160,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstcoreelements.dylib",
+          sha256:
+            "sha256:af7839700c9950949c14878eb259254df5b5682cc2817445807ef79305262dee",
+          bytes: 450800,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstopus.dylib",
+          sha256:
+            "sha256:9dfb353de9ce066009ef62024a2a0765eb528767dab8d4ff39914718c882d0ab",
+          bytes: 99008,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstrtp.dylib",
+          sha256:
+            "sha256:3a19fbba7b9a4615ed8e8ef52b2ab4a1fc68695165ae5a4ffd54420c72041fb4",
+          bytes: 710688,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/plugins/libgstrtpmanager.dylib",
+          sha256:
+            "sha256:18eee9692dd7e2916419b00c37256d046474673bbd6b30ca6edf3bd5887a742b",
+          bytes: 531696,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/runtime.json",
+          sha256:
+            "sha256:329ff5572816c0cb4cebd4bdbc7a5a9abb5ba3a16e9212d0c058f23de9abcc69",
+          bytes: 14914,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-apple-darwin/codex-resources/voice/sources.json",
+          sha256:
+            "sha256:5613f37012effc3e28cdad52a7c88b9098aaaf7aae43f3cb7199f55ffbb15908",
+          bytes: 4911,
+          executable: false,
+        },
+      ],
+      totalBytes: 386504742,
+    },
+    "linux-arm64": {
+      packageName: "@openai/codex",
+      version: "0.174.0-linux-arm64",
+      integrity:
+        "sha512-CtIXduWiXm0+Nx1W2KAb0dtgs7WFm5acm8Je/eVqLbVqLIqmRCGZh9kMlGo66Uq+55SudhPpwjSTIeFBe/cmzw==",
+      tarballSha256:
+        "sha256:f31e3687226ad881b746dae00d8398c00883c694c69b5f8672bcf1ef0534b4f2",
+      bytes: 155233583,
+      files: [
+        {
+          path: "package.json",
+          sha256:
+            "sha256:e923f34d7fe3a875cb3f00da5578abc4e554489e1f12b9ca5ddb184211a3b831",
+          bytes: 515,
+          executable: false,
+        },
+        {
+          path: "README.md",
+          sha256:
+            "sha256:ba4e1f69ff48386e72a9c5e1edaf76aad64a475c2d51af79ccba6d1128261ba7",
+          bytes: 3334,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/bin/codex",
+          sha256:
+            "sha256:33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7",
+          bytes: 287978912,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/bin/codex-code-mode-host",
+          sha256:
+            "sha256:a3b6ddf0fd15f6d67ece389ff59d3f68813f7bb6d699c76c99cf9e297d6f7f03",
+          bytes: 61860184,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-package.json",
+          sha256:
+            "sha256:cb7e479ff6c3cbb184133634709cc8233a8e160e98a825b04bbdc266636a072a",
+          bytes: 206,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-path/rg",
+          sha256:
+            "sha256:f27e3e91d65cb9c31bbc607444a9d315ad5657ac4f2794991832d5d1f9e8b2f7",
+          bytes: 4400648,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/bwrap",
+          sha256:
+            "sha256:0d784834f1674ff02aee25b42f2cbcfd27c5305863806cd6475d0eac8e33c378",
+          bytes: 529304,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/bin/codex-voice-host",
+          sha256:
+            "sha256:3956aa91fbd7db8f3ae36394e7d4213e4313fec71320d165c51f453a28f86722",
+          bytes: 42222400,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstapp.so",
+          sha256:
+            "sha256:9f0b9335c334b245d7c49bd3baa49b7da9c7769c12fd9e378473fa70420f9b3f",
+          bytes: 7280,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstaudioconvert.so",
+          sha256:
+            "sha256:e20305becd84861ea76dc37bf97faa778247a7ab20831129336e3e66f8aa0745",
+          bytes: 43000,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstaudioresample.so",
+          sha256:
+            "sha256:f555aa74944c1813beebdb05288e704611d39ef2bc2ab9076c06243d389438a4",
+          bytes: 36520,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstcoreelements.so",
+          sha256:
+            "sha256:1254a6bc089817cb758d086734a56bc58e96f0af11cba9d06f763a72ea1b1f38",
+          bytes: 489544,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstopus.so",
+          sha256:
+            "sha256:447ad975af36f4f48e62db025bb9a7f8696315681ae3fd29a954ea83c3a0a936",
+          bytes: 73176,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstrtp.so",
+          sha256:
+            "sha256:17d717a11c0fe042f19bf9b196138886fc19c62f2271e4e2b143d723a4d21fd2",
+          bytes: 789912,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstrtpmanager.so",
+          sha256:
+            "sha256:2a1f0e98ad573621ea1849f2a9a92e2dbcba61a54d9296f99144e2df3e12cb09",
+          bytes: 587632,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libffi.so.8",
+          sha256:
+            "sha256:a18d321afa1e55ce3ad092aa39b3916fd1b26a5e513388d48d36a8cf7b161ddf",
+          bytes: 96960,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgio-2.0.so.0",
+          sha256:
+            "sha256:58b3eb6a7208c313e64c29b1afc187c987a7f80940861a4aadfb6d5f2363d854",
+          bytes: 2673512,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libglib-2.0.so.0",
+          sha256:
+            "sha256:a45cef2e431b846c3cf9d93a971d5fda57d6ae5b47dc16f5a3bc0cb858b34d5e",
+          bytes: 1638232,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgmodule-2.0.so.0",
+          sha256:
+            "sha256:d0b9cdc519c82436b36e604b54e76efa53eab0f7d67c9b937c85bc37d4972b69",
+          bytes: 16656,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgobject-2.0.so.0",
+          sha256:
+            "sha256:8248ca9ee112fdd03e369a7f8f57a0c38b976fdf7139fd03bf07dcf6d08d730a",
+          bytes: 512144,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstallocators-1.0.so.0",
+          sha256:
+            "sha256:18962df0c6ce637287170832d2ee688ff8ecac99263ea52d17f05af825840b56",
+          bytes: 33952,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstapp-1.0.so.0",
+          sha256:
+            "sha256:db4a04dc21857825382996c83337ebff6b030e60c1d242f5d4b3845e9e0fc52e",
+          bytes: 114744,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstaudio-1.0.so.0",
+          sha256:
+            "sha256:890271430ddada3dee5e5c929459b1b156959e9a8e65634576bf745aa5456445",
+          bytes: 625544,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstbase-1.0.so.0",
+          sha256:
+            "sha256:32eaaba430414b99d766125497ee9bc970d3594106c7bcf005d5f87a9ca98ede",
+          bytes: 593264,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstnet-1.0.so.0",
+          sha256:
+            "sha256:9c64f0cdc6646bafbd14f64ba34dfe8aac61d734db7089a6a974e69cdb3ec30b",
+          bytes: 78864,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstpbutils-1.0.so.0",
+          sha256:
+            "sha256:5aa6eacfc1b9372e43e8fad179c51949c0033a915f9d6b8621b70042fc87dd8d",
+          bytes: 358688,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstreamer-1.0.so.0",
+          sha256:
+            "sha256:339ebf1a77273c4523ca5d7df81896715ff94c80b36d15f00d1da500408ab457",
+          bytes: 1764960,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstrtp-1.0.so.0",
+          sha256:
+            "sha256:71ba15543ba1fc0de7acd734580c20327984a3b1076a5a62793265aea99a4130",
+          bytes: 232400,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgsttag-1.0.so.0",
+          sha256:
+            "sha256:7e8b0b6d581c187f64c049a4f009829b54022909abf57ab1bddc5a2a734ee306",
+          bytes: 287296,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libgstvideo-1.0.so.0",
+          sha256:
+            "sha256:ff9bcff0968126ee5dc6479f0d62be96c8469eb7b0b81c76e6e80f1880c0c3ca",
+          bytes: 1108800,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libintl.so.8",
+          sha256:
+            "sha256:f83c750213c321d6d36dfa3b41e74bfba9c5a478d91edc696acbf081d92bdc5d",
+          bytes: 6920,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libopus.so.0",
+          sha256:
+            "sha256:2b7336330a022f182b3fd491ea6d2bae2ba1362e7c23427c8f1534125f6fe435",
+          bytes: 501592,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libpcre2-8.so.0",
+          sha256:
+            "sha256:b94327590d3703e258ff3875d894a9f46dc6d69892acf450b22c225d471978d0",
+          bytes: 413336,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/lib/libz.so.1",
+          sha256:
+            "sha256:83a7f5f2c68eb785d8f8d0a759244052ec994384643a224bf01897301d7cda8e",
+          bytes: 113168,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/LGPL-2.1.txt",
+          sha256:
+            "sha256:ad2eec519ebd4b5df86ea84dff24ae3bfa2edea846a703b58902dd221ae375db",
+          bytes: 26431,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/libffi.txt",
+          sha256:
+            "sha256:17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c",
+          bytes: 1132,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/Opus.txt",
+          sha256:
+            "sha256:01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+          bytes: 1945,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/PCRE2.md",
+          sha256:
+            "sha256:197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
+          bytes: 4011,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/proxy-libintl.txt",
+          sha256:
+            "sha256:d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5",
+          bytes: 25292,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/sljit.txt",
+          sha256:
+            "sha256:5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb",
+          bytes: 1444,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/licenses/zlib.txt",
+          sha256:
+            "sha256:e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          bytes: 1002,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/manifest.json",
+          sha256:
+            "sha256:5e942d39a227fdb8e40a6bf8d483fd5cf7bf0204076a3076f103527d8dad36a3",
+          bytes: 4770,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/NOTICE.md",
+          sha256:
+            "sha256:40097a1799441051aa0b6645cdc819cceb19be73cdd265eb602aa2b15e0b1f48",
+          bytes: 2403,
+          executable: false,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/runtime.json",
+          sha256:
+            "sha256:1ab0b26b62ee40916db4187cbc55287b119f0ca998f8b2591a0e5c2ec826b8a2",
+          bytes: 14536,
+          executable: true,
+        },
+        {
+          path: "vendor/aarch64-unknown-linux-musl/codex-resources/voice/sources.json",
+          sha256:
+            "sha256:5613f37012effc3e28cdad52a7c88b9098aaaf7aae43f3cb7199f55ffbb15908",
+          bytes: 4911,
+          executable: false,
+        },
+      ],
+      totalBytes: 410281476,
+    },
+    "linux-x64": {
+      packageName: "@openai/codex",
+      version: "0.174.0-linux-x64",
+      integrity:
+        "sha512-QLkH+KleMFfkEZpVojdhbJkjSKpVi01CHu43KM8aeQ/prbp+6q1184cs061kFRdpSVI94xnKG85+iVfXAj0L8Q==",
+      tarballSha256:
+        "sha256:8e5c8e15326c377a93e4fc713120dfe3c3bb0f29582ec89d053ac8c36fb29052",
+      bytes: 152999284,
+      files: [
+        {
+          path: "package.json",
+          sha256:
+            "sha256:afa7108d472bce14a51c7318ba6c1ed047245be1d55044a74af6a210f2fe212b",
+          bytes: 511,
+          executable: false,
+        },
+        {
+          path: "README.md",
+          sha256:
+            "sha256:ba4e1f69ff48386e72a9c5e1edaf76aad64a475c2d51af79ccba6d1128261ba7",
+          bytes: 3334,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/bin/codex",
+          sha256:
+            "sha256:3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f",
+          bytes: 292071096,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/bin/codex-code-mode-host",
+          sha256:
+            "sha256:97fccc459ee93f9592217edeb50b203165f7a30792d817afbe5759ce159c02b1",
+          bytes: 58882584,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-package.json",
+          sha256:
+            "sha256:f1b1648ad07a76255d2b37f43508f4b33d84f6450f9c43f5e24f3da4f4e16030",
+          bytes: 205,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-path/rg",
+          sha256:
+            "sha256:a60f4ad2206cb0234c077d9789231fd8a0f9895ff2e2dbbb3d2c944dc14b2613",
+          bytes: 5220648,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/bwrap",
+          sha256:
+            "sha256:512b7d47b27de10e13e86525a03d43c1a85422021b013bb15dc6384ae51f6425",
+          bytes: 492984,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/bin/codex-voice-host",
+          sha256:
+            "sha256:34225f48529cfbb9ed44830e1552f81a8066abc30bfeb95f01c3944282ec1ef1",
+          bytes: 40498256,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstapp.so",
+          sha256:
+            "sha256:72887712d91ae8cad50ac6204509930819e4eaa7d1b91c3fed65fd377e5ba6e4",
+          bytes: 6488,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstaudioconvert.so",
+          sha256:
+            "sha256:2ca13f0a06697bae6e2b6b18b339da927db7b12dd3544a836aefd314421f6516",
+          bytes: 41040,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstaudioresample.so",
+          sha256:
+            "sha256:ffe6b301e2cef3751fab86cac1fe7dd48d4cc392efe6b0aeb606bfb07f490349",
+          bytes: 35248,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstcoreelements.so",
+          sha256:
+            "sha256:7c2fd0eca6dec4bdc02a6ee8afd278b34c3d235ecbe51a5a2d4bb42f5c07261e",
+          bytes: 479464,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstopus.so",
+          sha256:
+            "sha256:6cde7d1e62207e51f566684e650685b2d00aacf82f511f135cd86be8eb1329fb",
+          bytes: 73496,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstrtp.so",
+          sha256:
+            "sha256:978ec52409080873457719214657ecd302abab0bc0bdadaa31e3249adf9e54de",
+          bytes: 759304,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/gstreamer-1.0/libgstrtpmanager.so",
+          sha256:
+            "sha256:17e2082aac035a4d0f9c2cf20139772862bde50c49885031d48b2640130a0f0e",
+          bytes: 563976,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libffi.so.8",
+          sha256:
+            "sha256:9343712fef5adb7f0d00b6f9c96d3b76c7eaed0ff3f96b1db665c221e68c2c7c",
+          bytes: 63088,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgio-2.0.so.0",
+          sha256:
+            "sha256:988b36d6849f7f3c1a62df42c9e928b541d43071bd840d846fa8f2f345d1db9f",
+          bytes: 2336176,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libglib-2.0.so.0",
+          sha256:
+            "sha256:921573dcea11a62ed7efb1e482779206b4b33a81ce5ad4fad93893c786f31f65",
+          bytes: 1520592,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgmodule-2.0.so.0",
+          sha256:
+            "sha256:5fbdaedac52d9055de8c74a93f9c2dc4d4acb1d3c32da061caba41bcaba0ed7b",
+          bytes: 15736,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgobject-2.0.so.0",
+          sha256:
+            "sha256:47a49166027bd52d07f9566263a405f07ee3f74c8104b46be0e79a2d842fcd34",
+          bytes: 455408,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstallocators-1.0.so.0",
+          sha256:
+            "sha256:b18acc79c898aabd2f4218b8a5b5f4a644be643bc90aa04b5f4df6fce1ea01c8",
+          bytes: 30352,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstapp-1.0.so.0",
+          sha256:
+            "sha256:1b930621d3896fc01be57967b7b59bac6f66aa71dd65d144548c73ab95ab4b52",
+          bytes: 106128,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstaudio-1.0.so.0",
+          sha256:
+            "sha256:aa5a3ec690dd75ad6f115009d76ad359b0548cd247fd0aec99aeab6fcb1cbf1b",
+          bytes: 637664,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstbase-1.0.so.0",
+          sha256:
+            "sha256:2ad38fe9b6cec54c450d104ba065ed94318245f124e8d7fe2e496e3844c7ce6b",
+          bytes: 573472,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstnet-1.0.so.0",
+          sha256:
+            "sha256:a812a754f30e7b00e65ecb8cb11468bebca7a7d8ff48136a2de32f0eaab3c9b8",
+          bytes: 74160,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstpbutils-1.0.so.0",
+          sha256:
+            "sha256:e10005c713b1cc132bc2ebf24dade0db9246f505fa9216860ebd20b282c82178",
+          bytes: 323208,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstreamer-1.0.so.0",
+          sha256:
+            "sha256:b83a0d8b0442a63304119a5ec1b8e9d343aa06b1ed68faa6167fe57fc4a5106e",
+          bytes: 1582984,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstrtp-1.0.so.0",
+          sha256:
+            "sha256:75db39c628dffa5ab1acd5b7cab7987ffacfae68c6a4862b10ffff50484bf53f",
+          bytes: 211696,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgsttag-1.0.so.0",
+          sha256:
+            "sha256:c10ef1c3571f0a910d1e1a7acbea0f0a08b9e6730c88e5da37a53de7893a0dba",
+          bytes: 273992,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libgstvideo-1.0.so.0",
+          sha256:
+            "sha256:904eb42d41d78b88eff0cfdbcd4eb1a1af963688c9d74fca66e8faa2a399795d",
+          bytes: 1006016,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libintl.so.8",
+          sha256:
+            "sha256:52508cf6dadff7cc431dd76d1f36754eb4184f56a49f93442f1a48bcb240df20",
+          bytes: 6304,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libopus.so.0",
+          sha256:
+            "sha256:3c4630dba9d75aa38af81fc331d3c7374933e76541bdfbe4336bd0942750f31e",
+          bytes: 563184,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libpcre2-8.so.0",
+          sha256:
+            "sha256:6d589f935f093df4fbcebf01b7f8afa997378f4a4ac5fd0a76e0c5f604af64b7",
+          bytes: 441864,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/lib/libz.so.1",
+          sha256:
+            "sha256:7088b2cc0f2812f6617666d851bd779925de4350a87ef0a288bbedda87e76083",
+          bytes: 110112,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/LGPL-2.1.txt",
+          sha256:
+            "sha256:ad2eec519ebd4b5df86ea84dff24ae3bfa2edea846a703b58902dd221ae375db",
+          bytes: 26431,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/libffi.txt",
+          sha256:
+            "sha256:17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c",
+          bytes: 1132,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/Opus.txt",
+          sha256:
+            "sha256:01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+          bytes: 1945,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/PCRE2.md",
+          sha256:
+            "sha256:197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
+          bytes: 4011,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/proxy-libintl.txt",
+          sha256:
+            "sha256:d245807f90032872d1438d741ed21e2490e1175dc8aa3afa5ddb6c8e529b58e5",
+          bytes: 25292,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/sljit.txt",
+          sha256:
+            "sha256:5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb",
+          bytes: 1444,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/licenses/zlib.txt",
+          sha256:
+            "sha256:e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+          bytes: 1002,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/manifest.json",
+          sha256:
+            "sha256:0930337e13816ffa35c7cf93e327da32188810951662cc88614a6a38a0131993",
+          bytes: 4768,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/NOTICE.md",
+          sha256:
+            "sha256:40097a1799441051aa0b6645cdc819cceb19be73cdd265eb602aa2b15e0b1f48",
+          bytes: 2403,
+          executable: false,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/runtime.json",
+          sha256:
+            "sha256:1d985a135055936c8e5fc39e527b1bc022593a2cb860323706f974095e3323b7",
+          bytes: 13941,
+          executable: true,
+        },
+        {
+          path: "vendor/x86_64-unknown-linux-musl/codex-resources/voice/sources.json",
+          sha256:
+            "sha256:5613f37012effc3e28cdad52a7c88b9098aaaf7aae43f3cb7199f55ffbb15908",
+          bytes: 4911,
+          executable: false,
+        },
+      ],
+      totalBytes: 409548050,
+    },
+  },
+} as const

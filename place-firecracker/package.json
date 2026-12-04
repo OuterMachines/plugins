@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-place-firecracker",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Spawns Firecracker VMs for Tasks on Linux computers with KVM.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build:managed-guest-image": "bun --conditions=development scripts/build-managed-guest-image.ts",
+    "build:privileged-worker": "bun build --compile --target=bun-linux-$(bun -p process.arch) --conditions=development scripts/privileged-broker-worker.ts --outfile dist/privileged-worker",
+    "request:privileged-broker": "bun --conditions=development scripts/request-privileged-broker.ts",
+    "install:privileged-broker": "bun --conditions=development scripts/install-privileged-broker.ts",
+    "build:privileged-broker": "bun --conditions=development scripts/build-privileged-broker.ts --architecture $(bun -p process.arch) --output dist/privileged-broker",
+    "fetch:managed-guest-inputs": "bun --conditions=development scripts/fetch-managed-guest-inputs.ts",
+    "fetch:release-server": "bun --conditions=development scripts/fetch-release-server-bundle.ts"
+  },
+  "imports": {
+    "#firecracker/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./place-driver": {
+      "types": "./src/place-driver.ts",
+      "development": "./src/place-driver.ts",
+      "default": "./dist/place-driver.mjs"
+    },
+    "./administrator": {
+      "types": "./src/administrator.ts",
+      "development": "./src/administrator.ts",
+      "default": "./dist/administrator.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/exec-server": "workspace:*",
+    "@outer/place-kernel": "workspace:*",
+    "@outer/services": "workspace:*",
+    "effect": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@outer/process-environment": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/utils": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "@outer/plugin-place-apple-virtualization": "workspace:*"
+  },
+  "outerPlugin": true
+}

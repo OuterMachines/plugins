@@ -1,0 +1,711 @@
+{
+  "id": "claude-message-to-a-self-woken-task-is-answered",
+  "lane": "L2",
+  "budgetMs": 242000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Claude Task works in the sandbox with a CI runner the unit joins to the Space among its places. Its Bash runs a 12-second command on the runner, a message reaches the Task while the command runs, so Claude Code moves the call to its background, and the model ends its turn. When the command ends, Claude Code's notice of it starts the second Attempt, and the person sends the Task a message while the model holds Claude Code's own request about the notice. The message is taken into that Attempt: the model is asked again with the person's message and the notice of the call together, the agent's answer ends the second Attempt, and the Task is not failed and starts no third Attempt. The runner's job then ends and its token is revoked",
+    "guards": "A fault that reached main, found on 2026-12-02: a person's message to a Claude Task whose Attempt Claude Code had started with a query of its own, about the notice of a call it had moved to its background, made Claude Code end that query to take the message, and the result of the ended query, naming none of the turn's messages, ended the turn: the Attempt and the Task ended failed with \"[ede_diagnostic] result_type=user\", and Claude Code asked the model about the message outside any turn, which Outer refused"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "swm-token",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.placeTokens.create",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "address": "127.0.0.1"
+          }
+        },
+        "select": "/data"
+      },
+      "assert": [
+        {
+          "pointer": "/token/state",
+          "expect": {
+            "equals": "live"
+          }
+        },
+        {
+          "pointer": "/secret",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-runner",
+      "operation": "env.place-runner",
+      "input": {
+        "runner": "swm-1",
+        "start": {
+          "token": {
+            "$binding": "swm-token",
+            "pointer": "/secret"
+          },
+          "variables": {
+            "GITHUB_REPOSITORY": "acme/selfwake",
+            "GITHUB_RUN_ID": "5252",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_SHA": "abc123"
+          },
+          "timeout": "30m"
+        }
+      },
+      "retain": "/state",
+      "assert": [
+        {
+          "pointer": "/state",
+          "expect": {
+            "equals": "running"
+          }
+        },
+        {
+          "pointer": "/refused",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-place",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "users.me.spaces.joinedPlaces.list",
+          "input": {
+            "path": {
+              "spaceSlug": "scenarios"
+            }
+          },
+          "select": "/data/places",
+          "filter": {
+            "pointer": "/labels/GITHUB_RUN_ID",
+            "equals": "5252"
+          }
+        },
+        "pointer": "/0/state",
+        "expect": {
+          "equals": "running"
+        },
+        "timeoutMs": 10000
+      },
+      "retain": "/0/placeId",
+      "assert": [
+        {
+          "pointer": "/0/name",
+          "expect": {
+            "equals": "selfwake run 5252"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "swm-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "swm-task",
+                "goal": {
+                  "statement": "Run the long command on the joined machine. [swm]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "places": {
+                  "list": [
+                    {
+                      "placeId": "local-computer-sandboxed"
+                    },
+                    {
+                      "placeId": {
+                        "$binding": "swm-place"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "swm-task"
+        },
+        "match": {
+          "messageIncludes": ["[swm]"]
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "swm-in-the-sandbox",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "swm-task"
+        }
+      },
+      "retain": "/attempt/placeId",
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-warm",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "swm-first"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "echo swm-$(echo warm)",
+              "place": {
+                "$binding": "swm-place"
+              }
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-warmed",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "swm-task"
+        },
+        "match": {
+          "messageIncludes": ["swm-warm"]
+        },
+        "timeoutMs": 60000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "swm-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "swm-warmed"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "echo swm-start; sleep 12; echo swm-$(echo end)",
+              "description": "Long install",
+              "timeout": 120000,
+              "place": {
+                "$binding": "swm-place"
+              }
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-command-starts",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["never-present-swm-command-starts"]
+        },
+        "timeoutMs": 3000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-message",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "turns.submit",
+        "input": {
+          "body": {
+            "idempotencyKey": "swm-message",
+            "to": {
+              "kind": "task",
+              "taskId": {
+                "$binding": "swm-task"
+              }
+            },
+            "submission": {
+              "kind": "prompt",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "swm-message-arrives"
+                }
+              ]
+            },
+            "requestedAt": "2026-12-02T00:00:00.000Z"
+          }
+        },
+        "select": "/data/outcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "present": true
+          }
+        }
+      ],
+      "retain": "/kind"
+    },
+    {
+      "id": "swm-moved",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "swm-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "swm-message-arrives",
+            "was moved to the background as task"
+          ]
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "swm-turn-ends",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "swm-moved"
+        },
+        "actions": [
+          {
+            "say": "The install goes on in the background."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-first-attempt-ends",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "swm-task"
+              }
+            }
+          },
+          "select": "/data/task/attempts/0/status"
+        },
+        "pointer": "",
+        "expect": {
+          "equals": "completed"
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "completed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-woken",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "swm-task"
+        },
+        "match": {
+          "messageIncludes": ["swm-end"]
+        },
+        "timeoutMs": 40000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "swm-woken-attempt",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "swm-task"
+        }
+      },
+      "retain": "/attempt/number",
+      "assert": [
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 2
+          }
+        },
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-person",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "turns.submit",
+        "input": {
+          "body": {
+            "idempotencyKey": "swm-person",
+            "to": {
+              "kind": "task",
+              "taskId": {
+                "$binding": "swm-task"
+              }
+            },
+            "submission": {
+              "kind": "prompt",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "swm-person-after-wake"
+                }
+              ]
+            },
+            "requestedAt": "2026-12-02T00:00:00.000Z"
+          }
+        },
+        "select": "/data/outcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "present": true
+          }
+        }
+      ],
+      "retain": "/kind"
+    },
+    {
+      "id": "swm-answered-in-that-attempt",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "swm-task"
+        },
+        "match": {
+          "messageIncludes": ["swm-person-after-wake", "swm-end"]
+        },
+        "timeoutMs": 15000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "swm-still-the-second",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "swm-task"
+        }
+      },
+      "retain": "/attempt/number",
+      "assert": [
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 2
+          }
+        },
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-reply",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "swm-answered-in-that-attempt"
+        },
+        "actions": [
+          {
+            "say": "swm-reply-to-the-person"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-turn-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "swm-task"
+              }
+            }
+          },
+          "select": "/data/task/attempts/1/status"
+        },
+        "pointer": "",
+        "expect": {
+          "equals": "completed"
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "completed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-no-more",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "swm-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 4000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-not-failed",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "swm-task"
+            }
+          }
+        },
+        "select": "/data/task"
+      },
+      "retain": "/status",
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempts",
+          "expect": {
+            "length": 2
+          }
+        },
+        {
+          "pointer": "/attempts/1/settlement/terminalOutcome/summary",
+          "expect": {
+            "equals": "swm-reply-to-the-person"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-job-ends",
+      "operation": "env.place-runner",
+      "input": {
+        "runner": "swm-1",
+        "stop": "job_ends"
+      },
+      "retain": "/state",
+      "assert": [
+        {
+          "pointer": "/state",
+          "expect": {
+            "equals": "exited"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swm-revoke",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.placeTokens.revoke",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios",
+            "tokenId": {
+              "$binding": "swm-token",
+              "pointer": "/token/tokenId"
+            }
+          }
+        },
+        "select": "/data/state"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "revoked"
+          }
+        }
+      ]
+    }
+  ]
+}

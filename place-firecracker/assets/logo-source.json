@@ -1,0 +1,6 @@
+{
+  "asset": "firecracker.svg",
+  "source": "https://firecracker-microvm.github.io/img/logo-icon@3x.png",
+  "retrieved": "2026-10-06",
+  "treatment": "Original upstream image embedded in a square SVG with background and padding; aspect ratio preserved."
+}

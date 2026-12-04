@@ -1,0 +1,191 @@
+{
+  "schemaVersion": "outer.runtime-pack-provision.v1",
+  "packId": "browse.relay",
+  "version": "0.3.0",
+  "provider": {
+    "providerId": "browse"
+  },
+  "managedTargets": [
+    {
+      "target": {
+        "platform": "linux",
+        "architecture": "arm64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "@opencode/browse-linux-arm64",
+        "version": "0.3.0",
+        "integrity": "sha512-Wsqtfuwny36jcKi95PSijhEHCdkO0hEP0y7I7Y0t9RvXki0Kxl3DAMvKf/Mmh9hS7q45d5iDnVXea/qvkCFlng==",
+        "tarballSha256": "sha256:d08df521497962f355aec443f225610026ce83cbf220a7d749b0857d04200a21",
+        "bytes": 3714514
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b",
+          "bytes": 1065,
+          "executable": false
+        },
+        {
+          "path": "bin/browse",
+          "sha256": "sha256:c2b9adf1e97c452d905c7036e5a27d022db6c605dcb0e5e88f9c1913543d1bfd",
+          "bytes": 6964544,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:d39afdfb804d6ee6a5b1b87bac61c907c6157c2c0ec16fc158db3181e2a4e79e",
+          "bytes": 399,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "browse",
+          "path": "bin/browse",
+          "kind": "executable"
+        }
+      ],
+      "totalBytes": 6966008
+    },
+    {
+      "target": {
+        "platform": "linux",
+        "architecture": "x64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "@opencode/browse-linux-x64",
+        "version": "0.3.0",
+        "integrity": "sha512-TFIoMMh2BbHyHpkDya/cJ6iXZxufyHH0XMwCLUCdc4ycuWMR6Rzb6YxLnAxS8L7AGgExpmndUDuDEbMzFvuZGA==",
+        "tarballSha256": "sha256:7cafca77addf32d9934d01a27471934674273c41a384ae9619bcc22a61d95a80",
+        "bytes": 3891405
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b",
+          "bytes": 1065,
+          "executable": false
+        },
+        {
+          "path": "bin/browse",
+          "sha256": "sha256:221f6c51789668c9793538f08e3dff8ab35df291b27b0a504f72660ae535d2bf",
+          "bytes": 8297800,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:0f5a65706586714d3ec6b736fa0662e6e368399fd86f5ec343ed092aaf1b7da6",
+          "bytes": 393,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "browse",
+          "path": "bin/browse",
+          "kind": "executable"
+        }
+      ],
+      "totalBytes": 8299258
+    },
+    {
+      "target": {
+        "platform": "darwin",
+        "architecture": "arm64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "@opencode/browse-darwin-arm64",
+        "version": "0.3.0",
+        "integrity": "sha512-P0oRQ/Eebsdoz6YarL78UBK8n7NyGhCK11s0gdcVvA138gMzyE5B9E8y9MaIBhR4Vo+bny28xq8ax6CNDS4e4w==",
+        "tarballSha256": "sha256:df18cfceac7eea9b3992942d3c493000342d728ac71d81699507da1bd68ab01a",
+        "bytes": 3277851
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b",
+          "bytes": 1065,
+          "executable": false
+        },
+        {
+          "path": "bin/browse",
+          "sha256": "sha256:42433260c5fe47368a39e2e4d239da9cd8e23fe567adcf2cbbbf5d3bc7e71a71",
+          "bytes": 5659744,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:f25fce725140d8dd5aad59c3e251270f48fd2de2b99dbd1564f1fb49600a4ec9",
+          "bytes": 373,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "browse",
+          "path": "bin/browse",
+          "kind": "executable"
+        }
+      ],
+      "totalBytes": 5661182
+    },
+    {
+      "target": {
+        "platform": "darwin",
+        "architecture": "x64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "@opencode/browse-darwin-x64",
+        "version": "0.3.0",
+        "integrity": "sha512-C6xemJtzrJKK6jzmOTg5ncbC1q+q0zy0BKLXOFMfci7Ejh050vRSKaCHE1gCqo2MjA0K5uKB5eRXboSdQjggAQ==",
+        "tarballSha256": "sha256:b05c6493ab3f324bd176c0adbf3ecfc0b51735a9a679f046e9399738cd5dcb3a",
+        "bytes": 3488550
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b",
+          "bytes": 1065,
+          "executable": false
+        },
+        {
+          "path": "bin/browse",
+          "sha256": "sha256:b363db34337b16da2ee6ed185f4d2cb556e8a0065d34f1af929b33b3ee5b4299",
+          "bytes": 6956448,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:c530d1a9ed666d40870914a998d0e8c93fbe80414324d4d9c34b253e998b0f5d",
+          "bytes": 367,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "browse",
+          "path": "bin/browse",
+          "kind": "executable"
+        }
+      ],
+      "totalBytes": 6957880
+    }
+  ],
+  "ambientWitnesses": [],
+  "manualRemediation": {
+    "responsibleParty": "user",
+    "summary": "Outer downloads Browse's relay for your browser place.",
+    "instructions": "Allow Outer to download @opencode/browse 0.3.0 for this computer from npm, then recheck Runtime Pack convergence.",
+    "documentationUrl": "https://github.com/anomalyco/browse"
+  },
+  "dependencies": [],
+  "revoked": false
+}

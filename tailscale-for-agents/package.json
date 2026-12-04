@@ -1,0 +1,44 @@
+{
+  "name": "@outer/plugin-tailscale-for-agents",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "outerPlugin": true,
+  "imports": {
+    "#tailscale-agents/native-helpers": "./src/native-helpers.json",
+    "#tailscale-agents/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./connector": {
+      "types": "./src/connector.ts",
+      "development": "./src/connector.ts",
+      "default": "./dist/connector.mjs"
+    },
+    "./local-api": {
+      "types": "./src/local-api.ts",
+      "development": "./src/local-api.ts",
+      "default": "./dist/local-api.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@outer/scripted-tailnet-server": "workspace:*"
+  },
+  "scripts": {
+    "prepare:sidecar": "bun --conditions=development scripts/build-native.ts",
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-drive",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Google Drive through Google's hosted MCP server, with your Google accounts.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*"
+  },
+  "outerPlugin": true
+}

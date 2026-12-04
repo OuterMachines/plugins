@@ -1,0 +1,4 @@
+export const FIRECRACKER_PROVIDER_ID = "place-firecracker"
+
+export const FIRECRACKER_DRIVER_FINGERPRINT =
+  "sha256:bb131334e888aa75f0ac42b047f176492cb14b650acb80dc418b3f54b3f29462"

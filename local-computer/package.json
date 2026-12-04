@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-local-computer",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "imports": {
+    "#outer-plugin-local-computer/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./runtime": {
+      "types": "./src/runtime.ts",
+      "development": "./src/runtime.ts",
+      "default": "./dist/runtime.js"
+    },
+    "./host-place": {
+      "types": "./src/host-place.ts",
+      "development": "./src/host-place.ts",
+      "default": "./src/host-place.ts"
+    },
+    "./assets/*": "./assets/*",
+    "./space-services": {
+      "types": "./src/space-services.ts",
+      "development": "./src/space-services.ts",
+      "default": "./dist/service-helpers.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-place-apple-virtualization",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Apple-silicon Linux places with an admitted runtime pack and signed Swift broker.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build:swift": "env SWIFTPM_MODULECACHE_OVERRIDE=$PWD/.build/ModuleCache CLANG_MODULE_CACHE_PATH=$PWD/.build/ModuleCache swift build --cache-path $PWD/.build/swiftpm-cache --config-path $PWD/.build/swiftpm-config --security-path $PWD/.build/swiftpm-security --disable-sandbox --configuration release --product OuterVirtualizationBroker",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build:runtime-pack:installer": "bun build --compile --conditions=development scripts/runtime-pack-installer.ts --outfile .build/runtime-pack/configure-apple-virtualization && codesign --force --sign - --identifier outer.apple-virtualization.configure --timestamp=none .build/runtime-pack/configure-apple-virtualization && codesign --verify --strict .build/runtime-pack/configure-apple-virtualization",
+    "build:runtime-pack:archive": "bun --conditions=development scripts/build-runtime-pack-archive.ts",
+    "install:local-release": "bun --conditions=development scripts/install-local-release.ts",
+    "build:linux-template": "bun --conditions=development scripts/build-linux-guest-template.ts",
+    "lock:linux-build-inputs": "bun --conditions=development scripts/lock-linux-build-inputs.ts"
+  },
+  "imports": {
+    "#apple-virtualization/*": "./src/*.ts"
+  },
+  "exports": {
+    "./host-broker": {
+      "types": "./src/host-broker.ts",
+      "development": "./src/host-broker.ts",
+      "default": "./src/host-broker.ts"
+    },
+    "./place-driver": {
+      "types": "./src/place-driver.ts",
+      "development": "./src/place-driver.ts",
+      "default": "./dist/place-driver.mjs"
+    },
+    "./shared/*": {
+      "types": "./src/*.ts",
+      "development": "./src/*.ts",
+      "default": "./src/*.ts"
+    },
+    "./debian-index": {
+      "types": "./src/linux-template-build-debian.ts",
+      "development": "./src/linux-template-build-debian.ts",
+      "default": "./src/linux-template-build-debian.ts"
+    },
+    "./testing/linux-template": {
+      "types": "./src/linux-template-build.ts",
+      "development": "./src/linux-template-build.ts"
+    },
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@outer/gate": "workspace:*",
+    "@outer/authoring": "workspace:*",
+    "@outer/exec-server": "workspace:*",
+    "@outer/place-kernel": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  },
+  "outerPlugin": true
+}

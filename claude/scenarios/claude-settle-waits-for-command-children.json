@@ -1,0 +1,473 @@
+{
+  "id": "claude-settle-waits-for-command-children",
+  "lane": "L2",
+  "budgetMs": 162000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Claude Task asks to settle while its background command child runs and is refused with processes_running naming the child; its TaskStop with the child's id cancels the child, and neither the command nor the process it started in the background writes its late marker. The unit then sets the sandbox back to asking"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "sw-sandbox-full_access",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "full_access",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "ce1-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "ce1-task",
+                "goal": {
+                  "statement": "Start the background command. [ce1]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sw-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sw-first"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "(sleep 8; echo late > \"$TMPDIR/ce1-child-late.txt\") & sleep 8; echo late > \"$TMPDIR/ce1-late.txt\"",
+              "description": "Hold ce1",
+              "run_in_background": true
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-answered",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sw-task"
+        },
+        "match": {
+          "messageIncludes": ["Command running in background as Task Hold ce1"]
+        },
+        "timeoutMs": 15000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-parent",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "sw-task"
+        }
+      },
+      "retain": "/dependencies/taskIds",
+      "assert": [
+        {
+          "pointer": "/dependencies/taskIds",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-child-running",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "sw-parent",
+                "pointer": "/0"
+              }
+            }
+          },
+          "select": "/data/task/status"
+        },
+        "pointer": "",
+        "expect": {
+          "equals": "running"
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-settle",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sw-answered"
+        },
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/outer/settle/actions"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-refused",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sw-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "processes_running",
+            "a command child",
+            "Hold ce1"
+          ]
+        },
+        "timeoutMs": 15000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-find-taskstop",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sw-refused"
+        },
+        "actions": [
+          {
+            "tool": "ToolSearch",
+            "input": {
+              "query": "select:mcp__outer__TaskStop",
+              "max_results": 1
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-found",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sw-task"
+        },
+        "match": {
+          "toolName": "mcp__outer__TaskStop"
+        },
+        "timeoutMs": 15000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-taskstop",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sw-found"
+        },
+        "actions": [
+          {
+            "tool": "mcp__outer__TaskStop",
+            "input": {
+              "task_id": {
+                "$binding": "sw-parent",
+                "pointer": "/0"
+              }
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-stopped",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sw-task"
+        },
+        "match": {
+          "messageIncludes": ["Successfully stopped task"]
+        },
+        "timeoutMs": 15000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-child-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "sw-parent",
+          "pointer": "/0"
+        },
+        "settled": true,
+        "timeoutMs": 15000
+      },
+      "assert": [
+        {
+          "pointer": "/task/outcome",
+          "expect": {
+            "equals": "canceled"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-no-ce1-late",
+      "operation": "wait",
+      "input": {
+        "kind": "effect",
+        "check": {
+          "kind": "file",
+          "taskId": {
+            "$binding": "sw-task"
+          },
+          "path": "temporary/ce1-late.txt",
+          "equals": "late\n"
+        },
+        "timeoutMs": 11000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-no-ce1-child-late",
+      "operation": "wait",
+      "input": {
+        "kind": "effect",
+        "check": {
+          "kind": "file",
+          "taskId": {
+            "$binding": "sw-task"
+          },
+          "path": "temporary/ce1-child-late.txt",
+          "equals": "late\n"
+        },
+        "timeoutMs": 1000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-end",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sw-stopped"
+        },
+        "actions": [
+          {
+            "say": "Stopped it."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sw-sandbox-ask_for_approval",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "ask_for_approval",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    }
+  ]
+}

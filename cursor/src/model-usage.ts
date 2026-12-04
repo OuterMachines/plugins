@@ -1,0 +1,43 @@
+import type { ModelEgressUsageExtractor } from "@outer/services/model"
+export const cursorAgentUsage = {
+  id: "cursor.agent.turn-ended",
+  version: "1.0.35",
+  framing: "binary",
+  binary: {
+    encoding: "protobuf",
+    headerBytes: 5,
+    lengthOffset: 1,
+    flagsOffset: 0,
+    acceptedFlags: [0],
+    endFlags: [2],
+  },
+  terminal: {
+    path: ["error", "code"],
+    values: [
+      "canceled",
+      "unknown",
+      "invalid_argument",
+      "deadline_exceeded",
+      "not_found",
+      "already_exists",
+      "permission_denied",
+      "resource_exhausted",
+      "failed_precondition",
+      "aborted",
+      "out_of_range",
+      "unimplemented",
+      "internal",
+      "unavailable",
+      "data_loss",
+      "unauthenticated",
+    ],
+    failed: [{ present: ["error"] }],
+  },
+  fields: [
+    { field: "inputTokens", paths: [["1", "14", "1"]] },
+    { field: "outputTokens", paths: [["1", "14", "2"]] },
+    { field: "cacheReadTokens", paths: [["1", "14", "3"]] },
+    { field: "cacheWriteTokens", paths: [["1", "14", "4"]] },
+    { field: "reasoningTokens", paths: [["1", "14", "5"]] },
+  ],
+} as const satisfies ModelEgressUsageExtractor

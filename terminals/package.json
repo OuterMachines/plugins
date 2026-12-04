@@ -1,0 +1,32 @@
+{
+  "name": "@outer/plugin-terminals",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Terminals in every place: agents open, read, type into and wait on real terminals in a place, and a person attaches to any of them with outer terminal attach.",
+  "imports": {
+    "#terminals/*": "./src/*.ts",
+    "#terminals-packs/*": "./runtime-packs/*"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts ."
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}

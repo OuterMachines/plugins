@@ -1,0 +1,189 @@
+{
+  "id": "cursor-default-model-is-unpriced",
+  "lane": "L2",
+  "budgetMs": 40000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "pricing",
+    "shows": "A Cursor turn on Cursor's default model, which stands for no common model, is metered and stays unpriced: Cursor's reply names no model and the route states no list-price identity, and the debit names the provider and the route's model"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "default-model-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "default-model-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "default-model-task",
+                "goal": {
+                  "statement": "Answer once, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-model-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "default-model-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-model-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "default-model-request"
+        },
+        "actions": [
+          {
+            "usage": {
+              "input": 1000,
+              "output": 100
+            }
+          },
+          {
+            "say": "default-model-result"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-model-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "default-model-task"
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-model-cost",
+      "operation": "api.get",
+      "input": {
+        "path": {
+          "$concat": [
+            "/gateway/v1/internal/users/me/usage?taskId=",
+            {
+              "$binding": "default-model-task",
+              "encode": "uri"
+            }
+          ]
+        },
+        "select": "/data/data"
+      },
+      "assert": [
+        {
+          "pointer": "/cost/usdMicros",
+          "expect": {
+            "equals": 0
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits",
+          "expect": {
+            "length": 0
+          }
+        },
+        {
+          "pointer": "/cost/unpricedDebits/0/reason",
+          "expect": {
+            "equals": "served_model_missing"
+          }
+        },
+        {
+          "pointer": "/cost/unpricedDebits/0/providerId",
+          "expect": {
+            "equals": "cursor"
+          }
+        },
+        {
+          "pointer": "/cost/unpricedDebits/0/routeModelId",
+          "expect": {
+            "equals": "default"
+          }
+        },
+        {
+          "pointer": "/cost/unpricedDebits/0/billing",
+          "expect": {
+            "equals": "subscription"
+          }
+        },
+        {
+          "pointer": "/cost/unpricedDebits/0/modelId",
+          "expect": {
+            "present": false
+          }
+        }
+      ]
+    }
+  ]
+}

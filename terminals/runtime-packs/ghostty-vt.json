@@ -1,0 +1,493 @@
+{
+  "schemaVersion": "outer.runtime-pack-provision.v1",
+  "packId": "terminals.ghostty-vt",
+  "version": "0.4.0",
+  "provider": {
+    "providerId": "terminals"
+  },
+  "managedTargets": [
+    {
+      "target": {
+        "platform": "darwin",
+        "architecture": "arm64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "ghostty-web",
+        "version": "0.4.0",
+        "integrity": "sha512-0puDBik2qapbD/QQBW9o5ZHfXnZBqZWx/ctBiVtKZ6ZLds4NYb+wZuw1cRLXZk9zYovIQ908z3rvFhexAvc5Hg==",
+        "tarballSha256": "sha256:90bf473b6c7f43ab5e52ee98d8295e04fb1c6b07b928e9795489df1e8cb8802e",
+        "bytes": 645565
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:5eccd0eeca906db6d661b64dd05e1d4a4b2e49d37d43bbcfd2c8cce4d7832920",
+          "bytes": 1062,
+          "executable": false
+        },
+        {
+          "path": "README.md",
+          "sha256": "sha256:3745a63e93105f5859b749aa1688cb9974c7fff555c0ef46b3cfaeece46fc85d",
+          "bytes": 3581,
+          "executable": false
+        },
+        {
+          "path": "dist/__vite-browser-external-2447137e.js",
+          "sha256": "sha256:f8c456031e5001c0cda4837cd9ee3a33d79beeba120ec633ec9d990632fb2aa6",
+          "bytes": 41,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "dist/ghostty-web.js",
+          "sha256": "sha256:078b3fe37e4ef469d3f3d7772ee263070f8613e5a6f5ff305c85778907f45e72",
+          "bytes": 681918,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-web.umd.cjs",
+          "sha256": "sha256:5464be03cef979ca685ed8beb7a2afc3db42956ecc3c3e9528c63c728dc0a640",
+          "bytes": 638912,
+          "executable": false
+        },
+        {
+          "path": "dist/index.d.ts",
+          "sha256": "sha256:2848adffa959ead3be5fa7a59a664518b0c679f8174fc4b216a1141bfee46861",
+          "bytes": 55510,
+          "executable": false
+        },
+        {
+          "path": "ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:ae4fef2d3198f1871307442ea2d7ee9b64b16daec77fda0032b36551cd2d0cf8",
+          "bytes": 2046,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "ghostty-vt",
+          "path": "ghostty-vt.wasm",
+          "kind": "module"
+        }
+      ],
+      "totalBytes": 2229160
+    },
+    {
+      "target": {
+        "platform": "darwin",
+        "architecture": "x64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "ghostty-web",
+        "version": "0.4.0",
+        "integrity": "sha512-0puDBik2qapbD/QQBW9o5ZHfXnZBqZWx/ctBiVtKZ6ZLds4NYb+wZuw1cRLXZk9zYovIQ908z3rvFhexAvc5Hg==",
+        "tarballSha256": "sha256:90bf473b6c7f43ab5e52ee98d8295e04fb1c6b07b928e9795489df1e8cb8802e",
+        "bytes": 645565
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:5eccd0eeca906db6d661b64dd05e1d4a4b2e49d37d43bbcfd2c8cce4d7832920",
+          "bytes": 1062,
+          "executable": false
+        },
+        {
+          "path": "README.md",
+          "sha256": "sha256:3745a63e93105f5859b749aa1688cb9974c7fff555c0ef46b3cfaeece46fc85d",
+          "bytes": 3581,
+          "executable": false
+        },
+        {
+          "path": "dist/__vite-browser-external-2447137e.js",
+          "sha256": "sha256:f8c456031e5001c0cda4837cd9ee3a33d79beeba120ec633ec9d990632fb2aa6",
+          "bytes": 41,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "dist/ghostty-web.js",
+          "sha256": "sha256:078b3fe37e4ef469d3f3d7772ee263070f8613e5a6f5ff305c85778907f45e72",
+          "bytes": 681918,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-web.umd.cjs",
+          "sha256": "sha256:5464be03cef979ca685ed8beb7a2afc3db42956ecc3c3e9528c63c728dc0a640",
+          "bytes": 638912,
+          "executable": false
+        },
+        {
+          "path": "dist/index.d.ts",
+          "sha256": "sha256:2848adffa959ead3be5fa7a59a664518b0c679f8174fc4b216a1141bfee46861",
+          "bytes": 55510,
+          "executable": false
+        },
+        {
+          "path": "ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:ae4fef2d3198f1871307442ea2d7ee9b64b16daec77fda0032b36551cd2d0cf8",
+          "bytes": 2046,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "ghostty-vt",
+          "path": "ghostty-vt.wasm",
+          "kind": "module"
+        }
+      ],
+      "totalBytes": 2229160
+    },
+    {
+      "target": {
+        "platform": "darwin",
+        "architecture": "x64",
+        "compatibilityTier": "baseline"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "ghostty-web",
+        "version": "0.4.0",
+        "integrity": "sha512-0puDBik2qapbD/QQBW9o5ZHfXnZBqZWx/ctBiVtKZ6ZLds4NYb+wZuw1cRLXZk9zYovIQ908z3rvFhexAvc5Hg==",
+        "tarballSha256": "sha256:90bf473b6c7f43ab5e52ee98d8295e04fb1c6b07b928e9795489df1e8cb8802e",
+        "bytes": 645565
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:5eccd0eeca906db6d661b64dd05e1d4a4b2e49d37d43bbcfd2c8cce4d7832920",
+          "bytes": 1062,
+          "executable": false
+        },
+        {
+          "path": "README.md",
+          "sha256": "sha256:3745a63e93105f5859b749aa1688cb9974c7fff555c0ef46b3cfaeece46fc85d",
+          "bytes": 3581,
+          "executable": false
+        },
+        {
+          "path": "dist/__vite-browser-external-2447137e.js",
+          "sha256": "sha256:f8c456031e5001c0cda4837cd9ee3a33d79beeba120ec633ec9d990632fb2aa6",
+          "bytes": 41,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "dist/ghostty-web.js",
+          "sha256": "sha256:078b3fe37e4ef469d3f3d7772ee263070f8613e5a6f5ff305c85778907f45e72",
+          "bytes": 681918,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-web.umd.cjs",
+          "sha256": "sha256:5464be03cef979ca685ed8beb7a2afc3db42956ecc3c3e9528c63c728dc0a640",
+          "bytes": 638912,
+          "executable": false
+        },
+        {
+          "path": "dist/index.d.ts",
+          "sha256": "sha256:2848adffa959ead3be5fa7a59a664518b0c679f8174fc4b216a1141bfee46861",
+          "bytes": 55510,
+          "executable": false
+        },
+        {
+          "path": "ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:ae4fef2d3198f1871307442ea2d7ee9b64b16daec77fda0032b36551cd2d0cf8",
+          "bytes": 2046,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "ghostty-vt",
+          "path": "ghostty-vt.wasm",
+          "kind": "module"
+        }
+      ],
+      "totalBytes": 2229160
+    },
+    {
+      "target": {
+        "platform": "linux",
+        "architecture": "arm64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "ghostty-web",
+        "version": "0.4.0",
+        "integrity": "sha512-0puDBik2qapbD/QQBW9o5ZHfXnZBqZWx/ctBiVtKZ6ZLds4NYb+wZuw1cRLXZk9zYovIQ908z3rvFhexAvc5Hg==",
+        "tarballSha256": "sha256:90bf473b6c7f43ab5e52ee98d8295e04fb1c6b07b928e9795489df1e8cb8802e",
+        "bytes": 645565
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:5eccd0eeca906db6d661b64dd05e1d4a4b2e49d37d43bbcfd2c8cce4d7832920",
+          "bytes": 1062,
+          "executable": false
+        },
+        {
+          "path": "README.md",
+          "sha256": "sha256:3745a63e93105f5859b749aa1688cb9974c7fff555c0ef46b3cfaeece46fc85d",
+          "bytes": 3581,
+          "executable": false
+        },
+        {
+          "path": "dist/__vite-browser-external-2447137e.js",
+          "sha256": "sha256:f8c456031e5001c0cda4837cd9ee3a33d79beeba120ec633ec9d990632fb2aa6",
+          "bytes": 41,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "dist/ghostty-web.js",
+          "sha256": "sha256:078b3fe37e4ef469d3f3d7772ee263070f8613e5a6f5ff305c85778907f45e72",
+          "bytes": 681918,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-web.umd.cjs",
+          "sha256": "sha256:5464be03cef979ca685ed8beb7a2afc3db42956ecc3c3e9528c63c728dc0a640",
+          "bytes": 638912,
+          "executable": false
+        },
+        {
+          "path": "dist/index.d.ts",
+          "sha256": "sha256:2848adffa959ead3be5fa7a59a664518b0c679f8174fc4b216a1141bfee46861",
+          "bytes": 55510,
+          "executable": false
+        },
+        {
+          "path": "ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:ae4fef2d3198f1871307442ea2d7ee9b64b16daec77fda0032b36551cd2d0cf8",
+          "bytes": 2046,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "ghostty-vt",
+          "path": "ghostty-vt.wasm",
+          "kind": "module"
+        }
+      ],
+      "totalBytes": 2229160
+    },
+    {
+      "target": {
+        "platform": "linux",
+        "architecture": "x64",
+        "compatibilityTier": "native"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "ghostty-web",
+        "version": "0.4.0",
+        "integrity": "sha512-0puDBik2qapbD/QQBW9o5ZHfXnZBqZWx/ctBiVtKZ6ZLds4NYb+wZuw1cRLXZk9zYovIQ908z3rvFhexAvc5Hg==",
+        "tarballSha256": "sha256:90bf473b6c7f43ab5e52ee98d8295e04fb1c6b07b928e9795489df1e8cb8802e",
+        "bytes": 645565
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:5eccd0eeca906db6d661b64dd05e1d4a4b2e49d37d43bbcfd2c8cce4d7832920",
+          "bytes": 1062,
+          "executable": false
+        },
+        {
+          "path": "README.md",
+          "sha256": "sha256:3745a63e93105f5859b749aa1688cb9974c7fff555c0ef46b3cfaeece46fc85d",
+          "bytes": 3581,
+          "executable": false
+        },
+        {
+          "path": "dist/__vite-browser-external-2447137e.js",
+          "sha256": "sha256:f8c456031e5001c0cda4837cd9ee3a33d79beeba120ec633ec9d990632fb2aa6",
+          "bytes": 41,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "dist/ghostty-web.js",
+          "sha256": "sha256:078b3fe37e4ef469d3f3d7772ee263070f8613e5a6f5ff305c85778907f45e72",
+          "bytes": 681918,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-web.umd.cjs",
+          "sha256": "sha256:5464be03cef979ca685ed8beb7a2afc3db42956ecc3c3e9528c63c728dc0a640",
+          "bytes": 638912,
+          "executable": false
+        },
+        {
+          "path": "dist/index.d.ts",
+          "sha256": "sha256:2848adffa959ead3be5fa7a59a664518b0c679f8174fc4b216a1141bfee46861",
+          "bytes": 55510,
+          "executable": false
+        },
+        {
+          "path": "ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:ae4fef2d3198f1871307442ea2d7ee9b64b16daec77fda0032b36551cd2d0cf8",
+          "bytes": 2046,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "ghostty-vt",
+          "path": "ghostty-vt.wasm",
+          "kind": "module"
+        }
+      ],
+      "totalBytes": 2229160
+    },
+    {
+      "target": {
+        "platform": "linux",
+        "architecture": "x64",
+        "compatibilityTier": "baseline"
+      },
+      "source": {
+        "kind": "npm-package",
+        "packageName": "ghostty-web",
+        "version": "0.4.0",
+        "integrity": "sha512-0puDBik2qapbD/QQBW9o5ZHfXnZBqZWx/ctBiVtKZ6ZLds4NYb+wZuw1cRLXZk9zYovIQ908z3rvFhexAvc5Hg==",
+        "tarballSha256": "sha256:90bf473b6c7f43ab5e52ee98d8295e04fb1c6b07b928e9795489df1e8cb8802e",
+        "bytes": 645565
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "sha256": "sha256:5eccd0eeca906db6d661b64dd05e1d4a4b2e49d37d43bbcfd2c8cce4d7832920",
+          "bytes": 1062,
+          "executable": false
+        },
+        {
+          "path": "README.md",
+          "sha256": "sha256:3745a63e93105f5859b749aa1688cb9974c7fff555c0ef46b3cfaeece46fc85d",
+          "bytes": 3581,
+          "executable": false
+        },
+        {
+          "path": "dist/__vite-browser-external-2447137e.js",
+          "sha256": "sha256:f8c456031e5001c0cda4837cd9ee3a33d79beeba120ec633ec9d990632fb2aa6",
+          "bytes": 41,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "dist/ghostty-web.js",
+          "sha256": "sha256:078b3fe37e4ef469d3f3d7772ee263070f8613e5a6f5ff305c85778907f45e72",
+          "bytes": 681918,
+          "executable": false
+        },
+        {
+          "path": "dist/ghostty-web.umd.cjs",
+          "sha256": "sha256:5464be03cef979ca685ed8beb7a2afc3db42956ecc3c3e9528c63c728dc0a640",
+          "bytes": 638912,
+          "executable": false
+        },
+        {
+          "path": "dist/index.d.ts",
+          "sha256": "sha256:2848adffa959ead3be5fa7a59a664518b0c679f8174fc4b216a1141bfee46861",
+          "bytes": 55510,
+          "executable": false
+        },
+        {
+          "path": "ghostty-vt.wasm",
+          "sha256": "sha256:d6f0326f1874ad2ce9f289e3a4a0c5f3507d4cb38d8747e4b287def470a0c60a",
+          "bytes": 423045,
+          "executable": true
+        },
+        {
+          "path": "package.json",
+          "sha256": "sha256:ae4fef2d3198f1871307442ea2d7ee9b64b16daec77fda0032b36551cd2d0cf8",
+          "bytes": 2046,
+          "executable": false
+        }
+      ],
+      "entrypoints": [
+        {
+          "name": "ghostty-vt",
+          "path": "ghostty-vt.wasm",
+          "kind": "module"
+        }
+      ],
+      "totalBytes": 2229160
+    }
+  ],
+  "ambientWitnesses": [],
+  "manualRemediation": {
+    "responsibleParty": "user",
+    "summary": "Outer downloads Ghostty's terminal engine for terminals.",
+    "instructions": "Allow Outer to download ghostty-web 0.4.0 from npm for this computer, then recheck Runtime Pack convergence.",
+    "documentationUrl": "https://github.com/coder/ghostty-web"
+  },
+  "dependencies": [],
+  "revoked": false
+}

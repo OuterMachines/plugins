@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-pi",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./scenarios/harness.json": "./scenarios/harness.json",
+    "./space-services": {
+      "types": "./src/space-services.ts",
+      "development": "./src/space-services.ts",
+      "default": "./dist/service-helpers.mjs"
+    }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/plugin-helpers": "workspace:*",
+    "@outer/processor": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@earendil-works/pi-ai": "catalog:",
+    "@earendil-works/pi-codemode": "catalog:",
+    "@earendil-works/pi-coding-agent": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "imports": {
+    "#pi/*": "./src/*.ts"
+  },
+  "outerPlugin": true
+}

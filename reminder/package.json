@@ -1,0 +1,27 @@
+{
+  "name": "@outer/plugin-reminder",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Reminder: a standing agent for each person that looks every hour for work that was forgotten, and opens a short reminder Task for each gap, whose result wakes their conversation.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#reminder/*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts ."
+  }
+}

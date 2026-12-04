@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-code-mode",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/processor": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/tool-program-runtime": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#code-mode/*": "./src/*.ts"
+  }
+}

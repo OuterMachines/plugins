@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-place-apple-macos",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "macOS VMs on Apple silicon, installed on the Mac from Apple's restore image.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build:swift": "env SWIFTPM_MODULECACHE_OVERRIDE=$PWD/.build/ModuleCache CLANG_MODULE_CACHE_PATH=$PWD/.build/ModuleCache swift build --cache-path $PWD/.build/swiftpm-cache --config-path $PWD/.build/swiftpm-config --security-path $PWD/.build/swiftpm-security --disable-sandbox --configuration release --product OuterVirtualizationMacTemplateBuilder",
+    "seal:template": "bun --conditions=development scripts/seal-guest-template.ts",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "install:local-tools": "bun --conditions=development scripts/install-local-tools.ts",
+    "build:tools:archive": "bun --conditions=development scripts/build-tools-archive.ts"
+  },
+  "imports": {
+    "#apple-macos/*": "./src/*.ts"
+  },
+  "exports": {
+    "./place-driver": {
+      "types": "./src/place-driver.ts",
+      "development": "./src/place-driver.ts",
+      "default": "./dist/place-driver.mjs"
+    },
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/plugin-place-apple-virtualization": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  },
+  "outerPlugin": true
+}

@@ -1,0 +1,218 @@
+{
+  "id": "cursor-named-model-is-priced-as-subscription-usage",
+  "lane": "L2",
+  "budgetMs": 40000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment",
+    "The scripted Cursor catalog lists a model named grok-4.7, and capabilities/plugins/model-prices/assets/prices.json holds xai grok-4.7"
+  ],
+  "artifacts": {
+    "suite": "pricing",
+    "shows": "A Cursor turn on the model Cursor calls grok-4.7 is priced at xAI's list price for that model, by the identity the route states, and all of it is subscription usage: none is API cost"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "named-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "named-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "named-task",
+                "goal": {
+                  "statement": "Answer once, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "processorId": "cursor",
+                  "modelRouteRef": {
+                    "kind": "model_route",
+                    "accessProviderId": "cursor",
+                    "routeId": "grok-4.7"
+                  },
+                  "reasoning": {
+                    "kind": "omit"
+                  },
+                  "speed": {
+                    "kind": "standard"
+                  }
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "named-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "named-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "named-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "named-request"
+        },
+        "actions": [
+          {
+            "usage": {
+              "input": 1000,
+              "output": 100
+            }
+          },
+          {
+            "say": "named-result"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "named-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "named-task"
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "named-cost",
+      "operation": "api.get",
+      "input": {
+        "path": {
+          "$concat": [
+            "/gateway/v1/internal/users/me/usage?taskId=",
+            {
+              "$binding": "named-task",
+              "encode": "uri"
+            }
+          ]
+        },
+        "select": "/data/data"
+      },
+      "assert": [
+        {
+          "pointer": "/cost/unpricedDebits",
+          "expect": {
+            "length": 0
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/billing",
+          "expect": {
+            "equals": "subscription"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/providerId",
+          "expect": {
+            "equals": "xai"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/modelId",
+          "expect": {
+            "equals": "grok-4.7"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/modelMatch",
+          "expect": {
+            "equals": "route_model"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/servedModelId",
+          "expect": {
+            "present": false
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/rates/0/modelMatch",
+          "expect": {
+            "equals": "route_model"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/rates/0/providerId",
+          "expect": {
+            "equals": "xai"
+          }
+        },
+        {
+          "pointer": "/cost/apiUsdMicros",
+          "expect": {
+            "equals": 0
+          }
+        },
+        {
+          "pointer": "/cost/subscriptionUsdMicros",
+          "expect": {
+            "atLeast": 1
+          }
+        }
+      ]
+    }
+  ]
+}

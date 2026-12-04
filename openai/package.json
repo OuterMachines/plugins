@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-openai",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "imports": {
+    "#openai/*": "./src/*.ts",
+    "#openai/models.dev.json": "./src/models.dev.json"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./space-services": {
+      "types": "./src/space-services.ts",
+      "development": "./src/space-services.ts",
+      "default": "./dist/service-helpers.mjs"
+    },
+    "./model-catalog": {
+      "types": "./src/model-catalog.ts",
+      "development": "./src/model-catalog.ts",
+      "default": "./dist/model-catalog.mjs"
+    }
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "refresh:models": "bun --conditions=development ../../../packages/authoring/scripts/refresh-model-catalog.ts openai src/models.dev.json",
+    "check:models": "bun --conditions=development ../../../packages/authoring/scripts/refresh-model-catalog.ts openai src/models.dev.json --check"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/processor": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}

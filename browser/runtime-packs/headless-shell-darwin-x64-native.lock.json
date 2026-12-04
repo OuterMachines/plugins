@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "outer.runtime-pack-provision-refresh.v1",
+  "target": {
+    "platform": "darwin",
+    "architecture": "x64",
+    "compatibilityTier": "native"
+  },
+  "source": {
+    "kind": "https-archive",
+    "url": "https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.80/mac-x64/chrome-headless-shell-mac-x64.zip",
+    "mediaType": "application/zip",
+    "immutability": {
+      "kind": "version",
+      "value": "156.0.8078"
+    }
+  },
+  "entrypoints": [
+    {
+      "name": "chrome-headless-shell",
+      "path": "chrome-headless-shell-mac-x64/chrome-headless-shell",
+      "kind": "executable"
+    }
+  ]
+}

@@ -1,0 +1,347 @@
+{
+  "id": "codex-conversation-after-a-tools-change",
+  "lane": "L2",
+  "budgetMs": 240000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "kept-session",
+    "shows": "A standing Task answers a turn on Codex, and in it asks functions/exec whether Outer's llm tool is among its tools: it is, while the code-mode plugin is on. The plugin is then turned off, which takes that tool away from the Task. Codex lists its tools again from the runner's MCP server when it reopens the thread it saved, so the next turn's request carries the first turn's reply once, and exec now answers that the llm tool is gone: the Task did not run on the tools its saved thread had, and did not lose its conversation",
+    "cannotAssert": "That Codex's request lists the changed tools: Codex offers Outer's tools inside functions/exec and names none of them in its request, so the unit asks exec. That the first turn's exec call is handed over: Outer records the tools a program calls and not the call to functions/exec itself"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "xt-outer-api",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "outer-api" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "xt-outer-api",
+            "reason": "the product enables outer-api by default",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "xt-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "xt-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "xt-task",
+                "goal": {
+                  "statement": "Answer codex-tools-one briefly and wait for the next turn.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed",
+                "standing": true
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "xt-request-one",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["codex-tools-one"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 60000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xt-first",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "xt-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "xt-worker-one",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "xt-task" } },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xt-probe-one",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "xt-request-one" },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(\"llm-tool-is-\" + typeof tools.mcp__outer_deferred__llm)"
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xt-probed-one",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["codex-tools-one", "llm-tool-is-function"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 45000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xt-answer-one",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "xt-probed-one" },
+        "actions": [{ "say": "codex-tools-reply-one" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xt-first-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "xt-task" },
+        "attemptId": { "$binding": "xt-first" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "xt-code-mode-off",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.disable",
+        "input": {
+          "path": { "pluginId": "code-mode" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "xt-code-mode-off",
+            "reason": "a plugin that changes the Task's tools is turned off between two turns",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "xt-turn-two",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": { "taskId": { "$binding": "xt-task" } },
+          "body": {
+            "text": "Now answer codex-tools-two.",
+            "key": "xt-turn-two"
+          }
+        }
+      },
+      "retain": "/ok",
+      "assert": [{ "pointer": "/ok", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xt-request-two",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["codex-tools-two", "codex-tools-reply-one"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 90000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xt-handed-over-once",
+      "operation": "model.requests",
+      "input": {
+        "match": { "messageIncludes": ["codex-tools-two"] },
+        "occurrencesOf": ["codex-tools-reply-one"]
+      },
+      "retain": "/count",
+      "assert": [
+        { "pointer": "/count", "expect": { "equals": 1 } },
+        {
+          "pointer": "/requests/0/occurrences/0/count",
+          "expect": { "equals": 1 }
+        }
+      ]
+    },
+    {
+      "id": "xt-second",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "xt-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 2 } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "xt-worker-two",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "xt-task" } },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xt-probe-two",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "xt-request-two" },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(\"llm-tool-is-\" + typeof tools.mcp__outer_deferred__llm)"
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xt-probed-two",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["codex-tools-two", "llm-tool-is-undefined"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 45000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xt-answer-two",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "xt-probed-two" },
+        "actions": [{ "say": "codex-tools-reply-two" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xt-second-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "xt-task" },
+        "attemptId": { "$binding": "xt-second" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "xt-attempts",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": { "path": { "taskId": { "$binding": "xt-task" } } },
+        "select": "/data/task/attempts"
+      },
+      "assert": [
+        {
+          "pointer": "/*/status",
+          "expect": { "equals": ["completed", "completed"] }
+        }
+      ]
+    },
+    {
+      "id": "xt-cancel",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.cancel",
+        "input": {
+          "path": { "taskId": { "$binding": "xt-task" } },
+          "body": { "reason": "The unit is over", "key": "xt-cancel" }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xt-released",
+      "operation": "wait",
+      "input": {
+        "kind": "process",
+        "taskId": { "$binding": "xt-task" },
+        "present": false,
+        "timeoutMs": 30000
+      },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 0 } }]
+    },
+    {
+      "id": "xt-code-mode-on",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "code-mode" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "xt-code-mode-on",
+            "reason": "the Space's tools are as they were",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    }
+  ]
+}

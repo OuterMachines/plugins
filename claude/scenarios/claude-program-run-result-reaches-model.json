@@ -1,0 +1,147 @@
+{
+  "id": "claude-program-run-result-reaches-model",
+  "lane": "L2",
+  "budgetMs": 90000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "Claude, whose session opens before its first turn, calls program_run through Outer's MCP server inside the sandbox, the program starts and the value it returns reaches the Task's next model request, and the Task then finishes on the same Attempt"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "claude-program-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "claude-program-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "claude-program-task",
+                "goal": {
+                  "statement": "Run one Tool Program with program_run, then finish. [claude-program]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "claude-program-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "claude-program-task" },
+        "match": { "messageIncludes": ["[claude-program]"] },
+        "timeoutMs": 30000
+      },
+      "assert": [
+        { "pointer": "", "expect": { "length": 1 } },
+        {
+          "pointer": "/0/conversation/tools/*/name",
+          "expect": { "contains": "mcp__outer__program_run" }
+        }
+      ]
+    },
+    {
+      "id": "claude-program-running",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "claude-program-task" } },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        }
+      ]
+    },
+    {
+      "id": "claude-program-run",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-program-request",
+          "pointer": "/0/requestId"
+        },
+        "actions": [
+          {
+            "tool": "mcp__outer__program_run",
+            "input": { "source": "return \"claude-program-ok-\" + (1 + 1)" }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "claude-program-after-run",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "claude-program-task" },
+        "match": {
+          "messageIncludes": ["[claude-program]", "Run one Tool Program"]
+        },
+        "timeoutMs": 30000
+      },
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "claude-program-result",
+      "operation": "model.pending",
+      "input": {
+        "taskId": { "$binding": "claude-program-task" },
+        "match": {
+          "messageIncludes": ["[claude-program]", "claude-program-ok-2"]
+        }
+      },
+      "assert": [{ "pointer": "/count", "expect": { "equals": 1 } }]
+    },
+    {
+      "id": "claude-program-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-program-after-run",
+          "pointer": "/0/requestId"
+        },
+        "actions": [{ "say": "Ran the program." }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "claude-program-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": { "$binding": "claude-program-task" },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } },
+        {
+          "pointer": "/attempt/attemptId",
+          "expect": {
+            "equals": {
+              "$binding": "claude-program-running",
+              "pointer": "/attempt/attemptId"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

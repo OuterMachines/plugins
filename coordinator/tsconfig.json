@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "allowJs": true,
+    "moduleDetection": "force",
+    "paths": { "#coordinator/*": ["./src/*.ts"] }
+  },
+  "include": ["src/**/*.ts", ".outer/workflows/*.js"]
+}

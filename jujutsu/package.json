@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-jujutsu",
+  "version": "0.10.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "imports": {
+    "#outer-plugin-jujutsu/*": "./src/*.ts",
+    "#outer-plugin-jujutsu/folder-provider": "./src/folder-provider.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./space-services": {
+      "types": "./src/space-services.ts",
+      "development": "./src/space-services.ts",
+      "default": "./dist/service-helpers.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/plugin-helpers": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}

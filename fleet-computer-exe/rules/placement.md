@@ -1,0 +1,1 @@
+If this Space's places list exe-dev-sandbox, a Task placed there runs in an exe.dev VM of its own. A computer hosted on exe.dev is small and also runs Outer itself. Keep only the Space's conversation in that computer's own sandbox. When you create any other Task while running on that computer, name exe-dev-sandbox in create_task's places list, so its work happens in its own VM.

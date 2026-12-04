@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "outer.place-provider-metadata.v1",
+  "providerId": "place-apple-virtualization",
+  "hostPlatform": "apple_virtualization",
+  "architectures": ["aarch64"],
+  "runtimePackAuthority": "rpk",
+  "artifactSupply": "external_references_only",
+  "brokerBoundary": "signed_swift_helper",
+  "nativeBroker": {
+    "product": "OuterVirtualizationBroker",
+    "source": "plugin_local_swift_package",
+    "transport": "bounded_length_prefixed_json",
+    "maximumFrameBytes": 1048576,
+    "requiredEntitlement": "com.apple.security.virtualization",
+    "identityBinding": "gateway_codesign_preflight"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "@outer/plugin-simulator",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "The iOS simulators Xcode has on a Mac as places a Space can attach, driven headless through agent-device.",
+  "imports": {
+    "#simulator/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "refresh:runtime-pack": "bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-npm-pins.ts --manifest package.json --package agent-device --with-package --output src/agent-device-pins.ts && bunx oxfmt src/agent-device-pins.ts",
+    "check:runtime-pack": "bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-npm-pins.ts --manifest package.json --package agent-device --with-package --output src/agent-device-pins.ts --check"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "agent-device": "0.21.36"
+  },
+  "outerPlugin": true
+}

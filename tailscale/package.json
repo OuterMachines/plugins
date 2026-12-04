@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-tailscale",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "imports": {
+    "#tailscale/native-helpers": "./src/native-helpers.json",
+    "#tailscale/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./option": {
+      "types": "./src/option.ts",
+      "development": "./src/option.ts",
+      "default": "./dist/option.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "scripts": {
+    "prepare:sidecar": "bun --conditions=development scripts/build-native.ts",
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "devDependencies": {
+    "@outer/process-environment": "workspace:*"
+  },
+  "outerPlugin": true
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-fleet-computer-exe",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "check:hosted-scripts": "bun --conditions=development scripts/check-hosted-scripts.ts",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./infrastructure-host-provider": {
+      "types": "./src/infrastructure-host-provider.ts",
+      "development": "./src/infrastructure-host-provider.ts",
+      "default": "./dist/infrastructure-host-provider.mjs"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/effect-drizzle-sqlite": "workspace:*",
+    "@outer/effect-sqlite-bun": "workspace:*",
+    "@outer/fleet-computer-provider": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@effect/platform-bun": "catalog:",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:"
+  },
+  "imports": {
+    "#fleet-computer-exe/*": {
+      "types": "./src/*.ts",
+      "development": "./src/*.ts",
+      "default": "./dist/*.mjs"
+    }
+  },
+  "outerPlugin": true
+}

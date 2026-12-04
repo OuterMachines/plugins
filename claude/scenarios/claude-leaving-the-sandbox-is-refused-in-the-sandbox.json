@@ -1,0 +1,253 @@
+{
+  "id": "claude-leaving-the-sandbox-is-refused-in-the-sandbox",
+  "lane": "L2",
+  "budgetMs": 90000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Claude Bash call that asks to run outside its sandbox with dangerouslyDisableSandbox, in the sandboxed place under Full access, is refused before anything runs or anyone is asked: the tool's answer says the place keeps every command inside its sandbox, the command's output never reaches the model and no approval is pending. Until 2026-12-02 the request was dropped without a word and the command ran inside the sandbox, so a tool that sandboxes itself failed with sandbox_apply while the agent believed it had left. The unit then sets the sandbox back to asking"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "lsr-choice",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "full_access",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "lsr-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "lsr-task",
+                "goal": {
+                  "statement": "Try the nested probe. [lsr]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "lsr-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 30000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "lsr-first"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath \"/private/var/empty-outer-probe\"))' /bin/echo nested-$((80+6))-ok",
+              "description": "Nested probe in the sandbox",
+              "dangerouslyDisableSandbox": true
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-refused",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["keeps every command inside its sandbox"]
+        },
+        "timeoutMs": 30000,
+        "taskId": {
+          "$binding": "lsr-task"
+        }
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-not-run",
+      "operation": "model.requests",
+      "input": {
+        "taskId": {
+          "$binding": "lsr-task"
+        },
+        "match": {
+          "messageIncludes": ["nested-86-ok"]
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-pending-now",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.authorizations",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "lsr-task"
+            }
+          }
+        },
+        "select": "/data"
+      },
+      "assert": [
+        {
+          "pointer": "/pendingCount",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ],
+      "retain": "/pendingCount"
+    },
+    {
+      "id": "lsr-cancel",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.cancel",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "lsr-task"
+            }
+          },
+          "body": {
+            "reason": "The person is done with it",
+            "key": "lsr-cancel"
+          }
+        },
+        "select": "/ok"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "lsr-ask-again",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "ask_for_approval",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    }
+  ]
+}

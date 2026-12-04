@@ -1,0 +1,758 @@
+{
+  "id": "claude-stop-ends-a-backgrounded-call-and-stays-stopped",
+  "lane": "L2",
+  "budgetMs": 237000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Claude Task works in the sandbox with a CI runner the unit joins to the Space among its places. Its Bash runs a 30-second command on the runner, a message reaches the Task while the command runs, so Claude Code moves the call to its background, and the person stops the Task while the model holds its answer to the message. The stop ends the call with the Attempt: the command never prints its end, and the Task stays stopped with one Attempt and no model request. The person's next message starts the second Attempt, and Claude Code's notice that the call was stopped with the Task reaches the model inside that Attempt, after the person's message; the Attempt then ends and nothing more is asked. The runner's job then ends and its token is revoked",
+    "guards": "A fault that reached main, found on 2026-12-02: when the person stopped a Claude Task while a Bash call Claude Code had moved to its background still waited for its answer, the call went on, or was cut off at its next step since Outer refuses a call in another place between turns, and its answer after the stop reached Claude Code as a notice; Claude Code asked for a turn of its own about it and a second Attempt started, so the Task worked on after the person had stopped it"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "stw-token",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.placeTokens.create",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "address": "127.0.0.1"
+          }
+        },
+        "select": "/data"
+      },
+      "assert": [
+        {
+          "pointer": "/token/state",
+          "expect": {
+            "equals": "live"
+          }
+        },
+        {
+          "pointer": "/secret",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-runner",
+      "operation": "env.place-runner",
+      "input": {
+        "runner": "stw-1",
+        "start": {
+          "token": {
+            "$binding": "stw-token",
+            "pointer": "/secret"
+          },
+          "variables": {
+            "GITHUB_REPOSITORY": "acme/stopwake",
+            "GITHUB_RUN_ID": "5151",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_SHA": "abc123"
+          },
+          "timeout": "30m"
+        }
+      },
+      "retain": "/state",
+      "assert": [
+        {
+          "pointer": "/state",
+          "expect": {
+            "equals": "running"
+          }
+        },
+        {
+          "pointer": "/refused",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-place",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "users.me.spaces.joinedPlaces.list",
+          "input": {
+            "path": {
+              "spaceSlug": "scenarios"
+            }
+          },
+          "select": "/data/places",
+          "filter": {
+            "pointer": "/labels/GITHUB_RUN_ID",
+            "equals": "5151"
+          }
+        },
+        "pointer": "/0/state",
+        "expect": {
+          "equals": "running"
+        },
+        "timeoutMs": 10000
+      },
+      "retain": "/0/placeId",
+      "assert": [
+        {
+          "pointer": "/0/name",
+          "expect": {
+            "equals": "stopwake run 5151"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "stw-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "stw-task",
+                "goal": {
+                  "statement": "Run the long command on the joined machine. [stw]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "places": {
+                  "list": [
+                    {
+                      "placeId": "local-computer-sandboxed"
+                    },
+                    {
+                      "placeId": {
+                        "$binding": "stw-place"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": ["[stw]"]
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "stw-in-the-sandbox",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "stw-task"
+        }
+      },
+      "retain": "/attempt/placeId",
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-warm",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "stw-first"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "echo stw-$(echo warm)",
+              "place": {
+                "$binding": "stw-place"
+              }
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-warmed",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": ["stw-warm"]
+        },
+        "timeoutMs": 60000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "stw-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "stw-warmed"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "echo stw-start; sleep 30; echo stw-$(echo end)",
+              "description": "Long install",
+              "timeout": 120000,
+              "place": {
+                "$binding": "stw-place"
+              }
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-command-starts",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["never-present-stw-command-starts"]
+        },
+        "timeoutMs": 3000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-message",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "turns.submit",
+        "input": {
+          "body": {
+            "idempotencyKey": "stw-message",
+            "to": {
+              "kind": "task",
+              "taskId": {
+                "$binding": "stw-task"
+              }
+            },
+            "submission": {
+              "kind": "prompt",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "stw-message-arrives"
+                }
+              ]
+            },
+            "requestedAt": "2026-12-02T00:00:00.000Z"
+          }
+        },
+        "select": "/data/outcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "present": true
+          }
+        }
+      ],
+      "retain": "/kind"
+    },
+    {
+      "id": "stw-moved",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "stw-message-arrives",
+            "was moved to the background as task"
+          ]
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "stw-stop",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.stop",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "stw-task"
+            }
+          },
+          "body": {
+            "reason": "The person stops the Task.",
+            "key": "stw-stop"
+          }
+        },
+        "select": "/data/address"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-stopped",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "stw-task"
+              }
+            }
+          },
+          "select": "/data/task/status"
+        },
+        "pointer": "",
+        "expect": {
+          "equals": "stopped"
+        },
+        "timeoutMs": 5000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "stopped"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-not-woken",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": ["stw-end"]
+        },
+        "timeoutMs": 40000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-still-stopped",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "stw-task"
+            }
+          }
+        },
+        "select": "/data/task"
+      },
+      "retain": "/status",
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "stopped"
+          }
+        },
+        {
+          "pointer": "/attempts",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-after",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "turns.submit",
+        "input": {
+          "body": {
+            "idempotencyKey": "stw-after",
+            "to": {
+              "kind": "task",
+              "taskId": {
+                "$binding": "stw-task"
+              }
+            },
+            "submission": {
+              "kind": "prompt",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "stw-after-stop"
+                }
+              ]
+            },
+            "requestedAt": "2026-12-02T00:00:00.000Z"
+          }
+        },
+        "select": "/data/outcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "present": true
+          }
+        }
+      ],
+      "retain": "/kind"
+    },
+    {
+      "id": "stw-after-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": ["stw-after-stop"]
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "stw-after-answered",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "stw-after-request"
+        },
+        "actions": [
+          {
+            "say": "Heard you after the stop."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-told",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "<status>failed</status>",
+            "The Task was stopped, so this call was stopped with it"
+          ]
+        },
+        "timeoutMs": 15000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ],
+      "retain": "/0/requestId"
+    },
+    {
+      "id": "stw-told-in-that-turn",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "stw-task"
+        }
+      },
+      "retain": "/attempt/number",
+      "assert": [
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 2
+          }
+        },
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-told-answered",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "stw-told"
+        },
+        "actions": [
+          {
+            "say": "The install failed after the stop."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-turn-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "stw-task"
+              }
+            }
+          },
+          "select": "/data/task/attempts/1/status"
+        },
+        "pointer": "",
+        "expect": {
+          "equals": "completed"
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "completed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-no-more",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 4000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-two-attempts",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "stw-task"
+            }
+          }
+        },
+        "select": "/data/task/attempts"
+      },
+      "retain": "/1/status",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-job-ends",
+      "operation": "env.place-runner",
+      "input": {
+        "runner": "stw-1",
+        "stop": "job_ends"
+      },
+      "retain": "/state",
+      "assert": [
+        {
+          "pointer": "/state",
+          "expect": {
+            "equals": "exited"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stw-revoke",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.placeTokens.revoke",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios",
+            "tokenId": {
+              "$binding": "stw-token",
+              "pointer": "/token/tokenId"
+            }
+          }
+        },
+        "select": "/data/state"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "revoked"
+          }
+        }
+      ]
+    }
+  ]
+}

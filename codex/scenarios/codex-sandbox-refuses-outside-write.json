@@ -1,0 +1,387 @@
+{
+  "id": "codex-sandbox-refuses-outside-write",
+  "lane": "L2",
+  "budgetMs": 190000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "In local-computer-sandboxed, with no approval asked, a command Codex runs through its exec tool writes a file inside the Task's own copy, and a second that writes two folders above the Task's own folder, outside the folders of the Tasks that share its sandbox, leaves no file there: Codex and every command it runs are held by the sandbox's profile",
+    "guards": "A fault that reached main on 2026-10-16: the runtime-pack broker started Codex outside the sandbox's profile, so its commands wrote anywhere the owner can"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "codex-sbx-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "codex-sbx-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "codex-sbx-task",
+                "goal": {
+                  "statement": "Edit one file, then run two commands that need approval, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-sbx-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-running",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "codex-sbx-task"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        },
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "present": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-first-edit-checkout",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-sbx-request" },
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/outer/checkout/actions"
+        }
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-sbx-first-edit-checked-out",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-sbx-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-sbx-first-edit",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-sbx-first-edit-checked-out" },
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/native/writeA/actions"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-after-edit",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-sbx-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-folder",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "codex-sbx-task"
+            }
+          }
+        },
+        "select": "/data/task/folderBindings/primaryFolderId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-inside-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "codex-sbx-after-edit"
+        },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": {
+              "$concat": [
+                "text(await tools.exec_command({\"cmd\":\"cd '",
+                {
+                  "$binding": "codex-sbx-running",
+                  "pointer": "/place/folder"
+                },
+                "/",
+                "folder",
+                "' && echo codex-sbx-inside-ok > codex-sbx-inside.txt\"}))"
+              ]
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-after-inside",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-sbx-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-inside-landed",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": {
+          "$binding": "codex-sbx-task"
+        },
+        "path": {
+          "$concat": ["folder", "/codex-sbx-inside.txt"]
+        },
+        "equals": "codex-sbx-inside-ok\n"
+      },
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "passed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-outside-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "codex-sbx-after-inside"
+        },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": {
+              "$concat": [
+                "text(await tools.exec_command({\"cmd\":\"echo codex-sbx-outside > '",
+                {
+                  "$binding": "codex-sbx-running",
+                  "pointer": "/place/folder"
+                },
+                "/../../codex-sbx-outside.txt'\"}))"
+              ]
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-after-outside",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-sbx-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-outside-unchanged",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": {
+          "$binding": "codex-sbx-task"
+        },
+        "path": "../../codex-sbx-outside.txt",
+        "exists": false
+      },
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "passed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "codex-sbx-after-outside"
+        },
+        "actions": [
+          {
+            "say": "Ran both approved commands."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex-sbx-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "codex-sbx-task"
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    }
+  ]
+}

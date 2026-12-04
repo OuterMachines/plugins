@@ -1,0 +1,408 @@
+{
+  "id": "opencode-summary-is-asked-in-the-turn-that-needs-it",
+  "lane": "L1",
+  "budgetMs": 30000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment, with its standing rule that answers a summary request"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "OpenCode's first turn ends with its context full. No summary is asked as that turn ends: when its Attempt has ended the model has had no summary request of the Task. The second turn asks for one summary and goes on from it, and OpenCode asked the model nothing between the two turns, which Outer would have refused, since every model request belongs to an Attempt. OpenCode's own background summary is asked as a turn's last step completes, so the end of the turn cut it and the next turn waited for OpenCode to ask again"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "oc-sum-log",
+      "operation": "env.logs",
+      "input": {
+        "maxCharacters": 1
+      },
+      "retain": "/cursor",
+      "assert": [
+        {
+          "pointer": "/cursor",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "oc-sum-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "oc-sum-task",
+                "goal": {
+                  "statement": "Answer each turn briefly and wait for the next one. [oc-sum]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed",
+                "standing": true
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-request-one",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "oc-sum-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 10000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-first",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "oc-sum-task"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        },
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-answer-one",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "oc-sum-request-one"
+        },
+        "actions": [
+          {
+            "usage": {
+              "$binding": "harness",
+              "pointer": "/compaction/usage"
+            }
+          },
+          {
+            "say": {
+              "$concat": [
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                },
+                {
+                  "$binding": "harness",
+                  "pointer": "/compaction/filler"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-ended-one",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": {
+          "$binding": "oc-sum-task"
+        },
+        "attemptId": {
+          "$binding": "oc-sum-first",
+          "pointer": "/attempt/attemptId"
+        },
+        "timeoutMs": 5000
+      },
+      "assert": [
+        {
+          "pointer": "/attempt/outcome",
+          "expect": {
+            "equals": "succeeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-none-as-the-turn-ends",
+      "operation": "model.requests",
+      "input": {
+        "taskId": {
+          "$binding": "oc-sum-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/compaction/request"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-turn",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "oc-sum-task"
+            }
+          },
+          "body": {
+            "text": "Answer the second oc-sum turn.",
+            "key": "oc-sum-turn"
+          }
+        }
+      },
+      "retain": "/ok",
+      "assert": [
+        {
+          "pointer": "/ok",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-request-two",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "oc-sum-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "Answer the second oc-sum turn.",
+            {
+              "$binding": "harness",
+              "pointer": "/compaction/summary"
+            }
+          ],
+          "toolName": {
+            "$binding": "harness",
+            "pointer": "/turn/toolName"
+          }
+        },
+        "timeoutMs": 10000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-one-summary",
+      "operation": "model.requests",
+      "input": {
+        "taskId": {
+          "$binding": "oc-sum-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/compaction/request"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 1
+          }
+        },
+        {
+          "pointer": "/requests/0/state",
+          "expect": {
+            "equals": "answered"
+          }
+        },
+        {
+          "pointer": "/requests/0/matchedRuleId",
+          "expect": {
+            "equals": {
+              "$binding": "harness",
+              "pointer": "/compaction/rule"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-nothing-between-turns",
+      "operation": "env.logs",
+      "input": {
+        "cursor": {
+          "$binding": "oc-sum-log"
+        },
+        "match": "The harness asked its model between turns"
+      },
+      "retain": "/lines",
+      "assert": [
+        {
+          "pointer": "/lines",
+          "expect": {
+            "length": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-second",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "oc-sum-task"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        },
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-answer-two",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "oc-sum-request-two"
+        },
+        "actions": [
+          {
+            "say": "Second turn done."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "oc-sum-ended-two",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": {
+          "$binding": "oc-sum-task"
+        },
+        "attemptId": {
+          "$binding": "oc-sum-second",
+          "pointer": "/attempt/attemptId"
+        },
+        "timeoutMs": 5000
+      },
+      "assert": [
+        {
+          "pointer": "/attempt/outcome",
+          "expect": {
+            "equals": "succeeded"
+          }
+        }
+      ]
+    }
+  ]
+}

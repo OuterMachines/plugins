@@ -1,0 +1,675 @@
+{
+  "id": "claude-backgrounded-command-is-handed-over",
+  "lane": "L2",
+  "budgetMs": 172000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Claude Task runs a 25-second command with its Bash in the sandbox and a message reaches it while the command runs, so Claude Code moves the call to its background. Outer hands the running process over to a new command child of the Task and answers the Bash call at once saying so, while the model still holds its answer to the message. The model then ends its turn; Claude Code's own notice of the call's answer reaches the model inside the same turn, which works on and then ends. The same process (the pid it printed first and last agree) runs to its end in the child and writes its file, and the Task is woken once more, by the child's result with its exit code and output file, not by Claude Code's own notice: two Attempts in all. The unit then sets the sandbox back to asking, as configure left it",
+    "guards": "A fault that reached a person on 2026-12-01: when the turn that made a Bash call ended while Claude Code had the call in its background, the runner cut the call off with the turn, so Claude Code reported the command as failed (\"The turn ended.\") the moment the turn ended, though the command went on in the place, and its result never reached the Task. And one that reached main, found on 2026-12-02: when a backgrounded call's answer reached Claude Code while the turn waited on the model and the model then ended its turn, Claude Code asked the model about it on its own after the turn, outside any of the Task's turns; that request never reached the model, the Task's next wake found Claude Code still waiting on it, and the Task stayed running with no model request"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "hc-sandbox-full_access",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "full_access",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "ho-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "ho-task",
+                "goal": {
+                  "statement": "Run the long command, then answer. [ho]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "hc-first"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "echo ho-pid-$$; sleep 25; echo ho-ran > \"$TMPDIR/ho-marker.txt\"; echo ho-end-pid-$$",
+              "description": "Long install",
+              "timeout": 120000
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-command-starts",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["never-present-ho-command-starts"]
+        },
+        "timeoutMs": 3000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-message",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "turns.submit",
+        "input": {
+          "body": {
+            "idempotencyKey": "ho-message",
+            "to": {
+              "kind": "task",
+              "taskId": {
+                "$binding": "hc-task"
+              }
+            },
+            "submission": {
+              "kind": "prompt",
+              "parts": [
+                {
+                  "kind": "text",
+                  "text": "ho-message-arrives"
+                }
+              ]
+            },
+            "requestedAt": "2026-12-01T00:00:00.000Z"
+          }
+        },
+        "select": "/data/outcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "equals": "task_steered"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-after-message",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "ho-message-arrives",
+            "was moved to the background as task"
+          ]
+        },
+        "timeoutMs": 10000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-child-made",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "hc-task"
+              }
+            }
+          },
+          "select": "/data/task/dependsOn/0/taskId"
+        },
+        "pointer": "",
+        "expect": {
+          "present": true
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-ends-turn",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "hc-after-message"
+        },
+        "actions": [
+          {
+            "say": "The command goes on."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-told",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "This command was handed over to Task Long install"
+          ]
+        },
+        "timeoutMs": 8000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-told-in-turn",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "hc-task"
+        }
+      },
+      "retain": "/attempt/number",
+      "assert": [
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 1
+          }
+        },
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-keeps-working",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "hc-told"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "sleep 2; echo ho-other-work",
+              "description": "Other work",
+              "timeout": 60000
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-worked",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "match": {
+          "messageIncludes": ["ho-other-work"]
+        },
+        "timeoutMs": 15000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-goes-on",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "hc-worked"
+        },
+        "actions": [
+          {
+            "say": "The command goes on."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-parent",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "hc-task"
+        }
+      },
+      "retain": "/dependencies/taskIds",
+      "assert": [
+        {
+          "pointer": "/dependencies/taskIds",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-child-running",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "hc-parent",
+              "pointer": "/0"
+            }
+          }
+        },
+        "select": "/data/task"
+      },
+      "retain": "/status",
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "running"
+          }
+        },
+        {
+          "pointer": "/title",
+          "expect": {
+            "equals": "Long install"
+          }
+        },
+        {
+          "pointer": "/executor/language",
+          "expect": {
+            "equals": "shell"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-turn-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "hc-task"
+              }
+            }
+          },
+          "select": "/data/task/attempts/0/status"
+        },
+        "pointer": "",
+        "expect": {
+          "equals": "completed"
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-wake",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "match": {
+          "messageIncludes": ["ho-end-pid-"]
+        },
+        "timeoutMs": 35000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-wake-is-second",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "hc-task"
+        }
+      },
+      "retain": "/attempt/number",
+      "assert": [
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 2
+          }
+        },
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "equals": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-same-pid",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "hc-parent",
+              "pointer": "/0"
+            }
+          }
+        },
+        "select": "/data/task/settlement/terminalOutcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "equals": "succeeded"
+          }
+        },
+        {
+          "pointer": "/summary",
+          "expect": {
+            "matches": "ho-pid-(\\d+)[\\s\\S]*ho-end-pid-\\1"
+          }
+        },
+        {
+          "pointer": "/summary",
+          "expect": {
+            "contains": "\nFull output: "
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-marker",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "path": "temporary/ho-marker.txt",
+        "equals": "ho-ran\n"
+      },
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "passed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-wake-answered",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "hc-wake"
+        },
+        "actions": [
+          {
+            "say": "The install finished."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-woken-once",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "hc-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 4000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-attempts",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "hc-task"
+            }
+          }
+        },
+        "select": "/data/task/attempts"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "hc-sandbox-ask_for_approval",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "ask_for_approval",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    }
+  ]
+}

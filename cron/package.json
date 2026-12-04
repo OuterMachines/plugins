@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-cron",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./provider": {
+      "types": "./src/provider.ts",
+      "development": "./src/provider.ts",
+      "default": "./dist/provider.mjs"
+    }
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/services": "workspace:*",
+    "cron-parser": "^5.5.0",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}

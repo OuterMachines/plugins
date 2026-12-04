@@ -1,0 +1,27 @@
+{
+  "name": "@outer/plugin-coordinator",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "The Space's default conversation coordinator.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/plugin-helpers": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#coordinator/*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}
