@@ -39,7 +39,7 @@ Places are the computers, VMs and apps your agents work in.
 | [exe.dev](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/fleet-computer-exe) | Provisions computers on exe.dev through its API. |
 | [VM Desktop](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/vm-desktop) | Gives a Space's Linux VM a desktop on a virtual screen, with Chrome, a terminal and a file manager. |
 | [Docker](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/docker) | Installs Docker in each Space's VM and starts it on every boot. |
-| [Your browser](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/browse) | Your own Chrome, Arc, Brave or Chromium, with your tabs and sign-ins, through Browse's extension. |
+| [Browse](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/browse) | Your own Chrome, Arc, Brave or Chromium, with your tabs and sign-ins, through Browse's extension. |
 | [Cua Driver](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/computer-use) | Sees and operates the apps on your Mac, or a Linux desktop, through Cua's drivers. |
 | [iOS Simulator](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/simulator) | Xcode's iOS simulators: open an app, read the screen, tap, type, and take screenshots and video, with no Simulator window. |
 | [Rex](https://github.com/OuterMachines/outer/tree/main/capabilities/plugins/rex) | Rex terminal sessions: agents open tabs and panes, read their screens and type into them while you watch. |
