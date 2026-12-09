@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "noEmit": true,
+    "paths": {
+      "#firecracker/*": ["./src/*.ts"],
+      "@outer/authoring/*": ["../../../packages/authoring/src/*.ts"],
+      "@outer/exec-server/*": ["../../../packages/exec-server/src/*.ts"],
+      "@outermachines/visor/*": ["../../../packages/visor/src/*.ts"],
+      "@outer/services/protocols": [
+        "../../../packages/services/src/protocols/index.ts"
+      ]
+    }
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts"]
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "tailnet-connector-darwin-arm64",
+    "kind": "private-network",
+    "ref": "dist/sidecars/tailnet-connector-darwin-arm64",
+    "payloadSource": ".cache/native/tailnet-connector-darwin-arm64",
+    "expectedHash": "e04d2854fe1be489e0b0efa213fd17d9a9972b8e726128f1a1fb692d9ae0e5da",
+    "nativeHelper": {
+      "platform": "darwin",
+      "architectures": [
+        "arm64"
+      ],
+      "executableRelativePath": "tailnet-connector"
+    }
+  },
+  {
+    "id": "tailnet-connector-darwin-x64",
+    "kind": "private-network",
+    "ref": "dist/sidecars/tailnet-connector-darwin-x64",
+    "payloadSource": ".cache/native/tailnet-connector-darwin-x64",
+    "expectedHash": "be5dd27dd4270d3fef9504f23f81d30bf5022eb307cfd5e337831f0725ad4082",
+    "nativeHelper": {
+      "platform": "darwin",
+      "architectures": [
+        "x64"
+      ],
+      "executableRelativePath": "tailnet-connector"
+    }
+  },
+  {
+    "id": "tailnet-connector-linux-arm64",
+    "kind": "private-network",
+    "ref": "dist/sidecars/tailnet-connector-linux-arm64",
+    "payloadSource": ".cache/native/tailnet-connector-linux-arm64",
+    "expectedHash": "da7e67b1fb618035f20446aa1d4eaae7508dd92f5b3c0054ec89fb95bc13f530",
+    "nativeHelper": {
+      "platform": "linux",
+      "architectures": [
+        "arm64"
+      ],
+      "executableRelativePath": "tailnet-connector"
+    }
+  },
+  {
+    "id": "tailnet-connector-linux-x64",
+    "kind": "private-network",
+    "ref": "dist/sidecars/tailnet-connector-linux-x64",
+    "payloadSource": ".cache/native/tailnet-connector-linux-x64",
+    "expectedHash": "63f0c39789dcdeaf9a3f523e276d0bf21fa95365c8b14d83ac908a481c01e29d",
+    "nativeHelper": {
+      "platform": "linux",
+      "architectures": [
+        "x64"
+      ],
+      "executableRelativePath": "tailnet-connector"
+    }
+  }
+]

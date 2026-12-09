@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-helpers",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Shared plugin runtime helpers for Outer workspace packages.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build": "bun -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && bun x --bun effect-tsgo tsrs --declaration --declarationMap"
+  },
+  "exports": {
+    "./channels/permission-relay": {
+      "types": "./src/channels/permission-relay/index.ts",
+      "development": "./src/channels/permission-relay/index.ts",
+      "default": "./dist/channels/permission-relay/index.js"
+    },
+    "./channels/interaction-form": {
+      "types": "./src/channels/interaction-form/index.ts",
+      "development": "./src/channels/interaction-form/index.ts",
+      "default": "./dist/channels/interaction-form/index.js"
+    },
+    "./channels/app-socket": {
+      "types": "./src/channels/app-socket/index.ts",
+      "development": "./src/channels/app-socket/index.ts",
+      "default": "./dist/channels/app-socket/index.js"
+    },
+    "./channels/message-retry": {
+      "types": "./src/channels/message-retry/index.ts",
+      "development": "./src/channels/message-retry/index.ts",
+      "default": "./dist/channels/message-retry/index.js"
+    },
+    "./channels/sent-outbound": {
+      "types": "./src/channels/sent-outbound/index.ts",
+      "development": "./src/channels/sent-outbound/index.ts",
+      "default": "./dist/channels/sent-outbound/index.js"
+    },
+    "./managed-process": {
+      "types": "./src/managed-process/index.ts",
+      "development": "./src/managed-process/index.ts",
+      "default": "./dist/managed-process/index.js"
+    },
+    "./account-models": {
+      "types": "./src/account-models.ts",
+      "development": "./src/account-models.ts",
+      "default": "./dist/account-models.js"
+    },
+    "./model-endpoint": {
+      "types": "./src/model-endpoint.ts",
+      "development": "./src/model-endpoint.ts",
+      "default": "./dist/model-endpoint.js"
+    },
+    "./model-usage": {
+      "types": "./src/model-usage.ts",
+      "development": "./src/model-usage.ts",
+      "default": "./dist/model-usage.js"
+    },
+    "./model-rate-limit": {
+      "types": "./src/model-rate-limit.ts",
+      "development": "./src/model-rate-limit.ts",
+      "default": "./dist/model-rate-limit.js"
+    },
+    "./conversation-front": {
+      "types": "./src/conversation-front.ts",
+      "development": "./src/conversation-front.ts",
+      "default": "./dist/conversation-front.js"
+    },
+    "./pinned-search": {
+      "types": "./src/pinned-search.ts",
+      "development": "./src/pinned-search.ts",
+      "default": "./dist/pinned-search.js"
+    }
+  },
+  "files": [
+    "LICENSE",
+    "NOTICE",
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./channels/permission-relay": {
+        "types": "./dist/channels/permission-relay/index.d.ts",
+        "default": "./dist/channels/permission-relay/index.js"
+      },
+      "./channels/interaction-form": {
+        "types": "./dist/channels/interaction-form/index.d.ts",
+        "default": "./dist/channels/interaction-form/index.js"
+      },
+      "./channels/app-socket": {
+        "types": "./dist/channels/app-socket/index.d.ts",
+        "default": "./dist/channels/app-socket/index.js"
+      },
+      "./channels/message-retry": {
+        "types": "./dist/channels/message-retry/index.d.ts",
+        "default": "./dist/channels/message-retry/index.js"
+      },
+      "./channels/sent-outbound": {
+        "types": "./dist/channels/sent-outbound/index.d.ts",
+        "default": "./dist/channels/sent-outbound/index.js"
+      },
+      "./managed-process": {
+        "types": "./dist/managed-process/index.d.ts",
+        "default": "./dist/managed-process/index.js"
+      },
+      "./account-models": {
+        "types": "./dist/account-models.d.ts",
+        "default": "./dist/account-models.js"
+      },
+      "./model-endpoint": {
+        "types": "./dist/model-endpoint.d.ts",
+        "default": "./dist/model-endpoint.js"
+      },
+      "./model-usage": {
+        "types": "./dist/model-usage.d.ts",
+        "default": "./dist/model-usage.js"
+      },
+      "./model-rate-limit": {
+        "types": "./dist/model-rate-limit.d.ts",
+        "default": "./dist/model-rate-limit.js"
+      },
+      "./conversation-front": {
+        "types": "./dist/conversation-front.d.ts",
+        "default": "./dist/conversation-front.js"
+      },
+      "./pinned-search": {
+        "types": "./dist/pinned-search.d.ts",
+        "default": "./dist/pinned-search.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/sdk": "workspace:*",
+    "@outer/services": "workspace:*",
+    "effect": "catalog:",
+    "@outer/gate": "workspace:*",
+    "@outer/invocation-runtime-protocol": "workspace:*",
+    "@outer/processor": "workspace:*",
+    "@outer/utils": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

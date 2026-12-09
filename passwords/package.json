@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-passwords",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Passwords as agent tools: list, fill, use, save and request saved passwords that agents use but never read.",
+  "imports": {
+    "#passwords/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:"
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "outerPlugin": true
+}

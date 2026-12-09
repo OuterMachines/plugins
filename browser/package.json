@@ -1,0 +1,35 @@
+{
+  "name": "@outer/plugin-browser",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "A headless browser per Task for agents, as an MCP server in the Task's place.",
+  "imports": {
+    "#browser/*": "./src/*.ts",
+    "#browser-packs/*": "./runtime-packs/*"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "refresh:runtime-pack": "bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-npm-pins.ts --manifest package.json --package playwright-core --with-package --output src/playwright-pins.ts && bunx oxfmt src/playwright-pins.ts && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-darwin-arm64-native.lock.json && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-darwin-x64-native.lock.json && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-darwin-x64-baseline.lock.json && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-linux-arm64-native.lock.json && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-linux-x64-native.lock.json && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-linux-x64-baseline.lock.json",
+    "check:runtime-pack": "bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-npm-pins.ts --manifest package.json --package playwright-core --with-package --output src/playwright-pins.ts --check && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-darwin-arm64-native.lock.json --check && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-darwin-x64-native.lock.json --check && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-darwin-x64-baseline.lock.json --check && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-linux-arm64-native.lock.json --check && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-linux-x64-native.lock.json --check && bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-provision.ts --provision runtime-packs/headless-shell.json --lock runtime-packs/headless-shell-linux-x64-baseline.lock.json --check",
+    "build": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts ."
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:",
+    "playwright-core": "1.65.2"
+  },
+  "outerPlugin": true
+}

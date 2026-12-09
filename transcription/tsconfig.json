@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "#transcription/*": ["./src/*.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

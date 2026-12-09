@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-discord",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/plugin-helpers": "workspace:*",
+    "@outer/services": "workspace:*",
+    "discord.js": "^14.28.1",
+    "effect": "catalog:",
+    "@outer/sdk": "workspace:*"
+  },
+  "exports": {
+    "./assets/*": "./assets/*",
+    ".": {
+      "default": "./dist/index.mjs"
+    }
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#discord/*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}

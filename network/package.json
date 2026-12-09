@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-network",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Serves Outer at every address this computer has on the networks it is on.",
+  "imports": {
+    "#network/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./option": {
+      "types": "./src/option.ts",
+      "development": "./src/option.ts",
+      "default": "./dist/option.mjs"
+    }
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}

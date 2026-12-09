@@ -1,0 +1,30 @@
+{
+  "revision": "2026-10-15",
+  "models": [
+    {
+      "modelId": "claude-fable-5-1",
+      "minimumVersion": "2.1.257",
+      "variants": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+      "modelId": "claude-opus-5-5",
+      "minimumVersion": "2.1.280",
+      "variants": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+      "modelId": "claude-sonnet-5-5",
+      "minimumVersion": "2.1.284",
+      "variants": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+      "modelId": "claude-haiku-5-5",
+      "minimumVersion": "2.1.293",
+      "variants": ["low", "medium", "high", "xhigh", "max"]
+    },
+    {
+      "modelId": "claude-haiku-4-5-20251001",
+      "minimumVersion": "2.1.111",
+      "variants": []
+    }
+  ]
+}

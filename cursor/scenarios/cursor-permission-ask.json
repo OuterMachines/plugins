@@ -1,0 +1,367 @@
+{
+  "id": "cursor-permission-ask",
+  "lane": "L2",
+  "budgetMs": 125000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "Under the sandbox's ask policy Cursor's own write tool, aimed at the sandbox's home folder outside the Task folder it works in, raises a pending edit approval on the Task once the person approves the read of that file Cursor makes first: the Attempt waits in place, the file is not written and no further model request is made; the person's approval through the API clears it and the file is written. Cursor's shell, which runs unasked, reads the home folder's path first"
+  },
+  "requires": ["space", "harness", "run"],
+  "steps": [
+    {
+      "id": "cursor-ask-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "cursor-ask-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "cursor-ask-task",
+                "goal": {
+                  "statement": "Write one file outside your Task folder, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "cursor-ask-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        { "pointer": "", "expect": { "length": 1 } },
+        {
+          "pointer": "/0/conversation/tools/*/name",
+          "expect": { "contains": "shell" }
+        }
+      ]
+    },
+    {
+      "id": "cursor-ask-running",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "cursor-ask-task" } },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cursor-ask-home",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cursor-ask-request" },
+        "actions": [
+          {
+            "tool": "shell",
+            "input": {
+              "command": "h=$(cd \"$HOME\" && pwd -P); c=$(pwd -P); u=; while [ \"${h#\"$c\"/}\" = \"$h\" ]; do c=${c%/*}; u=../$u; done; printf 'cursor-home=%s\\ncursor-home-from-task=%s%s\\n' \"$h\" \"$u\" \"${h#\"$c\"/}\""
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cursor-ask-home-read",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "match": { "messageIncludes": ["cursor-home=/"] },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "capture": [
+        {
+          "as": "cursor-home",
+          "pointer": "/0/conversation/messages/*/parts/*/text",
+          "pattern": "cursor-home=(/[^\\s\\\\\"]+)"
+        },
+        {
+          "as": "cursor-home-from-task",
+          "pointer": "/0/conversation/messages/*/parts/*/text",
+          "pattern": "cursor-home-from-task=(\\.\\./[^\\s\\\\\"]+)"
+        }
+      ],
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cursor-ask-write",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cursor-ask-home-read" },
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": {
+                "$concat": [{ "$binding": "cursor-home" }, "/cursor-ask.txt"]
+              },
+              "fileText": "cursor-ask-ok"
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cursor-ask-read-card",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.authorizations",
+          "input": { "path": { "taskId": { "$binding": "cursor-ask-task" } } },
+          "select": "/data"
+        },
+        "pointer": "/pendingCount",
+        "expect": { "equals": 1 },
+        "timeoutMs": 20000
+      },
+      "retain": "/items/0/requestId",
+      "assert": [
+        {
+          "pointer": "/items/0/kind",
+          "expect": { "equals": "pending_approval" }
+        },
+        { "pointer": "/items/0/ask", "expect": { "matches": "^read in " } },
+        {
+          "pointer": "/items/0/ask",
+          "expect": {
+            "contains": {
+              "$concat": [{ "$binding": "cursor-home" }, "/cursor-ask.txt"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cursor-ask-read-approve",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "internal.spaceThread.answerAsk",
+        "input": {
+          "body": {
+            "scope": {
+              "kind": "root",
+              "rootRef": {
+                "kind": "task",
+                "taskId": { "$binding": "cursor-ask-task" }
+              }
+            },
+            "interactionRequestId": { "$binding": "cursor-ask-read-card" },
+            "response": { "optionId": "approve" }
+          }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cursor-ask-pending",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.authorizations",
+          "input": { "path": { "taskId": { "$binding": "cursor-ask-task" } } },
+          "select": "/data"
+        },
+        "pointer": "/items/0/ask",
+        "expect": { "contains": "edit in " },
+        "timeoutMs": 20000
+      },
+      "retain": "/items/0/requestId",
+      "assert": [
+        { "pointer": "/pendingCount", "expect": { "equals": 1 } },
+        {
+          "pointer": "/items/0/kind",
+          "expect": { "equals": "pending_approval" }
+        },
+        {
+          "pointer": "/items/0/taskId",
+          "expect": { "equals": { "$binding": "cursor-ask-task" } }
+        },
+        { "pointer": "/items/0/ask", "expect": { "matches": "^edit in " } },
+        {
+          "pointer": "/items/0/ask",
+          "expect": {
+            "contains": {
+              "$concat": [{ "$binding": "cursor-home" }, "/cursor-ask.txt"]
+            }
+          }
+        },
+        { "pointer": "/items/0/requestId", "expect": { "present": true } }
+      ]
+    },
+    {
+      "id": "cursor-ask-no-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 300
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": { "equals": "deadline_exceeded" }
+        }
+      ]
+    },
+    {
+      "id": "cursor-ask-not-written",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "path": {
+          "$concat": [
+            { "$binding": "cursor-home-from-task" },
+            "/cursor-ask.txt"
+          ]
+        },
+        "exists": false
+      },
+      "assert": [{ "pointer": "/status", "expect": { "equals": "passed" } }]
+    },
+    {
+      "id": "cursor-ask-waits-in-place",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "cursor-ask-task" } },
+      "assert": [
+        {
+          "pointer": "/attempt/attemptId",
+          "expect": {
+            "equals": {
+              "$binding": "cursor-ask-running",
+              "pointer": "/attempt/attemptId"
+            }
+          }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cursor-ask-approve",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "internal.spaceThread.answerAsk",
+        "input": {
+          "body": {
+            "scope": {
+              "kind": "root",
+              "rootRef": {
+                "kind": "task",
+                "taskId": { "$binding": "cursor-ask-task" }
+              }
+            },
+            "interactionRequestId": { "$binding": "cursor-ask-pending" },
+            "response": { "optionId": "approve" }
+          }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cursor-ask-after-write",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cursor-ask-written",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "path": {
+          "$concat": [
+            { "$binding": "cursor-home-from-task" },
+            "/cursor-ask.txt"
+          ]
+        },
+        "exists": true,
+        "equals": "cursor-ask-ok"
+      },
+      "assert": [{ "pointer": "/status", "expect": { "equals": "passed" } }]
+    },
+    {
+      "id": "cursor-ask-cleared",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.authorizations",
+        "input": { "path": { "taskId": { "$binding": "cursor-ask-task" } } },
+        "select": "/data"
+      },
+      "retain": "/pendingCount",
+      "assert": [{ "pointer": "/pendingCount", "expect": { "equals": 0 } }]
+    },
+    {
+      "id": "cursor-ask-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cursor-ask-after-write" },
+        "actions": [{ "say": "Wrote the approved file." }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cursor-ask-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } },
+        {
+          "pointer": "/attempt/attemptId",
+          "expect": {
+            "equals": {
+              "$binding": "cursor-ask-running",
+              "pointer": "/attempt/attemptId"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

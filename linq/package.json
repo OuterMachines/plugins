@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-linq",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/plugin-helpers": "workspace:*",
+    "@outer/sdk": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "exports": {
+    "./assets/*": "./assets/*",
+    ".": {
+      "default": "./dist/index.mjs"
+    }
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#linq/*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}

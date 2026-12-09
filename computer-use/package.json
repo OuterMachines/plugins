@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-computer-use",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Computer use on this computer through Cua's signed driver as an MCP server.",
+  "imports": {
+    "#computer-use/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./driver-socket": {
+      "types": "./src/driver-socket.ts",
+      "development": "./src/driver-socket.ts",
+      "default": "./src/driver-socket.ts"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/plugin-vm-desktop": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:"
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "outerPlugin": true
+}

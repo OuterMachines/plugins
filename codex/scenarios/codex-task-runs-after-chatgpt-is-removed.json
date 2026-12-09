@@ -1,0 +1,378 @@
+{
+  "id": "codex-task-runs-after-chatgpt-is-removed",
+  "lane": "L2",
+  "budgetMs": 130000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment, so the person is signed in to OpenAI with an API key",
+    "The environment's model origins include https://auth.openai.com and https://chatgpt.com, as Codex's harness file lists them, so the scripted model server stands in for ChatGPT's sign-in and its Codex route"
+  ],
+  "artifacts": {
+    "suite": "codex-sign-in",
+    "shows": "A person signed in to OpenAI with an API key signs in to ChatGPT as well, and a Codex Task answers on the ChatGPT sign-in and stands. The person removes the ChatGPT account, and the next Codex Task reaches the model on the API key, answers, and its one Attempt ends completed in the sandbox with that answer",
+    "guards": "A fault that reached main on 2026-11-19: the runner started a new Codex process for the API key although the one from before the ChatGPT sign-in still ran, and with both earlier processes kept by standing Tasks' sessions neither of the two loopback ports the runner keeps for Codex's places was free, so the next Task failed with \"Codex could not reach this Task's places: Outer could not open the loopback address Codex reaches its places through.\"",
+    "cannotAssert": "Which sign-in a model request used: a model wait gives the request's conversation and not its route. The unit reads it from Codex's own image tool, image_gen__imagegen, which Codex names in the description of functions/exec only on its ChatGPT sign-in: the first Task's request names it and the second's does not"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "sr-sign-in",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.plugins.accounts.change",
+        "input": {
+          "path": {
+            "pluginId": "openai"
+          },
+          "body": {
+            "action": "sign_in",
+            "kindId": "openai-codex"
+          }
+        },
+        "select": "/data/signIn/step/loginId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-signed-in",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.plugins.accounts.change",
+        "input": {
+          "path": {
+            "pluginId": "openai"
+          },
+          "body": {
+            "action": "sign_in_continue",
+            "loginId": {
+              "$binding": "sr-sign-in"
+            }
+          }
+        },
+        "select": "/data"
+      },
+      "assert": [
+        {
+          "pointer": "/signIn/step/state",
+          "expect": {
+            "equals": "success"
+          }
+        },
+        {
+          "pointer": "/accountId",
+          "expect": {
+            "present": true
+          }
+        }
+      ],
+      "retain": "/accountId"
+    },
+    {
+      "id": "sr-chatgpt-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "sr-chatgpt-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "sr-chatgpt-task",
+                "goal": {
+                  "statement": "Answer sign-in-removed-one briefly.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-chatgpt-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sr-chatgpt-task"
+        },
+        "match": {
+          "messageIncludes": ["sign-in-removed-one"]
+        },
+        "timeoutMs": 30000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        },
+        {
+          "pointer": "/0/conversation/tools/0/description",
+          "expect": {
+            "contains": "image_gen__imagegen"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-chatgpt-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sr-chatgpt-request"
+        },
+        "actions": [
+          {
+            "say": "sign-in-removed-reply-one"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-chatgpt-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "sr-chatgpt-task"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/outcome",
+          "expect": {
+            "equals": "succeeded"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-remove",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.plugins.accounts.change",
+        "input": {
+          "path": {
+            "pluginId": "openai"
+          },
+          "body": {
+            "action": "remove",
+            "accountId": {
+              "$binding": "sr-signed-in"
+            }
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-key-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "sr-key-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "sr-key-task",
+                "goal": {
+                  "statement": "Answer sign-in-removed-two briefly.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-key-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "sr-key-task"
+        },
+        "match": {
+          "messageIncludes": ["sign-in-removed-two"]
+        },
+        "timeoutMs": 30000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        },
+        {
+          "pointer": "/0/conversation/tools/0/description",
+          "expect": {
+            "matches": "^(?![\\s\\S]*image_gen__imagegen)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-key-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "sr-key-request"
+        },
+        "actions": [
+          {
+            "say": "sign-in-removed-reply-two"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-key-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "sr-key-task"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/outcome",
+          "expect": {
+            "equals": "succeeded"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sr-key-result",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "sr-key-task"
+            }
+          }
+        },
+        "select": "/data/task/attempts"
+      },
+      "assert": [
+        {
+          "pointer": "/*/status",
+          "expect": {
+            "equals": ["completed"]
+          }
+        },
+        {
+          "pointer": "/0/settlement/terminalOutcome/summary",
+          "expect": {
+            "equals": "sign-in-removed-reply-two"
+          }
+        }
+      ],
+      "retain": "/0/status"
+    }
+  ]
+}

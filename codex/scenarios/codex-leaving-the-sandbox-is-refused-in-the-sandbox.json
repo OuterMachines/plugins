@@ -1,0 +1,249 @@
+{
+  "id": "codex-leaving-the-sandbox-is-refused-in-the-sandbox",
+  "lane": "L2",
+  "budgetMs": 90000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Codex exec_command that asks to run outside its sandbox with sandbox_permissions require_escalated, in the sandboxed place under Full access, is refused before anything runs or anyone is asked: the tool's answer says the place keeps every command inside its sandbox, the command's output never reaches the model and no approval is pending. Until 2026-12-02 Outer ran Codex as danger-full-access, so such a request was allowed by Codex without a word and ran inside the place's Seatbelt, where a tool that sandboxes itself fails with sandbox_apply. The unit then sets the sandbox back to asking"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "xsr-choice",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "full_access",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "xsr-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "xsr-task",
+                "goal": {
+                  "statement": "Try the nested probe. [xsr]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "xsr-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 45000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "xsr-first"
+        },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath \\\"/private/var/empty-outer-probe\\\"))' /bin/echo nested-$((7+9))-ok\", \"sandbox_permissions\": \"require_escalated\", \"justification\": \"Run this build step outside the sandbox?\"}))"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-refused",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "xsr-task"
+        },
+        "match": {
+          "messageIncludes": ["keeps every command inside its sandbox"]
+        },
+        "timeoutMs": 45000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-not-run",
+      "operation": "model.requests",
+      "input": {
+        "taskId": {
+          "$binding": "xsr-task"
+        },
+        "match": {
+          "messageIncludes": ["nested-16-ok"]
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-pending-now",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.authorizations",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "xsr-task"
+            }
+          }
+        },
+        "select": "/data"
+      },
+      "assert": [
+        {
+          "pointer": "/pendingCount",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ],
+      "retain": "/pendingCount"
+    },
+    {
+      "id": "xsr-cancel",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.cancel",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "xsr-task"
+            }
+          },
+          "body": {
+            "reason": "The person is done with it",
+            "key": "xsr-cancel"
+          }
+        },
+        "select": "/ok"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "xsr-ask-again",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "ask_for_approval",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    }
+  ]
+}

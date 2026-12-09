@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-anthropic",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./model-catalog": {
+      "types": "./src/model-catalog.ts",
+      "development": "./src/model-catalog.ts",
+      "default": "./dist/model-catalog.mjs"
+    }
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "refresh:models": "bun --conditions=development ../../../packages/authoring/scripts/refresh-model-catalog.ts anthropic src/models.dev.json",
+    "check:models": "bun --conditions=development ../../../packages/authoring/scripts/refresh-model-catalog.ts anthropic src/models.dev.json --check"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/services": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "imports": {
+    "#anthropic/*": "./src/*.ts",
+    "#anthropic/models.dev.json": "./src/models.dev.json"
+  }
+}

@@ -1,0 +1,317 @@
+{
+  "id": "codex-permission-ask",
+  "lane": "L2",
+  "budgetMs": 130000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "Under the sandbox's ask policy a command Codex runs through its exec tool, and that holds a forced rm, which Codex counts as dangerous, raises a pending approval on the Task: the Attempt waits in place, the command has not run and no further model request is made; the person's approval through the API clears it, the command runs and its effect appears in the Task's own copy"
+  },
+  "requires": ["space", "harness", "run"],
+  "steps": [
+    {
+      "id": "codex-ask-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "codex-ask-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "codex-ask-task",
+                "goal": {
+                  "statement": "Edit one file, then run one command that needs approval, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "codex-ask-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-ask-running",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "codex-ask-task" } },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "codex-ask-first-edit-checkout",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-ask-request" },
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/outer/checkout/actions"
+        }
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-ask-first-edit-checked-out",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-ask-first-edit",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-ask-first-edit-checked-out" },
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/native/writeA/actions"
+        }
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-ask-after-edit",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-ask-folder",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": { "path": { "taskId": { "$binding": "codex-ask-task" } } },
+        "select": "/data/task/folderBindings/primaryFolderId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "codex-ask-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-ask-after-edit" },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": {
+              "$concat": [
+                "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\":\"cd '",
+                {
+                  "$binding": "codex-ask-running",
+                  "pointer": "/place/folder"
+                },
+                "/",
+                "folder",
+                "' && rm -f ask-check.old && uname -s > ",
+                "scenario-ask.txt",
+                "\"}))"
+              ]
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-ask-pending",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.authorizations",
+          "input": { "path": { "taskId": { "$binding": "codex-ask-task" } } },
+          "select": "/data"
+        },
+        "pointer": "/pendingCount",
+        "expect": { "equals": 1 },
+        "timeoutMs": 20000
+      },
+      "retain": "/items/0/requestId",
+      "assert": [
+        {
+          "pointer": "/items/0/kind",
+          "expect": { "equals": "pending_approval" }
+        },
+        {
+          "pointer": "/items/0/taskId",
+          "expect": { "equals": { "$binding": "codex-ask-task" } }
+        },
+        { "pointer": "/items/0/requestId", "expect": { "present": true } }
+      ]
+    },
+    {
+      "id": "codex-ask-no-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 300
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": { "equals": "deadline_exceeded" }
+        }
+      ]
+    },
+    {
+      "id": "codex-ask-not-run",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": { "$binding": "codex-ask-task" },
+        "path": {
+          "$concat": ["folder", "/", "scenario-ask.txt"]
+        },
+        "exists": false
+      },
+      "assert": [{ "pointer": "/status", "expect": { "equals": "passed" } }]
+    },
+    {
+      "id": "codex-ask-waits-in-place",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "codex-ask-task" } },
+      "assert": [
+        {
+          "pointer": "/attempt/attemptId",
+          "expect": {
+            "equals": {
+              "$binding": "codex-ask-running",
+              "pointer": "/attempt/attemptId"
+            }
+          }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "codex-ask-approve",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "internal.spaceThread.answerAsk",
+        "input": {
+          "body": {
+            "scope": {
+              "kind": "root",
+              "rootRef": {
+                "kind": "task",
+                "taskId": { "$binding": "codex-ask-task" }
+              }
+            },
+            "interactionRequestId": { "$binding": "codex-ask-pending" },
+            "response": { "optionId": "approve" }
+          }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-ask-after-command",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-ask-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-ask-ran",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": { "$binding": "codex-ask-task" },
+        "path": {
+          "$concat": ["folder", "/", "scenario-ask.txt"]
+        },
+        "exists": true
+      },
+      "assert": [{ "pointer": "/status", "expect": { "equals": "passed" } }]
+    },
+    {
+      "id": "codex-ask-cleared",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.authorizations",
+        "input": { "path": { "taskId": { "$binding": "codex-ask-task" } } },
+        "select": "/data"
+      },
+      "retain": "/pendingCount",
+      "assert": [{ "pointer": "/pendingCount", "expect": { "equals": 0 } }]
+    },
+    {
+      "id": "codex-ask-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-ask-after-command" },
+        "actions": [{ "say": "Ran the approved command." }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-ask-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": { "$binding": "codex-ask-task" },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } },
+        {
+          "pointer": "/attempt/attemptId",
+          "expect": {
+            "equals": {
+              "$binding": "codex-ask-running",
+              "pointer": "/attempt/attemptId"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

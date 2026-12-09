@@ -1,0 +1,632 @@
+{
+  "id": "claude-conversation-moves-to-codex",
+  "lane": "L2",
+  "budgetMs": 300000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "kept-session",
+    "shows": "A standing Task answers a turn on Claude. Codex is then made the Space's harness and Claude is turned off for the Space, so the Task's own harness is gone and its next turn runs on the Space's. That turn's request reaches the model through Codex and carries the first turn's reply once: the new harness has no conversation of its own for the Task, so its session starts with the Task's conversation from Outer's record. Claude is then turned on again and the Task's third turn runs on it, its own harness: the request carries the first turn's reply once, from the conversation Claude had saved, and the second turn's reply once, which that conversation had missed",
+    "cannotAssert": "Which way the third turn's session got the first turn: Claude continued the conversation it had saved, or refused it and was handed the whole of Outer's record. Either gives the first reply once. That a hand-over larger than the model's window is compacted by the harness: no unit here fills a window"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "mv-outer-api",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "outer-api" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-outer-api",
+            "reason": "the product enables outer-api by default",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "mv-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "mv-task",
+                "goal": {
+                  "statement": "Answer moved-from-claude-one briefly and wait for the next turn.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed",
+                "standing": true
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "mv-request-one",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["moved-from-claude-one"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 60000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "mv-first",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "mv-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } },
+        { "pointer": "/attempt/executorId", "expect": { "equals": "claude" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "mv-worker-one",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "mv-task" } },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "mv-answer-one",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "mv-request-one" },
+        "actions": [{ "say": "moved-from-claude-reply-one" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "mv-first-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "mv-task" },
+        "attemptId": { "$binding": "mv-first" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "mv-other-provider",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "openai" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-other-provider",
+            "reason": "the other harness's provider is connected",
+            "occurredAt": "2026-10-13T00:00:00.000Z"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-other-provider-in-space",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "openai" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-other-provider-in-space",
+            "reason": "and enabled in the Space",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-other-harness",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "codex" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-other-harness",
+            "reason": "the other harness is enabled in the Space",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-other-key",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.auth.providers.apiKey.set",
+        "input": {
+          "path": { "providerId": "openai" },
+          "body": { "apiKey": "sk-openai-scripted-scenarios" }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-space-harness-listed",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": {
+              "spaceSlug": "scenarios"
+            }
+          },
+          "select": "/data/processors",
+          "filter": {
+            "pointer": "/processorId",
+            "equals": "codex"
+          }
+        },
+        "pointer": "/0/models/0/available",
+        "expect": {
+          "equals": true
+        },
+        "timeoutMs": 60000,
+        "retryStatuses": [400, 404, 409, 503]
+      },
+      "assert": [
+        {
+          "pointer": "/0/models/0/routeId",
+          "expect": {
+            "equals": "gpt-6.1-sol"
+          }
+        },
+        {
+          "pointer": "/0/models/0/available",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "mv-space-harness",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": { "spaceSlug": "scenarios" },
+          "body": {
+            "kind": "select_execution",
+            "choiceId": "[\"codex\",\"codex\",\"gpt-6.1-sol\"]"
+          }
+        },
+        "select": "/data/selectedChoiceId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": { "equals": "[\"codex\",\"codex\",\"gpt-6.1-sol\"]" }
+        }
+      ]
+    },
+    {
+      "id": "mv-own-harness-off",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.disable",
+        "input": {
+          "path": { "pluginId": "claude" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-own-harness-off",
+            "reason": "the Task's own harness is turned off for the Space",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-worker-one-gone",
+      "operation": "wait",
+      "input": {
+        "kind": "process",
+        "taskId": { "$binding": "mv-task" },
+        "present": false,
+        "timeoutMs": 30000
+      },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 0 } }]
+    },
+    {
+      "id": "mv-turn-two",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": { "taskId": { "$binding": "mv-task" } },
+          "body": {
+            "text": "Now answer moved-from-claude-two.",
+            "key": "mv-turn-two"
+          }
+        }
+      },
+      "retain": "/ok",
+      "assert": [{ "pointer": "/ok", "expect": { "equals": true } }]
+    },
+    {
+      "id": "mv-request-two",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "moved-from-claude-two",
+            "moved-from-claude-reply-one"
+          ],
+          "toolName": "functions/exec"
+        },
+        "timeoutMs": 90000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "mv-handed-over-once",
+      "operation": "model.requests",
+      "input": {
+        "match": { "messageIncludes": ["moved-from-claude-two"] },
+        "occurrencesOf": ["moved-from-claude-reply-one"]
+      },
+      "retain": "/count",
+      "assert": [
+        { "pointer": "/count", "expect": { "equals": 1 } },
+        {
+          "pointer": "/requests/0/occurrences/0/count",
+          "expect": { "equals": 1 }
+        }
+      ]
+    },
+    {
+      "id": "mv-second",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "mv-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 2 } },
+        { "pointer": "/attempt/executorId", "expect": { "equals": "codex" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "mv-worker-two",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "mv-task" } },
+      "assert": [
+        { "pointer": "/processes", "expect": { "length": 1 } },
+        {
+          "pointer": "/processes/*/processId",
+          "expect": {
+            "noneEquals": {
+              "$binding": "mv-worker-one",
+              "pointer": "/processes/0/processId"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mv-answer-two",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "mv-request-two" },
+        "actions": [{ "say": "moved-from-claude-reply-two" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "mv-second-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "mv-task" },
+        "attemptId": { "$binding": "mv-second" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "mv-own-harness-on",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "claude" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-own-harness-on",
+            "reason": "the Task's own harness is turned on again",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "mv-turn-three",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": { "taskId": { "$binding": "mv-task" } },
+          "body": {
+            "text": "Now answer moved-from-claude-three.",
+            "key": "mv-turn-three"
+          }
+        }
+      },
+      "retain": "/ok",
+      "assert": [{ "pointer": "/ok", "expect": { "equals": true } }]
+    },
+    {
+      "id": "mv-request-three",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "moved-from-claude-three",
+            "moved-from-claude-reply-one",
+            "moved-from-claude-reply-two"
+          ],
+          "toolName": "mcp__outer__Write"
+        },
+        "timeoutMs": 90000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "mv-missed-once",
+      "operation": "model.requests",
+      "input": {
+        "match": { "messageIncludes": ["moved-from-claude-three"] },
+        "occurrencesOf": [
+          "moved-from-claude-reply-one",
+          "moved-from-claude-reply-two"
+        ]
+      },
+      "retain": "/count",
+      "assert": [
+        { "pointer": "/count", "expect": { "equals": 1 } },
+        {
+          "pointer": "/requests/0/occurrences/0/count",
+          "expect": { "equals": 1 }
+        },
+        {
+          "pointer": "/requests/0/occurrences/1/count",
+          "expect": { "equals": 1 }
+        }
+      ]
+    },
+    {
+      "id": "mv-third",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "mv-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 3 } },
+        { "pointer": "/attempt/executorId", "expect": { "equals": "claude" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "mv-worker-three",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "mv-task" } },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "mv-answer-three",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "mv-request-three" },
+        "actions": [{ "say": "moved-from-claude-reply-three" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "mv-third-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "mv-task" },
+        "attemptId": { "$binding": "mv-third" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "mv-attempts",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": { "path": { "taskId": { "$binding": "mv-task" } } },
+        "select": "/data/task/attempts"
+      },
+      "assert": [
+        {
+          "pointer": "/*/status",
+          "expect": { "equals": ["completed", "completed", "completed"] }
+        }
+      ]
+    },
+    {
+      "id": "mv-cancel",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.cancel",
+        "input": {
+          "path": { "taskId": { "$binding": "mv-task" } },
+          "body": { "reason": "The unit is over", "key": "mv-cancel" }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "mv-released",
+      "operation": "wait",
+      "input": {
+        "kind": "process",
+        "taskId": { "$binding": "mv-task" },
+        "present": false,
+        "timeoutMs": 30000
+      },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 0 } }]
+    },
+    {
+      "id": "mv-space-harness-restored-listed",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": {
+              "spaceSlug": "scenarios"
+            }
+          },
+          "select": "/data/processors",
+          "filter": {
+            "pointer": "/processorId",
+            "equals": "claude"
+          }
+        },
+        "pointer": "/0/models/0/available",
+        "expect": {
+          "equals": true
+        },
+        "timeoutMs": 60000,
+        "retryStatuses": [400, 404, 409, 503]
+      },
+      "assert": [
+        {
+          "pointer": "/0/models/0/routeId",
+          "expect": {
+            "equals": "claude-opus-5-5"
+          }
+        },
+        {
+          "pointer": "/0/models/0/available",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "mv-space-harness-restored",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": { "spaceSlug": "scenarios" },
+          "body": {
+            "kind": "select_execution",
+            "choiceId": "[\"claude\",\"claude\",\"claude-opus-5-5\"]"
+          }
+        },
+        "select": "/data/selectedChoiceId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "[\"claude\",\"claude\",\"claude-opus-5-5\"]"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mv-other-harness-off",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.disable",
+        "input": {
+          "path": { "pluginId": "codex" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "mv-other-harness-off",
+            "reason": "the Space has the one harness it was configured with",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    }
+  ]
+}

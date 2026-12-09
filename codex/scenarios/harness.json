@@ -1,0 +1,514 @@
+{
+  "harness": "codex",
+  "environment": {
+    "models": ["gpt-6.1-sol", "claude-opus-5-5"],
+    "modelOrigins": [
+      "https://api.openai.com",
+      "https://api.anthropic.com",
+      "https://auth.openai.com",
+      "https://chatgpt.com"
+    ]
+  },
+  "prerequisites": [
+    "Prepared Outer product with the codex, openai, local-computer and merger plugins",
+    "Darwin host with sandbox-exec; the model is the scripted model server, which also stands in for ChatGPT's sign-in, and no real provider sign-in is used"
+  ],
+  "artifacts": {
+    "harness": "codex",
+    "modelRoute": "gpt-6.1-sol",
+    "place": "local-computer-sandboxed",
+    "transport": "scripted model through authorized model egress"
+  },
+  "configure": {
+    "id": "configure",
+    "lane": "L2",
+    "budgetMs": 180000,
+    "prerequisites": [],
+    "artifacts": {
+      "shows": "A fresh Space runs Codex on the scripted model inside local-computer-sandboxed, asking before commands, with every model request held except the Scribe's half-hour and the Reminder's hourly background requests, which are answered at once with a short final message so a background Task does not stay mid-turn. The creator's own unconfined computer, which every new Space is born with, is detached and the Space is read back to show the sandbox is the only place attached before any provider or harness plugin is enabled in it, so no Attempt of any Task or program in it can be placed anywhere else and its standing root cannot be prepared anywhere else"
+    },
+    "requires": ["harness"],
+    "steps": [
+      {
+        "id": "space",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.create",
+          "input": {
+            "body": { "slug": "scenarios", "displayName": "Scenarios" }
+          },
+          "timeoutMs": 60000,
+          "select": "/data/space/id"
+        },
+        "assert": [{ "pointer": "", "expect": { "present": true } }]
+      },
+      {
+        "id": "space-local-computer",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "local-computer" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-local-computer",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "attach-sandbox",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "attach_place",
+              "placeId": "local-computer-sandboxed"
+            }
+          },
+          "timeoutMs": 60000,
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "sandbox-asks",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "configure_place_permissions",
+              "placeId": "local-computer-sandboxed",
+              "choice": "ask_for_approval",
+              "commandRules": []
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "sandbox-default",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "set_default_place",
+              "placeId": "local-computer-sandboxed"
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "detach-own-computer",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "detach_place",
+              "placeId": "local-computer"
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "only-sandbox-attached",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": { "spaceSlug": "scenarios" }
+          },
+          "select": "/data/places"
+        },
+        "retain": "/*/placeId",
+        "assert": [
+          {
+            "pointer": "/*/placeId",
+            "expect": {
+              "equals": [
+                "local-computer-sandboxed",
+                "local-computer-unsafe",
+                "local-computer"
+              ]
+            }
+          },
+          {
+            "pointer": "/*/attached",
+            "expect": { "equals": [true, false, false] }
+          },
+          {
+            "pointer": "/*/isDefault",
+            "expect": { "equals": [true, false, false] }
+          }
+        ]
+      },
+      {
+        "id": "account-openai",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "openai" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "account-openai",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "space-openai",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "openai" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-openai",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "space-codex",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "codex" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-codex",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "scripted-key",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.auth.providers.apiKey.set",
+          "input": {
+            "path": { "providerId": "openai" },
+            "body": { "apiKey": "sk-openai-scripted-scenarios" }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "execution-choice",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "select_execution",
+              "choiceId": "[\"codex\",\"codex\",\"gpt-6.1-sol\"]"
+            }
+          },
+          "select": "/data/selectedChoiceId"
+        },
+        "assert": [{ "pointer": "", "expect": { "present": true } }]
+      },
+      {
+        "id": "auxiliary-model-rules",
+        "operation": "model.rules",
+        "input": {
+          "rules": [
+            {
+              "id": { "$binding": "harness", "pointer": "/compaction/rule" },
+              "match": {
+                "$binding": "harness",
+                "pointer": "/compaction/request"
+              },
+              "actions": [
+                {
+                  "say": {
+                    "$binding": "harness",
+                    "pointer": "/compaction/reply"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "background-scribe",
+              "match": {
+                "messageIncludes": ["Your trigger \"every-30-minutes\" fired"]
+              },
+              "actions": [{ "say": "Nothing new since the last run." }]
+            },
+            {
+              "id": "background-reminder",
+              "match": {
+                "messageIncludes": ["Your trigger \"every-hour\" fired"]
+              },
+              "actions": [{ "say": "Nothing was forgotten." }]
+            },
+            {
+              "id": "background-raises",
+              "match": { "messageIncludes": ["raised a problem"] },
+              "actions": [{ "say": "Noted." }]
+            }
+          ]
+        },
+        "assert": [
+          { "pointer": "/configured", "expect": { "equals": 4 } },
+          { "pointer": "/appliesTo", "expect": { "equals": "future_requests" } }
+        ]
+      },
+      {
+        "id": "hold-model",
+        "operation": "model.hold",
+        "input": { "enabled": true },
+        "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+      }
+    ]
+  },
+  "bindings": {
+    "contextBudget": {
+      "toolsBytes": 81200,
+      "systemBytes": 23500,
+      "messagesBytes": 5000
+    },
+    "pricing": {
+      "costlyModel": "gpt-5.5",
+      "refusalReads": "Quota exceeded",
+      "providerId": "openai",
+      "routeModelId": "gpt-6.1-sol",
+      "usdMicros": 24500,
+      "inputRateId": "provider-import:models-dev:openai:gpt-6.1-sol:freshTokens:base:v1",
+      "outputRateId": "provider-import:models-dev:openai:gpt-6.1-sol:outputTokens:base:v1",
+      "cacheReadRateId": "provider-import:models-dev:openai:gpt-6.1-sol:reusedTokens:base:v1",
+      "cacheWriteRateId": "provider-import:models-dev:openai:gpt-6.1-sol:cacheWriteTokens:base:v1"
+    },
+    "selection": {
+      "processorId": "codex",
+      "modelRouteRef": {
+        "kind": "model_route",
+        "accessProviderId": "codex",
+        "routeId": "gpt-6.1-sol"
+      },
+      "reasoning": { "kind": "omit" },
+      "speed": { "kind": "standard" }
+    },
+    "turn": { "toolName": "functions/exec" },
+    "steer": { "attempt": 1 },
+    "restart": { "attempts": [1, 1] },
+    "home": { "private": "CODEX_HOME" },
+    "native": {
+      "writePullNew": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-pull-new.txt\\n+pull-new\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-pull-new.txt",
+        "content": "pull-new\n"
+      },
+      "writePullMine": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-pull-mine.txt\\n+pull-mine\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-pull-mine.txt",
+        "content": "pull-mine\n"
+      },
+      "writePullOwn": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-pull.txt\\n+pull-own\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-pull.txt",
+        "content": "pull-own\n"
+      },
+      "writePullFolder": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-pull.txt\\n+pull-folder\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-pull.txt",
+        "content": "pull-folder\n"
+      },
+      "writeA": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-a.txt\\n+scenario-a-ok\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-a.txt",
+        "content": "scenario-a-ok\n"
+      },
+      "writeB": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-b.txt\\n+scenario-b-ok\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-b.txt",
+        "content": "scenario-b-ok\n"
+      },
+      "readB": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"cat folder/scenario-b.txt\"}))"
+          }
+        ],
+        "result": "scenario-b-ok\n"
+      },
+      "writeC": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.apply_patch(\"*** Begin Patch\\n*** Environment ID: in-use\\n*** Add File: folder/scenario-c.txt\\n+scenario-c-line-01 of twenty, written once and read back once\\n+scenario-c-line-02 of twenty, written once and read back once\\n+scenario-c-line-03 of twenty, written once and read back once\\n+scenario-c-line-04 of twenty, written once and read back once\\n+scenario-c-line-05 of twenty, written once and read back once\\n+scenario-c-line-06 of twenty, written once and read back once\\n+scenario-c-line-07 of twenty, written once and read back once\\n+scenario-c-line-08 of twenty, written once and read back once\\n+scenario-c-line-09 of twenty, written once and read back once\\n+scenario-c-line-10 of twenty, written once and read back once\\n+scenario-c-line-11 of twenty, written once and read back once\\n+scenario-c-line-12 of twenty, written once and read back once\\n+scenario-c-line-13 of twenty, written once and read back once\\n+scenario-c-line-14 of twenty, written once and read back once\\n+scenario-c-line-15 of twenty, written once and read back once\\n+scenario-c-line-16 of twenty, written once and read back once\\n+scenario-c-line-17 of twenty, written once and read back once\\n+scenario-c-line-18 of twenty, written once and read back once\\n+scenario-c-line-19 of twenty, written once and read back once\\n+scenario-c-line-20 of twenty, written once and read back once\\n*** End Patch\"))"
+          }
+        ],
+        "path": "scenario-c.txt",
+        "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once\n"
+      },
+      "readC": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"cat folder/scenario-c.txt\"}))"
+          }
+        ]
+      }
+    },
+    "outer": {
+      "checkout": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.mcp__outer__task_files({\"action\": \"checkout\", \"folders\": \"all\"}))"
+          }
+        ]
+      },
+      "merge": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.mcp__outer__task_files({\"action\": \"merge\"}))"
+          }
+        ]
+      },
+      "settle": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.mcp__outer__update_task({\"action\": \"settle\"}))"
+          }
+        ]
+      },
+      "message": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.mcp__outer__send_message({\"text\": \"outer-tool-effect-ok\"}))"
+          }
+        ],
+        "text": "outer-tool-effect-ok"
+      },
+      "createTask": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.mcp__outer__create_task({\"nodes\": [{\"key\": \"child\", \"goal\": {\"statement\": \"Produce the child result.\", \"details\": null}, \"executionSelection\": {\"processorId\": \"codex\", \"modelRouteRef\": {\"kind\": \"model_route\", \"accessProviderId\": \"codex\", \"routeId\": \"gpt-6.1-sol\"}, \"reasoning\": {\"kind\": \"omit\"}, \"speed\": {\"kind\": \"standard\"}}, \"place\": \"local-computer-sandboxed\"}]}))"
+          }
+        ],
+        "goal": "Produce the child result."
+      }
+    },
+    "compaction": {
+      "rule": "codex-summary",
+      "request": {
+        "messageIncludes": [
+          "You are performing a CONTEXT CHECKPOINT COMPACTION"
+        ]
+      },
+      "usage": { "input": 480000, "output": 200 },
+      "filler": "The first turn is answered at length so that the harness has earlier context to summarize. ",
+      "reply": "Scripted summary: the first turn was answered at length.",
+      "summary": "Scripted summary: the first turn was answered at length."
+    },
+    "space": {
+      "otherModel": "[\"codex\",\"codex\",\"gpt-6.1-sol\"]",
+      "effort": {
+        "modelRouteRef": {
+          "kind": "model_route",
+          "accessProviderId": "codex",
+          "routeId": "gpt-6.1-sol"
+        },
+        "value": "high"
+      }
+    }
+  },
+  "units": {
+    "conformance": [
+      "codex-permission-ask",
+      "codex-skill-read-first-turn",
+      "codex-home-inside-root",
+      "codex-malformed-create-task-is-answered",
+      "codex-sandbox-refuses-outside-write",
+      "codex-leaving-the-sandbox-is-refused-in-the-sandbox"
+    ],
+    "kept-session": [
+      "codex-conversation-moves-to-claude",
+      "codex-conversation-after-a-tools-change",
+      "codex-compacted-conversation-moves-to-claude",
+      "codex-long-conversation-is-handed-over-whole"
+    ],
+    "codex-sign-in": ["codex-task-runs-after-chatgpt-is-removed"]
+  },
+  "unsupported": {
+    "pricing/unknown-model-is-unpriced": "Codex's route names a model the price table holds, so a reply naming an unknown model is priced at the route's model. route-model-prices-unknown-reply shows that",
+    "conformance/permission-ask": "Codex offers its shell only inside functions/exec, so the scripted shell action finds no shell tool. codex-permission-ask runs the same command through exec",
+    "conformance/skill-read-first-turn": "Codex calls Outer's tools only from exec, and the shared unit calls task_files as a tool of its own. codex-skill-read-first-turn reads the same file with task_files through exec",
+    "conformance/home-inside-root": "Codex offers its shell only inside functions/exec. codex-home-inside-root prints the environment through exec",
+    "kept-session/conversation-after-a-tools-change": "Codex names none of Outer's tools in its request: it offers them inside functions/exec. codex-conversation-after-a-tools-change asks exec whether the tool is there"
+  }
+}

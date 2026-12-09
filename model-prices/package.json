@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-model-prices",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "List prices for model calls, from models.dev.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "refresh:prices": "bun --conditions=development ../../../packages/authoring/scripts/refresh-model-catalog.ts --prices assets/prices.json",
+    "check:prices": "bun --conditions=development ../../../packages/authoring/scripts/refresh-model-catalog.ts --prices assets/prices.json --check"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*"
+  },
+  "outerPlugin": true
+}

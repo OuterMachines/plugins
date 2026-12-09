@@ -1,0 +1,407 @@
+{
+  "id": "claude-background-command-is-a-child-task",
+  "lane": "L2",
+  "budgetMs": 120000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "A Claude Task's Bash with run_in_background starts a command child of the Task titled with the call's description: the tool answers at once, the child runs the command in the Task's folder and ends exit 0 with its output, and the Task, whose turn ended, is woken once with the child's result and never by a place_job notice. The unit then sets the sandbox back to asking"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "bc-full-access",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "full_access",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "bg-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "bg-task",
+                "goal": {
+                  "statement": "Start the background command, then wait. [bg-unit]",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "bc-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "bc-first"
+        },
+        "actions": [
+          {
+            "tool": "Bash",
+            "input": {
+              "command": "sleep 6; echo bg-ran > \"$TMPDIR/bg-marker.txt\"; echo bg-output-line",
+              "description": "Background sleep",
+              "run_in_background": true
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-answered",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "bc-task"
+        },
+        "match": {
+          "messageIncludes": [
+            "Command running in background as Task Background sleep"
+          ]
+        },
+        "timeoutMs": 15000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-parent",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "bc-task"
+        }
+      },
+      "retain": "/dependencies/taskIds",
+      "assert": [
+        {
+          "pointer": "/dependencies/taskIds",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-child",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "bc-parent",
+              "pointer": "/0"
+            }
+          }
+        },
+        "select": "/data/task"
+      },
+      "retain": "/title",
+      "assert": [
+        {
+          "pointer": "/executor/language",
+          "expect": {
+            "equals": "shell"
+          }
+        },
+        {
+          "pointer": "/title",
+          "expect": {
+            "equals": "Background sleep"
+          }
+        },
+        {
+          "pointer": "/place/parentWorkspace",
+          "expect": {
+            "equals": {
+              "$binding": "bc-task"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-end-turn",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "bc-answered"
+        },
+        "actions": [
+          {
+            "say": "Waiting for the command."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-wake",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "bc-task"
+        },
+        "match": {
+          "messageIncludes": ["bg-output-line"]
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-child-ended",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "bc-parent",
+              "pointer": "/0"
+            }
+          }
+        },
+        "select": "/data/task/settlement/terminalOutcome"
+      },
+      "assert": [
+        {
+          "pointer": "/kind",
+          "expect": {
+            "equals": "succeeded"
+          }
+        },
+        {
+          "pointer": "/summary",
+          "expect": {
+            "matches": "^exit 0 after "
+          }
+        },
+        {
+          "pointer": "/summary",
+          "expect": {
+            "contains": "bg-output-line"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-marker",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": {
+          "$binding": "bc-task"
+        },
+        "path": "temporary/bg-marker.txt",
+        "equals": "bg-ran\n"
+      },
+      "assert": [
+        {
+          "pointer": "/status",
+          "expect": {
+            "equals": "passed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-no-notice",
+      "operation": "model.requests",
+      "input": {
+        "taskId": {
+          "$binding": "bc-task"
+        },
+        "match": {
+          "messageIncludes": ["<task-notification>"]
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-wake-answered",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "bc-wake"
+        },
+        "actions": [
+          {
+            "say": "The command finished."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-woken-once",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "bc-task"
+        },
+        "match": {
+          "messageIncludes": ["bg-output-line"]
+        },
+        "timeoutMs": 3000
+      },
+      "expectError": "deadline_exceeded",
+      "assert": [
+        {
+          "pointer": "/error/code",
+          "expect": {
+            "equals": "deadline_exceeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bc-sandbox-asks-again",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "ask_for_approval",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    }
+  ]
+}

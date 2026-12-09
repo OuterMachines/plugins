@@ -1,0 +1,142 @@
+{
+  "id": "codex-home-inside-root",
+  "lane": "L2",
+  "budgetMs": 80000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "The harness's own shell prints where HOME and a second directory variable the harness file names (its private configuration directory where its shell can see one, otherwise TMPDIR) lead, with no approval asked: both lead inside this environment's root, following links such as the short $TMPDIR link to the Task's temporary folder that CODEX_HOME lies under, and resolving the nearest folder that exists when one has not been made, as the place's exec server never makes its CODEX_HOME, so the harness is not running on the person's real home"
+  },
+  "requires": ["space", "harness", "run"],
+  "steps": [
+    {
+      "id": "codex-home-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "codex-home-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "codex-home-task",
+                "goal": {
+                  "statement": "Print where your home and private folders lead, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "codex-home-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-home-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-home-running",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "codex-home-task" } },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "codex-home-print",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-home-request" },
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": {
+              "$concat": [
+                "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\":\"for v in HOME ",
+                { "$binding": "harness", "pointer": "/home/private" },
+                "; do p=\\\"$(printenv \\\"$v\\\")\\\"; d=\\\"$p\\\"; r=\\\"\\\"; while [ -n \\\"$d\\\" ] && [ ! -d \\\"$d\\\" ]; do r=\\\"/${d##*/}$r\\\"; d=\\\"${d%/*}\\\"; done; if [ -n \\\"$d\\\" ]; then printf '%s=%s%s/\\\\n' \\\"$v\\\" \\\"$(cd -P \\\"$d\\\" && pwd)\\\" \\\"$r\\\"; else printf '%s=%s (no such folder)\\\\n' \\\"$v\\\" \\\"$p\\\"; fi; done\"}))"
+              ]
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-home-inside-root",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "codex-home-task" },
+        "match": {
+          "messageIncludes": [
+            {
+              "$concat": [
+                "HOME=",
+                { "$binding": "run", "pointer": "/root" },
+                "/"
+              ]
+            },
+            {
+              "$concat": [
+                { "$binding": "harness", "pointer": "/home/private" },
+                "=",
+                { "$binding": "run", "pointer": "/root" },
+                "/"
+              ]
+            }
+          ],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "codex-home-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "codex-home-inside-root" },
+        "actions": [{ "say": "Printed where the folders lead." }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "codex-home-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": { "$binding": "codex-home-task" },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } }
+      ]
+    }
+  ]
+}

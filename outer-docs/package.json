@@ -1,0 +1,21 @@
+{
+  "name": "@outer/plugin-outer-docs",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Guidance for understanding and configuring Outer.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*"
+  },
+  "outerPlugin": true
+}

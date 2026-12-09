@@ -1,0 +1,637 @@
+{
+  "id": "codex-compacted-conversation-moves-to-claude",
+  "lane": "L2",
+  "budgetMs": 300000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "kept-session",
+    "shows": "A standing Task answers a turn on Codex at length, and its reply states a usage that fills the harness's window, so Codex compacts its context when the second turn arrives and the Task's record gets a compaction head made by Codex. Claude is then made the Space's harness and Codex is turned off for the Space. The third turn's request reaches the model through Claude and carries the summary Codex's compaction left, as text, and the second turn's reply, and not the first turn's reply, which the compaction replaced: a head made by another harness still yields a hand-over, starting from its summary"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "cc-outer-api",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "outer-api" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-outer-api",
+            "reason": "the product enables outer-api by default",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "cc-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "cc-task",
+                "goal": {
+                  "statement": "Answer compacted-on-codex-one briefly and wait for the next turn.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed",
+                "standing": true
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "cc-request-one",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["compacted-on-codex-one"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 60000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cc-first",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "cc-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } },
+        { "pointer": "/attempt/executorId", "expect": { "equals": "codex" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cc-worker-one",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "cc-task" } },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cc-answer-one",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cc-request-one" },
+        "actions": [
+          {
+            "usage": { "$binding": "harness", "pointer": "/compaction/usage" }
+          },
+          {
+            "say": {
+              "$concat": [
+                "compacted-on-codex-reply-one ",
+                {
+                  "$concat": [
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" },
+                    { "$binding": "harness", "pointer": "/compaction/filler" }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cc-first-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "cc-task" },
+        "attemptId": { "$binding": "cc-first" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cc-turn-two",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": { "taskId": { "$binding": "cc-task" } },
+          "body": {
+            "text": "Now answer compacted-on-codex-two.",
+            "key": "cc-turn-two"
+          }
+        }
+      },
+      "retain": "/ok",
+      "assert": [{ "pointer": "/ok", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cc-request-two",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "compacted-on-codex-two",
+            { "$binding": "harness", "pointer": "/compaction/summary" }
+          ],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 90000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cc-second",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "cc-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 2 } },
+        { "pointer": "/attempt/executorId", "expect": { "equals": "codex" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cc-answer-two",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cc-request-two" },
+        "actions": [{ "say": "compacted-on-codex-reply-two" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cc-second-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "cc-task" },
+        "attemptId": { "$binding": "cc-second" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cc-head-recorded",
+      "operation": "inspect",
+      "input": {
+        "taskId": { "$binding": "cc-task" },
+        "view": "history",
+        "limit": 100
+      },
+      "retain": "/items/0/kind",
+      "assert": [
+        {
+          "pointer": "/items/*/kind",
+          "expect": { "contains": "conversation.harness-head" }
+        }
+      ]
+    },
+    {
+      "id": "cc-other-provider",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "anthropic" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-other-provider",
+            "reason": "the other harness's provider is connected",
+            "occurredAt": "2026-10-13T00:00:00.000Z"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-other-provider-in-space",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "anthropic" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-other-provider-in-space",
+            "reason": "and enabled in the Space",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-other-harness",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "claude" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-other-harness",
+            "reason": "the other harness is enabled in the Space",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-other-key",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.auth.providers.apiKey.set",
+        "input": {
+          "path": { "providerId": "anthropic" },
+          "body": { "apiKey": "sk-ant-scripted-scenarios" }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-space-harness-listed",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": {
+              "spaceSlug": "scenarios"
+            }
+          },
+          "select": "/data/processors",
+          "filter": {
+            "pointer": "/processorId",
+            "equals": "claude"
+          }
+        },
+        "pointer": "/0/models/0/available",
+        "expect": {
+          "equals": true
+        },
+        "timeoutMs": 60000,
+        "retryStatuses": [400, 404, 409, 503]
+      },
+      "assert": [
+        {
+          "pointer": "/0/models/0/routeId",
+          "expect": {
+            "equals": "claude-opus-5-5"
+          }
+        },
+        {
+          "pointer": "/0/models/0/available",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "cc-space-harness",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": { "spaceSlug": "scenarios" },
+          "body": {
+            "kind": "select_execution",
+            "choiceId": "[\"claude\",\"claude\",\"claude-opus-5-5\"]"
+          }
+        },
+        "select": "/data/selectedChoiceId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "[\"claude\",\"claude\",\"claude-opus-5-5\"]"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cc-own-harness-off",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.disable",
+        "input": {
+          "path": { "pluginId": "codex" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-own-harness-off",
+            "reason": "the Task's own harness is turned off for the Space",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-worker-one-gone",
+      "operation": "wait",
+      "input": {
+        "kind": "process",
+        "taskId": { "$binding": "cc-task" },
+        "present": false,
+        "timeoutMs": 30000
+      },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 0 } }]
+    },
+    {
+      "id": "cc-turn-three",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": { "taskId": { "$binding": "cc-task" } },
+          "body": {
+            "text": "Now answer compacted-on-codex-three.",
+            "key": "cc-turn-three"
+          }
+        }
+      },
+      "retain": "/ok",
+      "assert": [{ "pointer": "/ok", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cc-request-three",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "compacted-on-codex-three",
+            { "$binding": "harness", "pointer": "/compaction/summary" },
+            "compacted-on-codex-reply-two"
+          ],
+          "toolName": "mcp__outer__Write"
+        },
+        "timeoutMs": 90000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cc-from-the-head",
+      "operation": "model.requests",
+      "input": {
+        "match": { "messageIncludes": ["compacted-on-codex-three"] },
+        "occurrencesOf": [
+          "compacted-on-codex-reply-one",
+          "compacted-on-codex-reply-two"
+        ]
+      },
+      "retain": "/count",
+      "assert": [
+        { "pointer": "/count", "expect": { "equals": 1 } },
+        {
+          "pointer": "/requests/0/occurrences/0/count",
+          "expect": { "equals": 0 }
+        },
+        {
+          "pointer": "/requests/0/occurrences/1/count",
+          "expect": { "equals": 1 }
+        }
+      ]
+    },
+    {
+      "id": "cc-third",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "cc-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 3 } },
+        { "pointer": "/attempt/executorId", "expect": { "equals": "claude" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cc-worker-three",
+      "operation": "process.list",
+      "input": { "taskId": { "$binding": "cc-task" } },
+      "assert": [
+        { "pointer": "/processes", "expect": { "length": 1 } },
+        {
+          "pointer": "/processes/*/processId",
+          "expect": {
+            "noneEquals": {
+              "$binding": "cc-worker-one",
+              "pointer": "/processes/0/processId"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cc-answer-three",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cc-request-three" },
+        "actions": [{ "say": "compacted-on-codex-reply-three" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cc-third-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "cc-task" },
+        "attemptId": { "$binding": "cc-third" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "cc-cancel",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.cancel",
+        "input": {
+          "path": { "taskId": { "$binding": "cc-task" } },
+          "body": { "reason": "The unit is over", "key": "cc-cancel" }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cc-released",
+      "operation": "wait",
+      "input": {
+        "kind": "process",
+        "taskId": { "$binding": "cc-task" },
+        "present": false,
+        "timeoutMs": 30000
+      },
+      "assert": [{ "pointer": "/processes", "expect": { "length": 0 } }]
+    },
+    {
+      "id": "cc-own-harness-on",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "codex" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-own-harness-on",
+            "reason": "the Task's own harness is turned on again",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "cc-space-harness-restored-listed",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": {
+              "spaceSlug": "scenarios"
+            }
+          },
+          "select": "/data/processors",
+          "filter": {
+            "pointer": "/processorId",
+            "equals": "codex"
+          }
+        },
+        "pointer": "/0/models/0/available",
+        "expect": {
+          "equals": true
+        },
+        "timeoutMs": 60000,
+        "retryStatuses": [400, 404, 409, 503]
+      },
+      "assert": [
+        {
+          "pointer": "/0/models/0/routeId",
+          "expect": {
+            "equals": "gpt-6.1-sol"
+          }
+        },
+        {
+          "pointer": "/0/models/0/available",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "cc-space-harness-restored",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": { "spaceSlug": "scenarios" },
+          "body": {
+            "kind": "select_execution",
+            "choiceId": "[\"codex\",\"codex\",\"gpt-6.1-sol\"]"
+          }
+        },
+        "select": "/data/selectedChoiceId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": { "equals": "[\"codex\",\"codex\",\"gpt-6.1-sol\"]" }
+        }
+      ]
+    },
+    {
+      "id": "cc-other-harness-off",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.disable",
+        "input": {
+          "path": { "pluginId": "claude" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "cc-other-harness-off",
+            "reason": "the Space has the one harness it was configured with",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    }
+  ]
+}

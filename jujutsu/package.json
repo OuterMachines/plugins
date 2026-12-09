@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-jujutsu",
+  "version": "0.10.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "imports": {
+    "#outer-plugin-jujutsu/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true,
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  }
+}

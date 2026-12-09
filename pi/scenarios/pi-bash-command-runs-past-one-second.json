@@ -1,0 +1,286 @@
+{
+  "id": "pi-bash-command-runs-past-one-second",
+  "lane": "L2",
+  "budgetMs": 120000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment",
+    "The person has not finished setup and has never opened the Space scenarios, as configure leaves them; the unit finishes setup the way the app's onboarding does and opens the Space until it reads ready before it makes its Task"
+  ],
+  "artifacts": {
+    "suite": "pi-bash",
+    "shows": "On Pi, once the person has finished setup and their Space reads ready, a bash command the model runs with no time limit of its own, with no approval asked, sleeps two seconds and then prints, and the Task's transcript records that printed line as the command's result",
+    "guards": "A fault that reached main on 2026-10-18: the scripted model filled Pi's required, nullable bash timeout with 1, so every scripted bash command was cut off after one second"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "pbs-main",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "gateway.internal.bots.designate",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "main": true,
+            "look": {
+              "agentName": "Scenarios",
+              "avatar": null,
+              "color": null
+            }
+          }
+        },
+        "select": "/data/setupFinished"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-setup",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "gateway.internal.userSetup.update",
+        "input": {
+          "body": {
+            "kind": "complete",
+            "flowVersion": 1
+          }
+        },
+        "select": "/data/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "completed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-visit",
+      "operation": "socket.open",
+      "input": {
+        "spaceSlug": "scenarios"
+      },
+      "retain": "/connectionId",
+      "assert": [
+        {
+          "pointer": "/state",
+          "expect": {
+            "equals": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-space-ready",
+      "operation": "wait",
+      "input": {
+        "kind": "socket",
+        "connectionId": {
+          "$binding": "pbs-visit"
+        },
+        "type": "space.startup",
+        "match": {
+          "properties": {
+            "state": "ready"
+          }
+        },
+        "timeoutMs": 60000
+      },
+      "assert": [
+        {
+          "pointer": "/frame/event/properties/state",
+          "expect": {
+            "equals": "ready"
+          }
+        },
+        {
+          "pointer": "/frame/event/properties/reason",
+          "expect": {
+            "present": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-greeting",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["space-first-started"]
+        },
+        "timeoutMs": 30000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-greeting-answered",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "pbs-greeting"
+        },
+        "actions": [
+          {
+            "say": "Hello."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-visit-closed",
+      "operation": "socket.close",
+      "input": {
+        "connectionId": {
+          "$binding": "pbs-visit"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "pbs-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "pbs-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "pbs-task",
+                "goal": {
+                  "statement": "Run one command that takes two seconds, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "pbs-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "pbs-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 6000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "pbs-command",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "pbs-request" },
+        "actions": [
+          {
+            "tool": "bash",
+            "input": { "command": "sleep 2 && echo pi-bash-slept-two-seconds" }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "pbs-after-command",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "pbs-task" },
+        "match": { "$binding": "harness", "pointer": "/turn" },
+        "timeoutMs": 9000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "pbs-recorded",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.transcript",
+        "input": { "path": { "taskId": { "$binding": "pbs-task" } } },
+        "select": "/data/items"
+      },
+      "retain": "/1/outputs/result",
+      "assert": [
+        { "pointer": "/1/kind", "expect": { "equals": "tool_call" } },
+        { "pointer": "/1/name", "expect": { "equals": "bash" } },
+        { "pointer": "/1/disposition", "expect": { "equals": "succeeded" } },
+        {
+          "pointer": "/1/outputs/result",
+          "expect": { "matches": "pi-bash-slept-two-seconds" }
+        }
+      ]
+    },
+    {
+      "id": "pbs-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "pbs-after-command" },
+        "actions": [{ "say": "The command slept and printed." }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "pbs-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": { "$binding": "pbs-task" },
+        "timeoutMs": 5000
+      },
+      "assert": [
+        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        }
+      ]
+    }
+  ]
+}

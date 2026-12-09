@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-cursor",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "imports": {
+    "#cursor/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./scenarios/harness.json": "./scenarios/harness.json",
+    "./scripted-model": {
+      "types": "./src/scripted-model.ts",
+      "development": "./src/scripted-model.ts",
+      "default": "./dist/scripted-model.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/processor": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@bufbuild/protobuf": "1.10.0",
+    "@connectrpc/connect": "1.7.0",
+    "@effect/platform-bun": "catalog:",
+    "cursor-sdk-zod": "npm:zod@4.6.7",
+    "effect": "catalog:",
+    "@cursor/sdk": "1.5.6",
+    "@outermachines/flauxde": "workspace:*"
+  },
+  "scripts": {
+    "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",
+    "refresh:runtime-pack": "bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-npm-pins.ts --manifest package.json --package @cursor/sdk --with-package --platform darwin-arm64 --platform darwin-x64 --platform linux-arm64 --platform linux-x64 --output src/runtime-pack-pins.ts && bunx oxfmt src/runtime-pack-pins.ts",
+    "check:runtime-pack": "bun --conditions=development ../../../packages/authoring/scripts/refresh-runtime-pack-npm-pins.ts --manifest package.json --package @cursor/sdk --with-package --platform darwin-arm64 --platform darwin-x64 --platform linux-arm64 --platform linux-x64 --output src/runtime-pack-pins.ts --check",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "outerPlugin": true
+}

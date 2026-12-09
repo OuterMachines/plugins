@@ -1,0 +1,739 @@
+{
+  "id": "codex-long-conversation-is-handed-over-whole",
+  "lane": "L2",
+  "budgetMs": 300000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "kept-session",
+    "shows": "A standing Task on Codex takes one turn in which the model makes 120 shell calls, one after another, each printing its own numbered line; the model's script answers them so the unit does not. The Task's record then holds more than 300 entries since its last compaction, which is none. The code-mode plugin is then turned off, which changes the Task's tools, so Codex starts a new thread and its session is handed the Task's conversation from Outer's record. The next turn's request carries the first call, the last call and the first turn's reply: the whole record is handed over, however long, and nothing is cut from either end",
+    "cannotAssert": "That a record over the 4,096 entries the rebuild used to refuse is handed over: making one takes longer than a unit may run. The rebuild now reads the Task's entries with no limit, which is read from the code"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "xl-outer-api",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "outer-api" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "xl-outer-api",
+            "reason": "the product enables outer-api by default",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "xl-hold-off",
+      "operation": "model.hold",
+      "input": { "enabled": false },
+      "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-script",
+      "operation": "model.script",
+      "input": {
+        "actions": [
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-001\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-002\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-003\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-004\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-005\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-006\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-007\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-008\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-009\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-010\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-011\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-012\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-013\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-014\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-015\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-016\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-017\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-018\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-019\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-020\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-021\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-022\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-023\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-024\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-025\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-026\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-027\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-028\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-029\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-030\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-031\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-032\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-033\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-034\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-035\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-036\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-037\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-038\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-039\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-040\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-041\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-042\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-043\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-044\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-045\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-046\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-047\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-048\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-049\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-050\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-051\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-052\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-053\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-054\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-055\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-056\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-057\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-058\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-059\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-060\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-061\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-062\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-063\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-064\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-065\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-066\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-067\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-068\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-069\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-070\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-071\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-072\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-073\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-074\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-075\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-076\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-077\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-078\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-079\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-080\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-081\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-082\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-083\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-084\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-085\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-086\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-087\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-088\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-089\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-090\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-091\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-092\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-093\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-094\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-095\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-096\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-097\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-098\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-099\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-100\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-101\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-102\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-103\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-104\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-105\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-106\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-107\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-108\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-109\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-110\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-111\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-112\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-113\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-114\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-115\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-116\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-117\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-118\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-119\"}))"
+          },
+          {
+            "tool": "functions/exec",
+            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-120\"}))"
+          },
+          { "say": "codex-long-reply-one" }
+        ]
+      },
+      "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "xl-task",
+            "space": { "$binding": "space" },
+            "roots": true,
+            "trees": [
+              {
+                "key": "xl-task",
+                "goal": {
+                  "statement": "Answer codex-long-one briefly and wait for the next turn.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed",
+                "standing": true
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [{ "pointer": "", "expect": { "present": true } }]
+    },
+    {
+      "id": "xl-first",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": { "path": { "taskId": { "$binding": "xl-task" } } },
+          "select": "/data/task/attempts/0"
+        },
+        "pointer": "/attemptId",
+        "expect": { "present": true },
+        "timeoutMs": 30000
+      },
+      "retain": "/attemptId",
+      "assert": [{ "pointer": "/attemptId", "expect": { "present": true } }]
+    },
+    {
+      "id": "xl-first-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "xl-task" },
+        "attemptId": { "$binding": "xl-first" },
+        "timeoutMs": 240000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } }
+      ]
+    },
+    {
+      "id": "xl-script-cleared",
+      "operation": "model.script",
+      "input": { "actions": [] },
+      "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-hold-on",
+      "operation": "model.hold",
+      "input": { "enabled": true },
+      "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-record-is-long",
+      "operation": "inspect",
+      "input": {
+        "taskId": { "$binding": "xl-task" },
+        "view": "history",
+        "limit": 500
+      },
+      "retain": "/items/299/kind",
+      "assert": [
+        { "pointer": "/items/299/kind", "expect": { "present": true } }
+      ]
+    },
+    {
+      "id": "xl-code-mode-off",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.disable",
+        "input": {
+          "path": { "pluginId": "code-mode" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "xl-code-mode-off",
+            "reason": "the Task's tools change, so Codex starts a new thread",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    },
+    {
+      "id": "xl-turn-two",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.turn",
+        "input": {
+          "path": { "taskId": { "$binding": "xl-task" } },
+          "body": { "text": "Now answer codex-long-two.", "key": "xl-turn-two" }
+        }
+      },
+      "retain": "/ok",
+      "assert": [{ "pointer": "/ok", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-request-two",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "codex-long-two",
+            "long-entry-001",
+            "long-entry-120",
+            "codex-long-reply-one"
+          ],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 90000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "xl-second",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "xl-task" } },
+      "retain": "/attempt/attemptId",
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 2 } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/endedAt", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "xl-answer-two",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "xl-request-two" },
+        "actions": [{ "say": "codex-long-reply-two" }]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-second-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "attempt",
+        "taskId": { "$binding": "xl-task" },
+        "attemptId": { "$binding": "xl-second" },
+        "timeoutMs": 30000
+      },
+      "retain": "/attempt/outcome",
+      "assert": [
+        { "pointer": "/attempt/outcome", "expect": { "equals": "succeeded" } },
+        { "pointer": "/task/outcome", "expect": { "present": false } }
+      ]
+    },
+    {
+      "id": "xl-cancel",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.cancel",
+        "input": {
+          "path": { "taskId": { "$binding": "xl-task" } },
+          "body": { "reason": "The unit is over", "key": "xl-cancel" }
+        },
+        "select": "/ok"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "xl-code-mode-on",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "productPlugins.enable",
+        "input": {
+          "path": { "pluginId": "code-mode" },
+          "body": {
+            "schemaVersion": "outer.product-plugin-lifecycle.v1",
+            "commandId": "xl-code-mode-on",
+            "reason": "the Space's tools are as they were",
+            "occurredAt": "2026-10-13T00:00:00.000Z",
+            "space": "scenarios"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-workflows",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Saved workflows: Code Mode programs in the Space folder, authored with a dry run.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./space-services": {
+      "types": "./src/space-services.ts",
+      "development": "./src/space-services.ts",
+      "default": "./dist/service-helpers.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  },
+  "outerPlugin": true
+}

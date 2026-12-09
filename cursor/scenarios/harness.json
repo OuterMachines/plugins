@@ -1,0 +1,521 @@
+{
+  "harness": "cursor",
+  "environment": {
+    "models": ["default"],
+    "modelOrigins": ["https://api2.cursor.sh", "https://api.cursor.com"],
+    "modelAdapters": ["cursor.agent"]
+  },
+  "prerequisites": [
+    "Prepared Outer product with the cursor, local-computer and merger plugins",
+    "Darwin host with sandbox-exec; the model is the scripted model server and no provider sign-in is used"
+  ],
+  "artifacts": {
+    "harness": "cursor",
+    "modelRoute": "default",
+    "place": "local-computer-sandboxed",
+    "transport": "scripted model through authorized model egress"
+  },
+  "configure": {
+    "id": "configure",
+    "lane": "L2",
+    "budgetMs": 180000,
+    "prerequisites": [],
+    "artifacts": {
+      "shows": "A fresh Space runs Cursor on the scripted model inside local-computer-sandboxed, asking before commands, with every model request held except the Scribe's half-hour and the Reminder's hourly background requests, which are answered at once with a short final message so a background Task does not stay mid-turn. The creator's own unconfined computer, which every new Space is born with, is detached and the Space is read back to show the sandbox is the only place attached before any provider or harness plugin is enabled in it, so no Attempt of any Task or program in it can be placed anywhere else and its standing root cannot be prepared anywhere else"
+    },
+    "requires": ["harness"],
+    "steps": [
+      {
+        "id": "space",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.create",
+          "input": {
+            "body": { "slug": "scenarios", "displayName": "Scenarios" }
+          },
+          "timeoutMs": 60000,
+          "select": "/data/space/id"
+        },
+        "assert": [{ "pointer": "", "expect": { "present": true } }]
+      },
+      {
+        "id": "space-local-computer",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "local-computer" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-local-computer",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "attach-sandbox",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "attach_place",
+              "placeId": "local-computer-sandboxed"
+            }
+          },
+          "timeoutMs": 60000,
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "sandbox-asks",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "configure_place_permissions",
+              "placeId": "local-computer-sandboxed",
+              "choice": "ask_for_approval",
+              "commandRules": []
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "sandbox-default",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "set_default_place",
+              "placeId": "local-computer-sandboxed"
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "detach-own-computer",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "detach_place",
+              "placeId": "local-computer"
+            }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "only-sandbox-attached",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.get",
+          "input": {
+            "path": { "spaceSlug": "scenarios" }
+          },
+          "select": "/data/places"
+        },
+        "retain": "/*/placeId",
+        "assert": [
+          {
+            "pointer": "/*/placeId",
+            "expect": {
+              "equals": [
+                "local-computer-sandboxed",
+                "local-computer-unsafe",
+                "local-computer"
+              ]
+            }
+          },
+          {
+            "pointer": "/*/attached",
+            "expect": { "equals": [true, false, false] }
+          },
+          {
+            "pointer": "/*/isDefault",
+            "expect": { "equals": [true, false, false] }
+          }
+        ]
+      },
+      {
+        "id": "account-cursor",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "cursor" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "account-cursor",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "space-cursor",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "productPlugins.enable",
+          "input": {
+            "path": { "pluginId": "cursor" },
+            "body": {
+              "schemaVersion": "outer.product-plugin-lifecycle.v1",
+              "commandId": "space-cursor",
+              "reason": "isolated scripted model scenario",
+              "occurredAt": "2026-10-12T00:00:00.000Z",
+              "space": "scenarios"
+            }
+          },
+          "select": "/data/action"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+      },
+      {
+        "id": "scripted-key",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.auth.providers.apiKey.set",
+          "input": {
+            "path": { "providerId": "cursor" },
+            "body": { "apiKey": "cursor-scripted-scenarios" }
+          },
+          "select": "/status"
+        },
+        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+      },
+      {
+        "id": "model-listed",
+        "operation": "wait",
+        "input": {
+          "kind": "api",
+          "query": {
+            "operationId": "spaces.model",
+            "input": { "query": { "spaceSlug": "scenarios" } },
+            "select": "/data/models"
+          },
+          "pointer": "/0/availability",
+          "expect": { "equals": "available" },
+          "timeoutMs": 20000
+        },
+        "retain": "/0/routeId",
+        "assert": [
+          { "pointer": "/0/routeId", "expect": { "equals": "default" } },
+          { "pointer": "/0/accessProviderId", "expect": { "equals": "cursor" } }
+        ]
+      },
+      {
+        "id": "execution-choice",
+        "operation": "api.invoke",
+        "input": {
+          "operationId": "users.me.spaces.executionSettings.configure",
+          "input": {
+            "path": { "spaceSlug": "scenarios" },
+            "body": {
+              "kind": "select_execution",
+              "choiceId": "[\"cursor\",\"cursor\",\"default\"]"
+            }
+          },
+          "select": "/data/selectedChoiceId"
+        },
+        "assert": [{ "pointer": "", "expect": { "present": true } }]
+      },
+      {
+        "id": "auxiliary-model-rules",
+        "operation": "model.rules",
+        "input": {
+          "rules": [
+            {
+              "id": { "$binding": "harness", "pointer": "/compaction/rule" },
+              "match": {
+                "$binding": "harness",
+                "pointer": "/compaction/request"
+              },
+              "actions": [
+                {
+                  "say": {
+                    "$binding": "harness",
+                    "pointer": "/compaction/reply"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "background-scribe",
+              "match": {
+                "messageIncludes": ["Your trigger \"every-30-minutes\" fired"]
+              },
+              "actions": [{ "say": "Nothing new since the last run." }]
+            },
+            {
+              "id": "background-reminder",
+              "match": {
+                "messageIncludes": ["Your trigger \"every-hour\" fired"]
+              },
+              "actions": [{ "say": "Nothing was forgotten." }]
+            },
+            {
+              "id": "background-raises",
+              "match": { "messageIncludes": ["raised a problem"] },
+              "actions": [{ "say": "Noted." }]
+            }
+          ]
+        },
+        "assert": [
+          { "pointer": "/configured", "expect": { "equals": 4 } },
+          { "pointer": "/appliesTo", "expect": { "equals": "future_requests" } }
+        ]
+      },
+      {
+        "id": "hold-model",
+        "operation": "model.hold",
+        "input": { "enabled": true },
+        "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+      }
+    ]
+  },
+  "bindings": {
+    "contextBudget": {
+      "toolsBytes": 81500,
+      "systemBytes": 1000,
+      "messagesBytes": 16000
+    },
+    "compaction": {
+      "rule": "cursor-summary",
+      "request": { "messageIncludes": ["/compress"] },
+      "reply": "Scripted summary: the first turn was answered at length.",
+      "summary": "Scripted summary: the first turn was answered at length.",
+      "filler": "The first turn is answered at length so that the harness has earlier context to summarize. "
+    },
+    "selection": {
+      "processorId": "cursor",
+      "modelRouteRef": {
+        "kind": "model_route",
+        "accessProviderId": "cursor",
+        "routeId": "default"
+      },
+      "reasoning": { "kind": "omit" },
+      "speed": { "kind": "standard" }
+    },
+    "turn": { "toolName": "create_task" },
+    "steer": { "attempt": 2 },
+    "restart": { "attempts": [1, 1] },
+    "home": { "private": "TMPDIR" },
+    "native": {
+      "writePullNew": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull-new.txt",
+              "fileText": "pull-new"
+            }
+          }
+        ],
+        "path": "scenario-pull-new.txt",
+        "content": "pull-new"
+      },
+      "writePullMine": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull-mine.txt",
+              "fileText": "pull-mine"
+            }
+          }
+        ],
+        "path": "scenario-pull-mine.txt",
+        "content": "pull-mine"
+      },
+      "writePullOwn": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull.txt",
+              "fileText": "pull-own"
+            }
+          }
+        ],
+        "path": "scenario-pull.txt",
+        "content": "pull-own"
+      },
+      "writePullFolder": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-pull.txt",
+              "fileText": "pull-folder"
+            }
+          }
+        ],
+        "path": "scenario-pull.txt",
+        "content": "pull-folder"
+      },
+      "writeA": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-a.txt",
+              "fileText": "scenario-a-ok"
+            }
+          }
+        ],
+        "path": "scenario-a.txt",
+        "content": "scenario-a-ok"
+      },
+      "writeB": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-b.txt",
+              "fileText": "scenario-b-ok"
+            }
+          }
+        ],
+        "path": "scenario-b.txt",
+        "content": "scenario-b-ok"
+      },
+      "readB": {
+        "actions": [
+          {
+            "tool": "read",
+            "input": {
+              "path": "folder/scenario-b.txt",
+              "offset": 1,
+              "limit": 2000
+            }
+          }
+        ],
+        "result": "scenario-b-ok"
+      },
+      "writeC": {
+        "actions": [
+          {
+            "tool": "write",
+            "input": {
+              "path": "folder/scenario-c.txt",
+              "fileText": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+            }
+          }
+        ],
+        "path": "scenario-c.txt",
+        "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+      },
+      "readC": {
+        "actions": [
+          {
+            "tool": "read",
+            "input": {
+              "path": "folder/scenario-c.txt",
+              "offset": 1,
+              "limit": 2000
+            }
+          }
+        ]
+      }
+    },
+    "outer": {
+      "checkout": {
+        "actions": [
+          {
+            "tool": "task_files",
+            "input": { "action": "checkout", "folders": "all" }
+          }
+        ]
+      },
+      "merge": {
+        "actions": [{ "tool": "task_files", "input": { "action": "merge" } }]
+      },
+      "settle": {
+        "actions": [{ "tool": "update_task", "input": { "action": "settle" } }]
+      },
+      "message": {
+        "actions": [
+          {
+            "tool": "send_message",
+            "input": { "text": "outer-tool-effect-ok" }
+          }
+        ],
+        "text": "outer-tool-effect-ok"
+      },
+      "createTask": {
+        "actions": [
+          {
+            "tool": "create_task",
+            "input": {
+              "nodes": [
+                {
+                  "key": "child",
+                  "goal": {
+                    "statement": "Produce the child result.",
+                    "details": null
+                  },
+                  "executionSelection": {
+                    "processorId": "cursor",
+                    "modelRouteRef": {
+                      "kind": "model_route",
+                      "accessProviderId": "cursor",
+                      "routeId": "default"
+                    },
+                    "reasoning": { "kind": "omit" },
+                    "speed": { "kind": "standard" }
+                  },
+                  "place": "local-computer-sandboxed"
+                }
+              ]
+            }
+          }
+        ],
+        "goal": "Produce the child result."
+      },
+      "remember": "mcp_memory_remember"
+    },
+    "space": { "otherModel": "[\"cursor\",\"cursor\",\"grok-4.7\"]" }
+  },
+  "units": {
+    "conformance": ["cursor-permission-ask", "cursor-skill-read-first-turn"],
+    "pricing": [
+      "cursor-named-model-is-priced-as-subscription-usage",
+      "cursor-default-model-is-unpriced"
+    ],
+    "kept-session": ["cursor-conversation-after-a-rules-change"]
+  },
+  "unsupported": {
+    "conformance/skill-read-first-turn": "Cursor carries instructions before its first user message; cursor-skill-read-first-turn reads the skill path there.",
+    "pricing/reply-failed-in-stream-is-not-a-completed-call": "The scripted Cursor route cannot yet answer as Cursor's service does when it fails a reply, and Cursor has no price binding",
+    "pricing/priced-turn": "The harness's own selection is Cursor's default model, which states no list-price identity, and a Cursor turn is subscription usage where this unit asserts API cost. cursor-named-model-is-priced-as-subscription-usage and cursor-default-model-is-unpriced show both cases",
+    "pricing/unknown-model-is-unpriced": "Cursor's reply names no model, so a scripted reply cannot name an unknown one. cursor-default-model-is-unpriced shows a Cursor turn that stays unpriced",
+    "pricing/route-model-prices-unknown-reply": "Cursor's reply names no model, so a scripted reply cannot name an unknown one. cursor-named-model-is-priced-as-subscription-usage shows a Cursor turn priced by its route's identity",
+    "spending-budget/used-up-budget-refuses-the-next-call": "A Cursor turn is subscription usage and spends no budget, so nothing can use the budget up",
+    "conformance/compaction-next-turn-works": "A stated usage does not make Cursor compact. Cursor's own service shortens its conversation and the harness never asks the model for a summary, so the scripted model has no way to bring a compaction about",
+    "kept-session/conversation-after-an-effort-change": "No model of this harness takes an effort in the scripted place: its choices list no variants",
+    "kept-session/conversation-after-a-rules-change": "Cursor has no system prompt of its own: Outer's is the text before the first message of a session. cursor-conversation-after-a-rules-change reads the changed instruction there"
+  }
+}

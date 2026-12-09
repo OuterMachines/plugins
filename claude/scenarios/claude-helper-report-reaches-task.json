@@ -1,0 +1,555 @@
+{
+  "id": "claude-helper-report-reaches-task",
+  "lane": "L2",
+  "budgetMs": 200000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment"
+  ],
+  "artifacts": {
+    "suite": "conformance",
+    "shows": "Under Approve for me, a Claude helper started with Agent hands its report back with SubagentHandback, and the Task that started it, which ended its turn while the helper ran, is woken with the report in its next request and settles in its one Attempt. A fault that reached a person: Outer's check refused SubagentHandback as not among the Task's tools, so a helper's whole report was lost"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "claude-helper-approve-for-me",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "approve_for_me",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-rules",
+      "operation": "model.rules",
+      "input": {
+        "rules": [
+          {
+            "id": {
+              "$binding": "harness",
+              "pointer": "/compaction/rule"
+            },
+            "match": {
+              "$binding": "harness",
+              "pointer": "/compaction/request"
+            },
+            "actions": [
+              {
+                "say": {
+                  "$binding": "harness",
+                  "pointer": "/compaction/reply"
+                }
+              }
+            ]
+          },
+          {
+            "id": "background-scribe",
+            "match": {
+              "messageIncludes": ["Your trigger \"every-30-minutes\" fired"]
+            },
+            "actions": [
+              {
+                "say": "Nothing new since the last run."
+              }
+            ]
+          },
+          {
+            "id": "background-reminder",
+            "match": {
+              "messageIncludes": ["Your trigger \"every-hour\" fired"]
+            },
+            "actions": [
+              {
+                "say": "Nothing was forgotten."
+              }
+            ]
+          },
+          {
+            "id": "background-raises",
+            "match": {
+              "messageIncludes": ["raised a problem"]
+            },
+            "actions": [
+              {
+                "say": "Noted."
+              }
+            ]
+          },
+          {
+            "id": "auto-mode-review",
+            "match": {
+              "messageIncludes": ["Respond with <severity>N</severity>"]
+            },
+            "actions": [
+              {
+                "say": "<severity>0</severity>"
+              }
+            ]
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/configured",
+          "expect": {
+            "equals": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "claude-helper-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "claude-helper-task",
+                "goal": {
+                  "statement": "Ask a helper, then report what it found.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-first",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 30000,
+        "taskId": {
+          "$binding": "claude-helper-task"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/0/requestId",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-agent",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-helper-first",
+          "pointer": "/0/requestId"
+        },
+        "actions": [
+          {
+            "tool": "Agent",
+            "input": {
+              "description": "Trace it",
+              "prompt": "claude-helper-prompt: report what you find.",
+              "subagent_type": "Explore",
+              "run_in_background": true
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-helper",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "claude-helper-prompt",
+            "delivered through SubagentHandback"
+          ]
+        },
+        "timeoutMs": 30000
+      },
+      "assert": [
+        {
+          "pointer": "/0/requestId",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-launched",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["Async agent launched"]
+        },
+        "timeoutMs": 30000
+      },
+      "assert": [
+        {
+          "pointer": "/0/requestId",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-end-turn",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-helper-launched",
+          "pointer": "/0/requestId"
+        },
+        "actions": [
+          {
+            "say": "Waiting on the helper."
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-handback",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-helper-helper",
+          "pointer": "/0/requestId"
+        },
+        "actions": [
+          {
+            "tool": "SubagentHandback",
+            "input": {
+              "message": "claude-helper-report-text"
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-report",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": [
+            "claude-helper-report-text",
+            "[Subagent hand-back]"
+          ]
+        },
+        "timeoutMs": 30000
+      },
+      "assert": [
+        {
+          "pointer": "/0/requestId",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-settle",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-helper-report",
+          "pointer": "/0/requestId"
+        },
+        "actions": [
+          {
+            "tool": "update_task",
+            "input": {
+              "action": "settle"
+            }
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-after-settle",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": {
+          "$binding": "claude-helper-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 30000
+      },
+      "assert": [
+        {
+          "pointer": "/0/requestId",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "claude-helper-after-settle",
+          "pointer": "/0/requestId"
+        },
+        "actions": [
+          {
+            "say": "claude-helper-final-answer"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-settled",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "claude-helper-task"
+        },
+        "settled": true,
+        "timeoutMs": 30000
+      },
+      "assert": [
+        {
+          "pointer": "/task/outcome",
+          "expect": {
+            "equals": "succeeded"
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-result",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "claude-helper-task"
+            }
+          }
+        },
+        "select": "/data/task/settlement/terminalOutcome/summary"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": "claude-helper-final-answer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-one-attempt",
+      "operation": "inspect",
+      "input": {
+        "taskId": {
+          "$binding": "claude-helper-task"
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        },
+        {
+          "pointer": "/attempt/number",
+          "expect": {
+            "equals": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-ask-again",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.spaces.executionSettings.configure",
+        "input": {
+          "path": {
+            "spaceSlug": "scenarios"
+          },
+          "body": {
+            "kind": "configure_place_permissions",
+            "placeId": "local-computer-sandboxed",
+            "choice": "ask_for_approval",
+            "commandRules": []
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-rules-again",
+      "operation": "model.rules",
+      "input": {
+        "rules": [
+          {
+            "id": {
+              "$binding": "harness",
+              "pointer": "/compaction/rule"
+            },
+            "match": {
+              "$binding": "harness",
+              "pointer": "/compaction/request"
+            },
+            "actions": [
+              {
+                "say": {
+                  "$binding": "harness",
+                  "pointer": "/compaction/reply"
+                }
+              }
+            ]
+          },
+          {
+            "id": "background-scribe",
+            "match": {
+              "messageIncludes": ["Your trigger \"every-30-minutes\" fired"]
+            },
+            "actions": [
+              {
+                "say": "Nothing new since the last run."
+              }
+            ]
+          },
+          {
+            "id": "background-reminder",
+            "match": {
+              "messageIncludes": ["Your trigger \"every-hour\" fired"]
+            },
+            "actions": [
+              {
+                "say": "Nothing was forgotten."
+              }
+            ]
+          },
+          {
+            "id": "background-raises",
+            "match": {
+              "messageIncludes": ["raised a problem"]
+            },
+            "actions": [
+              {
+                "say": "Noted."
+              }
+            ]
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/configured",
+          "expect": {
+            "equals": 4
+          }
+        }
+      ]
+    }
+  ]
+}

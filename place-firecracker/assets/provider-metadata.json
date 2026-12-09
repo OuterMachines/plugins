@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "outer.firecracker-provider-metadata.v1",
+  "providerId": "place-firecracker",
+  "activation": "dark",
+  "hostPlatform": "linux_kvm",
+  "execServerSeam": "@outer/exec-server",
+  "runtimeSupplyAuthority": "external_rpk",
+  "bundledRuntimeContents": false
+}

@@ -1,0 +1,467 @@
+{
+  "id": "claude-subscription-apart-from-api",
+  "lane": "L2",
+  "budgetMs": 80000,
+  "prerequisites": [
+    "The harness's configure unit has completed in this environment, so an Anthropic API key is set and no Claude setup token is",
+    "List prices for claude-opus-5-5 as in capabilities/plugins/model-prices/assets/prices.json"
+  ],
+  "artifacts": {
+    "suite": "pricing",
+    "shows": "Two turns answered by the same model with the same usage cost the same list price on an Anthropic API key and on the Claude setup token; the first is API cost, the second is subscription usage, and the Usage route gives both figures and their total"
+  },
+  "requires": ["space", "harness"],
+  "steps": [
+    {
+      "id": "on-key-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "on-key-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "on-key-task",
+                "goal": {
+                  "statement": "Answer once, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-key-created",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": {
+          "path": {
+            "taskId": {
+              "$binding": "on-key-task"
+            }
+          }
+        },
+        "select": "/data/task"
+      },
+      "retain": "/createdAt",
+      "assert": [
+        {
+          "pointer": "/createdAt",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-key-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "on-key-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-key-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "on-key-request"
+        },
+        "actions": [
+          {
+            "model": "claude-opus-5-5"
+          },
+          {
+            "usage": {
+              "input": 1000,
+              "output": 100,
+              "cacheRead": 40000,
+              "cacheWrite": 7000
+            }
+          },
+          {
+            "say": "on-key-result"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-key-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "on-key-task"
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "setup-token",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.auth.providers.token.set",
+        "input": {
+          "path": {
+            "providerId": "claude-code"
+          },
+          "body": {
+            "token": "scripted-claude-setup-token-0001"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-token-task",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.create",
+        "input": {
+          "body": {
+            "key": "on-token-task",
+            "space": {
+              "$binding": "space"
+            },
+            "roots": true,
+            "trees": [
+              {
+                "key": "on-token-task",
+                "goal": {
+                  "statement": "Answer once, then finish.",
+                  "details": null
+                },
+                "executionSelection": {
+                  "$binding": "harness",
+                  "pointer": "/selection"
+                },
+                "place": "local-computer-sandboxed"
+              }
+            ]
+          }
+        },
+        "select": "/data/created/0/taskId"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-token-request",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "on-token-task" },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-token-answer",
+      "operation": "model.respond",
+      "input": {
+        "requestId": {
+          "$binding": "on-token-request"
+        },
+        "actions": [
+          {
+            "model": "claude-opus-5-5"
+          },
+          {
+            "usage": {
+              "input": 1000,
+              "output": 100,
+              "cacheRead": 40000,
+              "cacheWrite": 7000
+            }
+          },
+          {
+            "say": "on-token-result"
+          }
+        ]
+      },
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-token-done",
+      "operation": "wait",
+      "input": {
+        "kind": "task",
+        "taskId": {
+          "$binding": "on-token-task"
+        },
+        "timeoutMs": 20000
+      },
+      "assert": [
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-key-cost",
+      "operation": "api.get",
+      "input": {
+        "path": {
+          "$concat": [
+            "/gateway/v1/internal/users/me/usage?taskId=",
+            {
+              "$binding": "on-key-task",
+              "encode": "uri"
+            }
+          ]
+        },
+        "select": "/data/data"
+      },
+      "assert": [
+        {
+          "pointer": "/cost/pricedDebits/0/billing",
+          "expect": {
+            "equals": "metered"
+          }
+        },
+        {
+          "pointer": "/cost/usdMicros",
+          "expect": {
+            "equals": 49000
+          }
+        },
+        {
+          "pointer": "/cost/apiUsdMicros",
+          "expect": {
+            "equals": 49000
+          }
+        },
+        {
+          "pointer": "/cost/subscriptionUsdMicros",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "on-token-cost",
+      "operation": "api.get",
+      "input": {
+        "path": {
+          "$concat": [
+            "/gateway/v1/internal/users/me/usage?taskId=",
+            {
+              "$binding": "on-token-task",
+              "encode": "uri"
+            }
+          ]
+        },
+        "select": "/data/data"
+      },
+      "assert": [
+        {
+          "pointer": "/cost/unpricedDebits",
+          "expect": {
+            "length": 0
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/billing",
+          "expect": {
+            "equals": "subscription"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/routeModelId",
+          "expect": {
+            "equals": "claude-opus-5-5"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/rates/0/providerId",
+          "expect": {
+            "equals": "anthropic"
+          }
+        },
+        {
+          "pointer": "/cost/pricedDebits/0/rates/0/modelId",
+          "expect": {
+            "equals": "claude-opus-5-5"
+          }
+        },
+        {
+          "pointer": "/cost/usdMicros",
+          "expect": {
+            "equals": 49000
+          }
+        },
+        {
+          "pointer": "/cost/apiUsdMicros",
+          "expect": {
+            "equals": 0
+          }
+        },
+        {
+          "pointer": "/cost/subscriptionUsdMicros",
+          "expect": {
+            "equals": 49000
+          }
+        }
+      ]
+    },
+    {
+      "id": "both-cost",
+      "operation": "api.get",
+      "input": {
+        "path": {
+          "$concat": [
+            "/gateway/v1/internal/users/me/usage?from=",
+            {
+              "$binding": "on-key-created",
+              "encode": "uri"
+            }
+          ]
+        },
+        "select": "/data/data"
+      },
+      "assert": [
+        {
+          "pointer": "/cost/apiUsdMicros",
+          "expect": {
+            "equals": 49000
+          }
+        },
+        {
+          "pointer": "/cost/subscriptionUsdMicros",
+          "expect": {
+            "equals": 49000
+          }
+        },
+        {
+          "pointer": "/cost/usdMicros",
+          "expect": {
+            "equals": 98000
+          }
+        }
+      ]
+    },
+    {
+      "id": "setup-token-cleared",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "users.me.auth.providers.clear",
+        "input": {
+          "path": {
+            "providerId": "claude-code"
+          }
+        },
+        "select": "/status"
+      },
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "equals": 200
+          }
+        }
+      ]
+    }
+  ]
+}
