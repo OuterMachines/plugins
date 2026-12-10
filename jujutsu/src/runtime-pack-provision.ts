@@ -172,11 +172,13 @@ export const jujutsuRuntimePackProvision = Effect.runSync(
     ambientWitnesses: [
       {
         witnessId: "outer.jujutsu.owner-local",
+        versionPolicy: "minimum",
         discovery: [{ kind: "executable-name", value: "jj" }],
         versionCommand: {
           executableName: "jj",
           args: ["--version"],
-          outputPattern: "^jj (?<version>0\\.33\\.0)(?:-[a-f0-9]{40})?$",
+          outputPattern:
+            "^jj (?<version>[0-9]+\\.[0-9]+\\.[0-9]+)(?:-[a-f0-9]{40})?$",
         },
         requiredEntrypoints: ["jj"],
         provenanceClasses: ["package-manager", "operator-managed"],
@@ -194,9 +196,9 @@ export const jujutsuRuntimePackProvision = Effect.runSync(
     ],
     manualRemediation: {
       responsibleParty: "user",
-      summary: "Install Jujutsu 0.33 on the selected computer.",
+      summary: "Install Jujutsu 0.33 or newer on the selected computer.",
       instructions:
-        "Install Jujutsu 0.33 through an approved package manager, retain the shared compatible Git installation, then recheck Runtime Pack convergence.",
+        "Install Jujutsu 0.33 or newer through an approved package manager, retain the shared compatible Git installation, then recheck Runtime Pack convergence.",
       documentationUrl: "https://jj-vcs.github.io/jj/latest/install-and-setup/",
     },
     dependencies: [

@@ -1,10 +1,12 @@
 import { SecretNameSchema } from "@outer/gate/contracts/account-settings"
 import {
+  PasswordApprovalFields,
   PasswordFieldNamesSchema,
   PasswordHolderSchema,
   PasswordKindSchema,
   PasswordScopeFields,
   PasswordSiteSchema,
+  PasswordSourceIdSchema,
   PasswordUsernameSchema,
 } from "@outer/gate/contracts/passwords"
 import { Schema } from "effect"
@@ -58,10 +60,10 @@ export const FillArgumentsSchema = Schema.Struct({
 export const UseArgumentsSchema = Schema.Struct({
   site: PasswordSiteSchema,
   username: Schema.optionalKey(PasswordUsernameSchema),
-  environment_variable: EnvironmentNameSchema,
+  environment_variable: Schema.optionalKey(EnvironmentNameSchema),
   command: Schema.String.check(Schema.isMinLength(1)).annotate({
     description:
-      "One shell command. It passes the same command rules as your own shell, then runs once in this Task's folder there with the secret in its environment variable; its output comes back with the secret removed.",
+      "One shell command. It passes the same command rules as your own shell, then runs once in this Task's folder there with the secret in its environment variable (or AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and optional AWS_SESSION_TOKEN for an aws_sigv4 credential); its output comes back with the secret removed.",
   }),
   place: PlaceSchema,
 })
@@ -77,7 +79,9 @@ export const SaveArgumentsSchema = Schema.Struct({
   site: PasswordSiteSchema,
   username: PasswordUsernameSchema,
   holder: Schema.optionalKey(PasswordHolderSchema),
+  sourceId: Schema.optionalKey(PasswordSourceIdSchema),
   ...PasswordScopeFields,
+  ...PasswordApprovalFields,
   fields: AskedFieldsSchema,
 })
 
@@ -86,7 +90,9 @@ export const RequestArgumentsSchema = Schema.Struct({
   username: Schema.optionalKey(PasswordUsernameSchema),
   kind: PasswordKindSchema,
   holder: Schema.optionalKey(PasswordHolderSchema),
+  sourceId: Schema.optionalKey(PasswordSourceIdSchema),
   ...PasswordScopeFields,
+  ...PasswordApprovalFields,
   fields: AskedFieldsSchema,
   name: Schema.optionalKey(SecretNameSchema).annotate({
     description:
@@ -131,7 +137,7 @@ export const passwordTools = [
   {
     name: "use_password",
     description:
-      "Run one command with a saved token or key in an environment variable, in this Task's folder in the place you name or the place in use. The command passes the same command rules as your own shell there. The secret never enters your context: the command's output comes back with it removed, including its Basic-auth and URL or form encodings. In a place that does not run as the password's owner, such as a VM or the sandbox, the variable holds a placeholder instead, which Outer's outbound connection swaps for the saved token in any request header, or inside a Basic auth credential, of requests to that site only, on the paths and methods it was saved for; a request that carries it to another host is refused.",
+      "Run one command with a saved token, key or AWS SigV4 credential in its environment, in this Task's folder in the place you name or the place in use. The command passes the same command rules as your own shell there. The secret never enters your context: the command's output comes back with it removed, including its Basic-auth and URL or form encodings. For a login or token, name environment_variable. For an aws_sigv4 credential, leave environment_variable out: Outer sets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN when saved). In a place that does not run as the password's owner, such as a VM or the sandbox, the environment holds placeholders instead, which Outer's outbound connection swaps into request headers (or re-signs AWS4-HMAC-SHA256 requests) to that site only, on the paths and methods it was saved for; a request that carries a placeholder to another host is refused.",
     inputSchema: inputSchema(UseArgumentsSchema),
     annotations: {
       readOnlyHint: false,

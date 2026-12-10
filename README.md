@@ -80,6 +80,7 @@ Each one works as the Google account a Space chooses, through Google's hosted MC
 | [Jujutsu](jujutsu/) | Jujutsu repositories as a Space's folders. |
 | [Tailscale for Agents](tailscale-for-agents/) | Connects a Space's agents to its tailnet, with a separate ephemeral identity for each place. |
 | [Hex Transcription](hex/) | Transcribes dictation on your computer with Hex's local speech models, so the audio never leaves it. |
+| [1Password](onepassword/) | Connects selected 1Password vaults to Outer's password broker through the 1Password CLI (`op`). |
 
 ## Built into Outer
 

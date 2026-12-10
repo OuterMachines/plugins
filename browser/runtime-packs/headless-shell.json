@@ -5642,8 +5642,6 @@
     "machServices": [
       "^org\\.chromium\\.[A-Za-z]+\\.MachPortRendezvousServer\\.[0-9]+$"
     ],
-    "iokitUserClients": [
-      "RootDomainUserClient"
-    ]
+    "iokitUserClients": ["RootDomainUserClient"]
   }
 }

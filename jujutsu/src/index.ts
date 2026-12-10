@@ -36,7 +36,7 @@ export default definePlugin({
     },
     {
       packId: "outer.jujutsu",
-      versionRange: "^0.33.0",
+      versionRange: ">=0.33.0",
       entrypoint: "jj",
       environment: jujutsuRuntimePackChildEnvironment,
     },

@@ -152,8 +152,15 @@ const describeScope = (entry: PasswordEntry) =>
     entry.methods === undefined ? "" : `, methods ${entry.methods.join(" ")}`,
   ].join("")
 
+const describeHolder = (entry: PasswordEntry) =>
+  entry.holder === "space"
+    ? "this Space"
+    : entry.holder === "keychain"
+      ? "your keychain"
+      : `${entry.sourceDisplayName ?? entry.sourceId ?? "external vault"}${entry.sourceVault === undefined ? "" : ` (${entry.sourceVault})`}`
+
 const describeEntry = (entry: PasswordEntry) =>
-  `${entry.site} — ${entry.name === undefined ? entry.username : `named ${entry.name}`} (${entry.kind}, ${entry.holder === "space" ? "this Space" : "your keychain"}${describeScope(entry)})`
+  `${entry.site} — ${entry.name === undefined ? entry.username : `named ${entry.name}`} (${entry.kind}, ${describeHolder(entry)}${entry.requireApproval === true ? ", asks before use" : ""}${describeScope(entry)})`
 
 const describeFields = (entry: PasswordEntry) =>
   entry.name === undefined
@@ -277,9 +284,14 @@ export function runPasswordsServer() {
               input,
               UseResultSchema,
             )
-            const how = ran.swapped
-              ? `with a placeholder in ${input.environment_variable}, which Outer's outbound connection swaps for the saved password for ${describeEntry(ran.entry)} in request headers to ${ran.entry.site} and its subdomains only${ran.entry.paths === undefined && ran.entry.methods === undefined ? "" : ", on the paths and methods it was saved for"}`
-              : `with the saved password for ${describeEntry(ran.entry)} in ${input.environment_variable}`
+            const how =
+              ran.entry.kind === "aws_sigv4"
+                ? ran.swapped
+                  ? `with AWS SigV4 placeholders in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, which Outer's outbound connection re-signs with the saved AWS credential for ${describeEntry(ran.entry)} on requests to ${ran.entry.site} and its subdomains only${ran.entry.paths === undefined && ran.entry.methods === undefined ? "" : ", on the paths and methods it was saved for"}`
+                  : `with the saved AWS SigV4 credential for ${describeEntry(ran.entry)} in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY`
+                : ran.swapped
+                  ? `with a placeholder in ${input.environment_variable ?? "the environment"}, which Outer's outbound connection swaps for the saved password for ${describeEntry(ran.entry)} in request headers to ${ran.entry.site} and its subdomains only${ran.entry.paths === undefined && ran.entry.methods === undefined ? "" : ", on the paths and methods it was saved for"}`
+                  : `with the saved password for ${describeEntry(ran.entry)} in ${input.environment_variable ?? "the environment"}`
             const ended = ran.cutOff
               ? "It was cut off before it finished."
               : `Exit code ${ran.exitCode === null ? "unknown" : String(ran.exitCode)}.`
