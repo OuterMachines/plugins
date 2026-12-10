@@ -878,7 +878,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         ? ""
         : ` Its output is being written to: ${(place.environment.TMPDIR ?? "/tmp").replace(/\/$/u, "")}/${outputName}; Read it to check interim output.`
     return textResult(
-      `Command running in background as Task ${child.title} (${child.shortId}), with ID: ${child.shortId}.${output} Its result reaches you when it ends; TaskStop with this ID stops it.\nSession cwd remains ${place.cwd}; directory changes made by the backgrounded command do not apply to subsequent commands.`,
+      `Command running in background as Task ${child.title} (${child.shortId}), with ID: ${child.shortId}.${output} Its result reaches you when it ends; TaskStop with this ID stops it. Never wait on it in a long foreground shell loop: use update_task open_port with waitSeconds for a server, or end your turn and let its result wake you.\nSession cwd remains ${place.cwd}; directory changes made by the backgrounded command do not apply to subsequent commands.`,
     )
   }
 
@@ -1099,6 +1099,11 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           )
           return undefined
         }
+        jobs.set(moved.shortId, {
+          kind: "child",
+          taskId: moved.taskId,
+          command,
+        })
         const output =
           moved.outputName === null
             ? ""
@@ -1247,6 +1252,15 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
     if (running === undefined) return undefined
     Deferred.doneUnsafe(running.handOver, Effect.void)
     return Effect.runPromise(Deferred.await(running.answered))
+  }
+
+  const handOverAll = () => {
+    const moving: Array<Promise<boolean>> = []
+    for (const toolCallId of runningBash.keys()) {
+      const moved = handOver(toolCallId)
+      if (moved !== undefined) moving.push(moved)
+    }
+    return moving.length === 0 ? undefined : Promise.all(moving)
   }
 
   const bash = (
@@ -1904,6 +1918,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
     endTurn,
     turnBegan,
     handOver,
+    handOverAll,
     wasHandedOver: (toolCallId: string) => handedOver.delete(toolCallId),
     handing: (toolCallId: string) =>
       handedOver.has(toolCallId) || runningBash.has(toolCallId),

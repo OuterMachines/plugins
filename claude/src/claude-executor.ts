@@ -2280,7 +2280,11 @@ async function steerClaude(session: ClaudeSession, steer: ExecutorSteer) {
   const taken = new Promise<boolean>((answer) => {
     turn.steers.set(uuid, answer)
   })
-  if (!(await pushed)) answerSteers(turn, [uuid], false)
+  if (!(await pushed)) {
+    answerSteers(turn, [uuid], false)
+    return taken
+  }
+  if (steer.wakeForegroundCommand === true) void session.places.handOverAll()
   return taken
 }
 

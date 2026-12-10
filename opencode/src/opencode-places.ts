@@ -1834,7 +1834,7 @@ export function makeOpenCodePlaces(input: {
         child.outputName === null
           ? ""
           : ` Its output is being written to ${(place.environment.TMPDIR ?? `${place.folder}/temporary`).replace(/\/$/u, "")}/${child.outputName}.`
-      const told = `Command running in the background as Task ${child.title} (${child.shortId}).${output} Its result reaches you when it ends; update_task cancel with Task ${child.shortId} stops it.`
+      const told = `Command running in the background as Task ${child.title} (${child.shortId}).${output} Its result reaches you when it ends; update_task cancel with Task ${child.shortId} stops it. Never wait on it in a long foreground shell loop: use update_task open_port with waitSeconds for a server, or end your turn and let its result wake you.`
       const answered = yield* serverCall(
         request.place,
         request.callId,
