@@ -720,26 +720,36 @@ export const makeTerminalHost = (folder: string) =>
           }
           return answer
         }
-        yield* core.attach(terminal, connection, `${connection}:${stream}`, {
-          cols: asked.cols ?? DEFAULT_COLS,
-          rows: asked.rows ?? DEFAULT_ROWS,
-          takeover: rest.includes("--takeover"),
-          send: (data) =>
-            sendOn(connection, {
-              method: PLUGIN_STREAM_MCP_METHOD,
-              params: { stream, data: Buffer.from(data).toString("base64") },
-            }),
-          end: (message) => {
-            Effect.runFork(
+        const attached = yield* core
+          .attach(terminal, connection, `${connection}:${stream}`, {
+            cols: asked.cols ?? DEFAULT_COLS,
+            rows: asked.rows ?? DEFAULT_ROWS,
+            takeover: rest.includes("--takeover"),
+            send: (data) =>
               sendOn(connection, {
                 method: PLUGIN_STREAM_MCP_METHOD,
-                params: { stream, end: true, exitCode: 0, message },
+                params: { stream, data: Buffer.from(data).toString("base64") },
               }),
-            )
-          },
-        })
-        const answer: PluginCommandAnswer = { handled: true, streaming: true }
-        return answer
+            end: (message) => {
+              Effect.runFork(
+                sendOn(connection, {
+                  method: PLUGIN_STREAM_MCP_METHOD,
+                  params: { stream, end: true, exitCode: 0, message },
+                }),
+              )
+            },
+          })
+          .pipe(
+            Effect.as<PluginCommandAnswer>({ handled: true, streaming: true }),
+            Effect.catchTag("ToolRefusal", (refusal) =>
+              Effect.succeed<PluginCommandAnswer>({
+                handled: true,
+                exitCode: 1,
+                output: refusal.message,
+              }),
+            ),
+          )
+        return attached
       })
 
     const frameIn = (connection: string, params: Params) =>
