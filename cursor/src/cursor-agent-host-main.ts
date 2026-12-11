@@ -143,8 +143,8 @@ const CURSOR_SDK_SOURCE_CHANGES = [
   {
     purpose: "keep Cursor's SDK analytics off",
     pinned:
-      "function s_e(e,t,r){try{let n=x0(e);if(!n)return;_$n(n).track(t,S$n(r))}catch{}}",
-    changed: "function s_e(e,t,r){}",
+      "function HSe(e,t,r){try{let n=T0(e);if(!n)return;_Gn(n).track(t,SGn(r))}catch{}}",
+    changed: "function HSe(e,t,r){}",
   },
   {
     purpose: "keep Cursor's pull request attribution off",
@@ -342,8 +342,18 @@ async function runCursorAgentHost() {
     }
     void host.handle(command.value)
   }
+  const MAX_STDIN_LINE_CHARS = 32 * 1024 * 1024
   process.stdin.on("data", (chunk: Uint8Array) => {
     buffered += decoder.decode(chunk, { stream: true })
+    if (buffered.length > MAX_STDIN_LINE_CHARS) {
+      buffered = ""
+      emit({
+        type: "failed",
+        reason: "sdk",
+        message: "Cursor's agent host received an oversized command frame.",
+      })
+      return
+    }
     let newline = buffered.indexOf("\n")
     while (newline >= 0) {
       dispatch(buffered.slice(0, newline))

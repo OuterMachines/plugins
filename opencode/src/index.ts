@@ -19,7 +19,10 @@ import {
   OPENCODE_CHILD_FIXED_ENVIRONMENT,
 } from "#opencode/opencode-environment"
 import { openCodeExecutor } from "#opencode/opencode-executor"
-import { OPENCODE_PLACE_TOOL_NAMES } from "#opencode/opencode-places"
+import {
+  OPENCODE_PLACE_TOOL_NAMES,
+  openCodePlaceToolServerSpec,
+} from "#opencode/opencode-places"
 import { discoverOpenCodeModels } from "#opencode/models"
 import { accountModelAdapters } from "@outer/plugin-helpers/account-models"
 import {
@@ -101,6 +104,7 @@ export const openCodeProvider = Provider.make({
           needs: ["commands", "task_folders"],
           runtimePack: openCodeRuntimePackProvision.packId,
         },
+        placeToolServer: openCodePlaceToolServerSpec(),
       },
       harnessId: OPENCODE_HARNESS_ID,
       modelEndpointAdapters: [

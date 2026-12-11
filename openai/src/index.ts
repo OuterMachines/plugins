@@ -495,11 +495,18 @@ async function transcribeCodexRealtimePcmAuthorized(input: {
       return
     }
 
+    let audioSent = false
     socket.onopen = () => {
       input.logger?.info("OpenAI Codex transcription websocket opened", {
         pcmByteLength: input.pcm.byteLength,
       })
-      socket?.send(JSON.stringify(createCodexRealtimeSessionUpdate(input.mode)))
+      try {
+        socket?.send(
+          JSON.stringify(createCodexRealtimeSessionUpdate(input.mode)),
+        )
+      } catch (error) {
+        rejectWith(error instanceof Error ? error : new Error(String(error)))
+      }
     }
 
     socket.onerror = (event) => {
@@ -545,7 +552,10 @@ async function transcribeCodexRealtimePcmAuthorized(input: {
             return
           }
           if (event.type === "session.updated" && socket) {
-            sendAudio(socket)
+            if (!audioSent) {
+              audioSent = true
+              sendAudio(socket)
+            }
             return
           }
           if (
@@ -677,6 +687,7 @@ function createOpenAITranscriptionLayer(input: OpenAIRuntimeInput) {
               method: "POST",
               headers: auth.headers,
               body,
+              signal: AbortSignal.timeout(60_000),
             })
             input.logger?.info("OpenAI transcription response received", {
               ok: response.ok,
@@ -1031,6 +1042,7 @@ function createOpenAIImageLayer(
           method: "POST",
           headers: { ...auth.headers, "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(120_000),
         })
         if (!response.ok) {
           const errorText = await response.text().catch(() => "")
@@ -1043,14 +1055,59 @@ function createOpenAIImageLayer(
               `OpenAI image request failed with HTTP ${response.status}.`,
           )
         }
-        const answered = Schema.decodeUnknownOption(ImageResponseSchema)(
-          await response.json(),
-        )
+        const MAX_IMAGE_RESPONSE_BYTES = 32 * 1024 * 1024
+        const MAX_DECODED_IMAGE_BYTES = 16 * 1024 * 1024
+        const contentLength = Number(response.headers.get("content-length"))
+        if (
+          Number.isFinite(contentLength) &&
+          contentLength > MAX_IMAGE_RESPONSE_BYTES
+        ) {
+          await response.body?.cancel().catch(() => undefined)
+          throw new Error("OpenAI image response exceeded maximum size.")
+        }
+        const rawBytes = response.body
+          ? await (async () => {
+              const reader = response.body!.getReader()
+              const chunks: Array<Uint8Array> = []
+              let total = 0
+              try {
+                while (true) {
+                  const { done, value } = await reader.read()
+                  if (done) break
+                  total += value.byteLength
+                  if (total > MAX_IMAGE_RESPONSE_BYTES) {
+                    await reader.cancel().catch(() => undefined)
+                    throw new Error(
+                      "OpenAI image response exceeded maximum size.",
+                    )
+                  }
+                  chunks.push(value)
+                }
+              } finally {
+                reader.releaseLock()
+              }
+              const merged = new Uint8Array(total)
+              let offset = 0
+              for (const chunk of chunks) {
+                merged.set(chunk, offset)
+                offset += chunk.byteLength
+              }
+              return merged
+            })()
+          : new Uint8Array(await response.arrayBuffer())
+        if (rawBytes.byteLength > MAX_IMAGE_RESPONSE_BYTES)
+          throw new Error("OpenAI image response exceeded maximum size.")
+        const answered = Schema.decodeUnknownOption(
+          Schema.fromJsonString(ImageResponseSchema),
+        )(new TextDecoder().decode(rawBytes))
         if (Option.isNone(answered))
           throw new Error("OpenAI's image answer held no image.")
         const image = answered.value.data[0]
+        const decodedBytes = Buffer.from(image.b64_json, "base64")
+        if (decodedBytes.byteLength > MAX_DECODED_IMAGE_BYTES)
+          throw new Error("OpenAI image payload exceeded maximum decoded size.")
         const path = `${request.outputDirectory}/image.png`
-        await imageFiles.write(path, Buffer.from(image.b64_json, "base64"))
+        await imageFiles.write(path, decodedBytes)
         input.logger?.info("OpenAI image written", {
           backend: auth.providerId,
           model: body.model,

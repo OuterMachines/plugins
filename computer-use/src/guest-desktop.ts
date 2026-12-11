@@ -38,7 +38,9 @@ import { runSocketString } from "@outer/utils/socket"
 
 const CONSOLE_DEVICE = "/dev/console"
 const DESKTOP_RUNNER_SOCKET_PREFIX = "/private/tmp/outer-desktop-"
-const DRIVER_SOCKET_DIRECTORY_PREFIX = "/private/tmp/outer-computer-use-"
+const DRIVER_SOCKET_PARENT_DIRECTORY = "/private/var/run/outer-computer-use"
+const DRIVER_OWNER_RECORD_DIRECTORY =
+  "/private/var/run/outer-computer-use-owners"
 const DESKTOP_RUNNER_PROGRAM = "/usr/local/libexec/outer/outer-desktop-runner"
 const DESKTOP_RUNNER_LABEL = "ai.outer.desktop-runner"
 const DESKTOP_RUNNER_POLL = "100 millis"
@@ -260,10 +262,37 @@ export const guestDesktopDriverLaunch = Effect.gen(function* () {
     return notReady(
       "This Mac's macOS VM image has no desktop runner: it was set up before Outer let a Task see and use its desktop. Remove the macOS VM on the Computers page and set it up again to rebuild its image.",
     )
-  const directory = `${DRIVER_SOCKET_DIRECTORY_PREFIX}${String(uid)}`
+  yield* fileSystem.makeDirectory(DRIVER_SOCKET_PARENT_DIRECTORY, {
+    recursive: true,
+    mode: 0o755,
+  })
+  const parentInfo = yield* fileSystem.lstat(DRIVER_SOCKET_PARENT_DIRECTORY)
+  if (parentInfo.type !== "Directory") {
+    return notReady(
+      "The computer-use socket parent directory is not a real directory.",
+    )
+  }
+  const directory = path.join(DRIVER_SOCKET_PARENT_DIRECTORY, String(uid))
+  const existingInfo = yield* fileSystem.lstat(directory).pipe(Effect.option)
+  if (Option.isSome(existingInfo) && existingInfo.value.type !== "Directory") {
+    return notReady(
+      "The computer-use socket directory is not a real directory.",
+    )
+  }
   yield* fileSystem.makeDirectory(directory, { recursive: true, mode: 0o700 })
+  const dirInfo = yield* fileSystem.lstat(directory)
+  if (dirInfo.type !== "Directory") {
+    return notReady(
+      "The computer-use socket directory is not a real directory.",
+    )
+  }
   yield* fileSystem.chown(directory, uid, 0)
   yield* fileSystem.chmod(directory, 0o700)
+  yield* fileSystem.makeDirectory(DRIVER_OWNER_RECORD_DIRECTORY, {
+    recursive: true,
+    mode: 0o700,
+  })
+  yield* fileSystem.chmod(DRIVER_OWNER_RECORD_DIRECTORY, 0o700)
   const socket = path.join(
     directory,
     `${CUA_DRIVER_SOCKET_PREFIX}${yield* cuaDriverOwnerKey(Option.none())}${CUA_DRIVER_SOCKET_SUFFIX}`,
@@ -285,7 +314,10 @@ export const guestDesktopDriverLaunch = Effect.gen(function* () {
       "--no-permissions-gate",
     ]),
     exchange: exchangeAs(uid, socket),
-    owners: yield* makeDriverOwners({ socket }),
+    owners: yield* makeDriverOwners({
+      socket,
+      ownerRecordDirectory: DRIVER_OWNER_RECORD_DIRECTORY,
+    }),
     requestPermissions: Effect.fail(
       new DriverProxyError({
         message:

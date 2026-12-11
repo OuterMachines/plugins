@@ -53,7 +53,7 @@ export function prepareFolderCaches(input: {
                   input.materializedRoot,
                   "folder-prepared",
                   yield* folderName(mount.workspaceId),
-                  encodeURIComponent(cache.mountId),
+                  yield* folderName(cache.mountId),
                 )
                 if (!input.deferred)
                   yield* materializeFolderLogicalWorkspaceSet({

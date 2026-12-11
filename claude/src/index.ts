@@ -11,7 +11,10 @@ import {
   claudeCodeHarnessToolManifest,
 } from "#outer-plugin-claude/claude-native-tools"
 import { claudeCodeRuntimePackProvision } from "#outer-plugin-claude/runtime-pack-provision"
-import { CLAUDE_STAND_IN_TOOLS } from "#outer-plugin-claude/claude-places"
+import {
+  CLAUDE_PLACE_TOOL_SERVER_SPEC,
+  CLAUDE_STAND_IN_TOOLS,
+} from "#outer-plugin-claude/claude-places"
 import { placeTargetsOfProvision } from "@outer/services/runtime-executable"
 import { claudeVmSetup } from "#outer-plugin-claude/vm-setup"
 import { claudeHarnessEgressRoutes } from "#outer-plugin-claude/harness-egress"
@@ -77,6 +80,7 @@ export const claudeProvider = Provider.make({
           needs: ["commands", "task_folders"],
           runtimePack: CLAUDE_CODE_RUNTIME_PACK_ID,
         },
+        placeToolServer: CLAUDE_PLACE_TOOL_SERVER_SPEC,
       },
       harnessId: CLAUDE_CODE_HARNESS_ID,
       modelEndpointAdapters: [anthropicModelEndpointAdapter].map(

@@ -88,11 +88,11 @@ export function rankCandidates(input: {
   readonly candidates: ReadonlyArray<EvidenceSearchCandidate>
 }): ReadonlyArray<EvidenceSearchRankedCandidate> {
   const terms = queryTerms(input.query)
-  const newestMs = Math.max(
-    ...input.candidates.map((candidate) =>
-      Date.parse(candidate.lastActivityAt),
-    ),
-  )
+  let newestMs = Number.NEGATIVE_INFINITY
+  for (const candidate of input.candidates) {
+    const at = Date.parse(candidate.lastActivityAt)
+    if (Number.isFinite(at) && at > newestMs) newestMs = at
+  }
   return input.candidates.map((candidate) => {
     const score =
       0.7 * keywordMatch(terms, candidate.fields) +

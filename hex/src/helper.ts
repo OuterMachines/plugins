@@ -120,17 +120,40 @@ export function hexAvailability(runtime: HexRuntime) {
   return { available: true }
 }
 
+const MAX_READY_LINE_BYTES = 16_384
+const MAX_HELPER_RESPONSE_BYTES = 4 * 1024 * 1024
+const INSTALLED_MODELS_TIMEOUT = "15 seconds"
+const PREPARE_MODEL_IDLE_TIMEOUT = "2 minutes"
+const TRANSCRIBE_TIMEOUT = "5 minutes"
+
+const settledHelpers = new WeakSet<PluginRuntimePackProcess>()
+
 const readyLine = (helper: PluginRuntimePackProcess) =>
   Effect.callback<string, HexHelperError>((resume) => {
     let received = ""
+    let receivedBytes = 0
     const onData = (chunk: Buffer) => {
+      receivedBytes += chunk.byteLength
+      if (receivedBytes > MAX_READY_LINE_BYTES) {
+        cleanup()
+        resume(
+          Effect.fail(
+            new HexHelperError({
+              message: "Hex's helper wrote too much before announcing itself.",
+            }),
+          ),
+        )
+        return
+      }
       received += chunk.toString("utf8")
       const end = received.indexOf("\n")
       if (end < 0) return
       cleanup()
+      helper.stdout.resume()
       resume(Effect.succeed(received.slice(0, end)))
     }
     const onExit = (code: number | null) => {
+      settledHelpers.add(helper)
       cleanup()
       resume(
         Effect.fail(
@@ -140,12 +163,25 @@ const readyLine = (helper: PluginRuntimePackProcess) =>
         ),
       )
     }
+    const onError = (cause: Error) => {
+      settledHelpers.add(helper)
+      cleanup()
+      resume(
+        Effect.fail(
+          new HexHelperError({
+            message: `Hex's helper could not start: ${cause.message}`,
+          }),
+        ),
+      )
+    }
     const cleanup = () => {
       helper.stdout.off("data", onData)
       helper.off("exit", onExit)
+      helper.off("error", onError)
     }
     helper.stdout.on("data", onData)
     helper.once("exit", onExit)
+    helper.once("error", onError)
     return Effect.sync(cleanup)
   }).pipe(
     Effect.timeoutOrElse({
@@ -178,16 +214,36 @@ const readyLine = (helper: PluginRuntimePackProcess) =>
 
 const closeHelper = (helper: PluginRuntimePackProcess) =>
   Effect.callback<void>((resume) => {
-    if (helper.exitCode !== null) return resume(Effect.void)
-    const onExit = () => resume(Effect.void)
-    helper.once("exit", onExit)
-    helper.stdin.end()
-    return Effect.sync(() => helper.off("exit", onExit))
+    if (helper.exitCode !== null || settledHelpers.has(helper))
+      return resume(Effect.void)
+    const done = () => {
+      settledHelpers.add(helper)
+      cleanup()
+      resume(Effect.void)
+    }
+    const cleanup = () => {
+      helper.off("exit", done)
+      helper.off("error", done)
+    }
+    helper.once("exit", done)
+    helper.once("error", done)
+    try {
+      helper.stdin.end()
+    } catch {
+      done()
+    }
+    return Effect.sync(cleanup)
   }).pipe(
     Effect.timeoutOrElse({
       duration: HELPER_EXIT_LIMIT,
       orElse: () =>
-        Effect.sync(() => helper.kill("SIGKILL")).pipe(Effect.asVoid),
+        Effect.sync(() => {
+          try {
+            helper.kill("SIGKILL")
+          } catch {
+            // Best-effort kill on already-terminated process
+          }
+        }).pipe(Effect.asVoid),
     }),
   )
 
@@ -197,7 +253,7 @@ const answerTo = (input: {
   readonly what: string
 }) =>
   Effect.tryPromise({
-    try: () => fetch(input.url, input.init),
+    try: (signal) => fetch(input.url, { ...input.init, signal }),
     catch: () =>
       new HexHelperError({ message: `Hex's helper could not ${input.what}.` }),
   })
@@ -209,7 +265,33 @@ const brokeOff = (what: string) =>
 
 const textOf = (response: Response, what: string) =>
   Effect.tryPromise({
-    try: () => response.text(),
+    try: async () => {
+      if (response.body === null) return ""
+      const reader = response.body.getReader()
+      const chunks: Array<Uint8Array> = []
+      let total = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          total += value.byteLength
+          if (total > MAX_HELPER_RESPONSE_BYTES) {
+            await reader.cancel()
+            throw new Error("response too large")
+          }
+          chunks.push(value)
+        }
+      } finally {
+        reader.releaseLock()
+      }
+      const joined = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) {
+        joined.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      return new TextDecoder().decode(joined)
+    },
     catch: () => brokeOff(what),
   })
 
@@ -251,7 +333,17 @@ const prepareModel = (input: {
         headers: { Authorization: `Bearer ${input.token}` },
       },
       what,
-    })
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: PREPARE_MODEL_IDLE_TIMEOUT,
+        orElse: () =>
+          Effect.fail(
+            new HexHelperError({
+              message: `Hex's helper timed out while starting to ${what}.`,
+            }),
+          ),
+      }),
+    )
     if (!response.ok)
       return yield* Effect.fail(
         refusedTo(what, response.status, yield* textOf(response, what)),
@@ -274,6 +366,15 @@ const prepareModel = (input: {
           input.onEvent?.(event.value)
         }),
       ),
+      Effect.timeoutOrElse({
+        duration: "15 minutes",
+        orElse: () =>
+          Effect.fail(
+            new HexHelperError({
+              message: `Hex's helper stalled while trying to ${what}.`,
+            }),
+          ),
+      }),
     )
     if (last?.type !== "ok")
       return yield* new HexHelperError({
@@ -303,14 +404,26 @@ const startHelper = (runtime: HexRuntime) =>
       })
     const home = (yield* Path.Path).join(dataFolder, HEX_HOME)
     const helper = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        spawnPluginRuntimePack(
+      Effect.sync(() => {
+        const proc = spawnPluginRuntimePack(
           { hostControl },
           pack,
           ["service", "--embedded"],
           { environment: { HOME: home }, workingDirectory: dataFolder },
-        ),
-      ),
+        )
+        void proc.opened.catch(() => undefined)
+        proc.on("error", () => {
+          settledHelpers.add(proc)
+        })
+        proc.on("exit", () => {
+          settledHelpers.add(proc)
+        })
+        proc.stdout.on("error", () => undefined)
+        proc.stderr.on("error", () => undefined)
+        proc.stdin.on("error", () => undefined)
+        proc.stderr.resume()
+        return proc
+      }),
       closeHelper,
     )
     return yield* readyLine(helper)
@@ -325,6 +438,15 @@ const installedModels = (ready: {
     init: { headers: { Authorization: `Bearer ${ready.token}` } },
     what: "list its models",
   }).pipe(
+    Effect.timeoutOrElse({
+      duration: INSTALLED_MODELS_TIMEOUT,
+      orElse: () =>
+        Effect.fail(
+          new HexHelperError({
+            message: "Hex's helper did not answer its model list in time.",
+          }),
+        ),
+    }),
     Effect.flatMap((listed) =>
       Schema.decodeUnknownEffect(ModelListSchema)(listed).pipe(
         Effect.mapError(
@@ -365,14 +487,16 @@ export function hexComputerCheck(runtime: HexRuntime) {
       }
       const settings = hexSettings(runtime.userSettings)
       const installed = yield* installedModels(yield* startHelper(runtime))
-      const checked: PluginComputerSetupCheck = installed.includes(
-        settings.activeModel,
+      const missingModel = wantedHexModels(settings).find(
+        (modelId) => !installed.includes(modelId),
       )
-        ? { state: "ready" }
-        : {
-            state: "needed",
-            reason: `Hex's ${hexModelName(settings.activeModel)} model is not on this computer yet.`,
-          }
+      const checked: PluginComputerSetupCheck =
+        missingModel === undefined
+          ? { state: "ready" }
+          : {
+              state: "needed",
+              reason: `Hex's ${hexModelName(missingModel)} model is not on this computer yet.`,
+            }
       return checked
     }),
   )
@@ -466,7 +590,17 @@ export function transcribeWithHex(input: {
           body: new Uint8Array(audio),
         },
         what: "transcribe the audio",
-      })
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: TRANSCRIBE_TIMEOUT,
+          orElse: () =>
+            Effect.fail(
+              new HexHelperError({
+                message: "Hex's helper timed out while transcribing audio.",
+              }),
+            ),
+        }),
+      )
       const transcript = yield* Schema.decodeUnknownEffect(
         Schema.fromJsonString(TranscriptSchema),
       )(answered).pipe(

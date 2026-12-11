@@ -1,21 +1,21 @@
 export const runtimePackNpmPins = {
   schemaVersion: "outer.runtime-pack-npm-pins.v1",
   packageName: "@anthropic-ai/claude-agent-sdk",
-  version: "0.3.337",
+  version: "0.3.341",
   platforms: {
     "darwin-arm64": {
       packageName: "@anthropic-ai/claude-agent-sdk-darwin-arm64",
       integrity:
-        "sha512-elshmmBZ3tSdCzxf44MX9erd3Xb52+ciPdv0YaxHXzOZjKocsvJNOoVn40DVqpI5D2HYmkqtEGmiYiBUg1EBdg==",
+        "sha512-xzdnjz29WjJ1CU2i7RC+CPD1bc2nATAm1nh1hSt+nRJCAFVlf/L9dmdqecDcuAvne0K2jEi1fCoD1adKdPZbfA==",
       tarballSha256:
-        "sha256:d85cd6c114191a9655018e6a8bbfd5a0e086a7b86029a676e73622c30dcfe8d8",
-      bytes: 186567869,
+        "sha256:4e7900ab349f6d7b43b1b5ef09b9c4b3370d2aa54c647e034d3ba588fc2b3bbb",
+      bytes: 147104526,
       files: [
         {
           path: "claude",
           sha256:
-            "sha256:75b51a9f6ec341865954479a8ea2096e4831222816712b51bb32ace1ee45657f",
-          bytes: 412399232,
+            "sha256:d8764aa714ef64a5b11dfc56015586a1c93f9d013444c721a86d9bc8b1fbebcd",
+          bytes: 313691088,
           executable: true,
         },
         {
@@ -28,7 +28,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:d179bb377daa3d21a8f59869850f2e2dda31e7f25998be99c6e7d9e0e2edd8b8",
+            "sha256:da785dd275b68de0277ae6dabbc0800bb85fdb46f90ba58580564e8dce5355a3",
           bytes: 274,
           executable: false,
         },
@@ -40,21 +40,21 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 412399816,
+      totalBytes: 313691672,
     },
     "darwin-x64": {
       packageName: "@anthropic-ai/claude-agent-sdk-darwin-x64",
       integrity:
-        "sha512-/7G3trnNXxtNzo32FF4XwYPhonvjf2OZmXj6eCoxT72frsOEYXgYBK6dimH3xVfv4gc2ud+ai/SIqYRmiFJzbg==",
+        "sha512-uaMBwPYFIiRCYeiIaolBzhT5SasTlkyY8Hq+zGpSBAA/ldwWmHzfgGjmDpQB+Kd8Syk5aRD6BEcL+syYb6YD5A==",
       tarballSha256:
-        "sha256:085fee686d62645065ddac13370844de15408b8bf4acb1ecb0d0017feb549cec",
-      bytes: 192480470,
+        "sha256:29ecc9bd3baa0bd89949463c2ba793deb3daa941ab5ab4d159aed2627a756b36",
+      bytes: 146392607,
       files: [
         {
           path: "claude",
           sha256:
-            "sha256:c42fbaf51be2563b983cc7ec7926688fa1dc994857c1c550220b0099fcdf4d8f",
-          bytes: 426648368,
+            "sha256:d2977486f82fc6ae92767a0858195e8cac62b68f21d83824f79ede195cd22f33",
+          bytes: 293514224,
           executable: true,
         },
         {
@@ -67,7 +67,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:b60e7893ddd5629cc85c0e857840a1c5fdfe2d318f72c1c34a28052babaf9b2c",
+            "sha256:3e1f6379a2c1a284bbafcc8125cb970d3bbc04d01d1b2c777300902a72553279",
           bytes: 268,
           executable: false,
         },
@@ -79,21 +79,21 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 426648944,
+      totalBytes: 293514800,
     },
     "linux-arm64": {
       packageName: "@anthropic-ai/claude-agent-sdk-linux-arm64",
       integrity:
-        "sha512-BV8IEFrtRf4IfE3iTonXOcSGGb7ofZqDKzXIMFBU+gzfygTTk5lk8nGG00/o2iPoTp/fvjdapfEv9/cF+/ickQ==",
+        "sha512-Pj2ntKiZLCmIDHeppt8syvGvOEAGpVA3Us3T1AGgzX/gz/LYmBmMfs4buCVoK0+CKWv8kxTvMWfFYamVEkHFXg==",
       tarballSha256:
-        "sha256:601a0656cc6454410606a93fc905d4f9d913e487c53bdf4c3a040b1857e94850",
-      bytes: 194088945,
+        "sha256:8df28c3fcaf3126292d313b026a77805280bb712ea495d5b399ddbbb7c51ad29",
+      bytes: 156638644,
       files: [
         {
           path: "claude",
           sha256:
-            "sha256:1159d8c5981163c3c988f8f543f0314ae2decee19d9c97926bad203ce93fb5ca",
-          bytes: 411100672,
+            "sha256:b406fb810df10643416b6699bcab0c64a4bb6c7a766b5c09a591ae0f7d3f6b91",
+          bytes: 321906432,
           executable: true,
         },
         {
@@ -106,7 +106,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:f8e4f6d8feb78557d9d2cbec8c2229ec92e374e56152b4bb5824df8f90bf431f",
+            "sha256:17e7d63ff13abf7056f1f1e8e7d28817b3e3c35fa5a3b622153665d148f2d339",
           bytes: 288,
           executable: false,
         },
@@ -118,21 +118,21 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 411101269,
+      totalBytes: 321907029,
     },
     "linux-arm64-musl": {
       packageName: "@anthropic-ai/claude-agent-sdk-linux-arm64-musl",
       integrity:
-        "sha512-vSseFHOCbto6sk7cnnwMMcfo6ksrVmcdxXbZ+busqNBPSIC3eSdN674jpyoDjXhxBJIE0iyN3JMvoNyBhD8TCQ==",
+        "sha512-J1e+hvtVhjlmQA4Qo/JBitSJE9+C+M0IrdENMBDO6aXLScZIfVPNUTHxycG0y9gC99ndTsBjLg8h3+y77OeuHg==",
       tarballSha256:
-        "sha256:41773f44457cd7008037a664bb6699dc6fd122005a488eb70cde115144cb22a9",
-      bytes: 185564782,
+        "sha256:26c97ad907d3493473db2be290324d75e19a5cd49a7be2c0d1c27327c28330cb",
+      bytes: 153553557,
       files: [
         {
           path: "claude",
           sha256:
-            "sha256:7ba572ed08c0ff12023ac1e21a5f774b2a6b07b092594514b7e6ba03c53b017d",
-          bytes: 398553000,
+            "sha256:56adde4a2258329a7bc9693e44075277d64236a6c5becf6202adc5cd51728494",
+          bytes: 317550888,
           executable: true,
         },
         {
@@ -145,7 +145,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:d2e15053ef1ee5934ed313f391b490e094ca6436c8016422066bdb090da06b87",
+            "sha256:ec580756a6d8f1e7811df61f8de84a013a1c4aca624aa1352a06ec3368e411d1",
           bytes: 297,
           executable: false,
         },
@@ -157,21 +157,21 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 398553611,
+      totalBytes: 317551499,
     },
     "linux-x64": {
       packageName: "@anthropic-ai/claude-agent-sdk-linux-x64",
       integrity:
-        "sha512-4O0BKnqie2cr4Ey2KT3s5jwt7xHVz+qTWcqSJ8tNyiSr2p0DJbxcoHwT8neP+5+KV75kjN+UixBCpXPdcWe/4w==",
+        "sha512-7gEHGizE/TRsx8PBGa3IPx0ix+ClA57l/dBkz1SPRvJHsvTZE5ShvmGuyro2uHxgjh3nNZn2/BK4Y+LvwaOdfA==",
       tarballSha256:
-        "sha256:c84566f0c5b307dea0c7acb44f1a6a2d0fd6850599e723dbebb100e99754f2fb",
-      bytes: 196161342,
+        "sha256:560349daa467195230024651fed27787e5b6a27e92fc7773e45547000bee1d2d",
+      bytes: 152620365,
       files: [
         {
           path: "claude",
           sha256:
-            "sha256:e102f5752019657477a0f39f9c8eed2bab7bf99e6adbbe4be10f939a8990e282",
-          bytes: 428306920,
+            "sha256:7ed575937424744e244f16560d71438c1f4e77f3d1487b24d153d2750eb4baaa",
+          bytes: 300528488,
           executable: true,
         },
         {
@@ -184,7 +184,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:05ff1570ead394a565851757634425747bdeba623486619f0650ff32fcf4c064",
+            "sha256:48f6bad0ec7ffcf41c5e3afab68b8d14c850a1599ffe7ad785b6931963e34099",
           bytes: 282,
           executable: false,
         },
@@ -196,21 +196,21 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 428307509,
+      totalBytes: 300529077,
     },
     "linux-x64-musl": {
       packageName: "@anthropic-ai/claude-agent-sdk-linux-x64-musl",
       integrity:
-        "sha512-m2VolTUf6/jwGMwHqzmcaiorfnaNh4c9ju+rLMp5x5BtOL/hjznRSFuI030XBh1/MFCXIwR3vDOq5d0iK00N2g==",
+        "sha512-SCXiZmPb2gY1x/e6mdfwZJfEKO/enbzxVYdXORopsnoOzqka0l2psscvNykgeP1oVF1jqcyGV42vJqjZZBB/7g==",
       tarballSha256:
-        "sha256:8abeb6ff2fab60a15f63154a669f0a8f18c891d39f0ac32809dc46c648e021de",
-      bytes: 187189637,
+        "sha256:ede774ed6be2e7a1c3920b304355298b9694c078cfd3ccbf97fb9ba110d657f9",
+      bytes: 149683986,
       files: [
         {
           path: "claude",
           sha256:
-            "sha256:cd423eaa2cbb6d52e20439213bb2c8828676bd4caad652f824b8b931f157470e",
-          bytes: 412561368,
+            "sha256:bd00dbb28f91edc146c12fd09b42ec88b6349acabd66c84af3716574504ddc34",
+          bytes: 295895504,
           executable: true,
         },
         {
@@ -223,7 +223,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:a89f22f04692b49a94dfbc423a1bdc97f90beb21d9e62703ce2e4a705ae78f0a",
+            "sha256:6b726d2f223d68187d1530bd19feed89a0d8a259aae8a19a75b252214018c0e9",
           bytes: 291,
           executable: false,
         },
@@ -235,7 +235,7 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 412561971,
+      totalBytes: 295896107,
     },
   },
 } as const

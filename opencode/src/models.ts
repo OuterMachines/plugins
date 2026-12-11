@@ -79,6 +79,7 @@ function openCodeModelsForAccount(
     processorModelId: `${routeId}/${model.id}`,
     modelRef: { kind: "model", modelId: model.id },
     displayName: model.name || model.id,
+    capabilities: { inputModalities: model.input },
     variants: [...new Set(model.variants.filter((variant) => variant.trim()))],
     metadata: {
       source: "opencode.model.list",
@@ -159,7 +160,7 @@ export function discoverOpenCodeModels(context: ModelDiscoveryContext) {
             cacheScope: `${context.pluginId}:${context.personId}`,
             storage: context.storage?.kv,
             key: yield* modelDiscoveryCacheKey({
-              kind: "opencode-models.v2",
+              kind: "opencode-models.v3",
               pack: pack.contentAddress,
               version: pack.version,
               routeId: declared.routeId,

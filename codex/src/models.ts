@@ -28,6 +28,7 @@ const RuntimeModelSchema = Schema.Struct({
   displayName: Schema.NonEmptyString,
   hidden: Schema.optional(Schema.Boolean),
   isDefault: Schema.optional(Schema.Boolean),
+  inputModalities: Schema.optional(Schema.Array(Schema.NonEmptyString)),
   supportedReasoningEfforts: Schema.Array(
     Schema.Struct({ reasoningEffort: Schema.NonEmptyString }),
   ),
@@ -50,6 +51,9 @@ const AccountModelsSchema = Schema.Struct({
       slug: Schema.NonEmptyString,
       display_name: Schema.NonEmptyString,
       visibility: Schema.String,
+      input_modalities: Schema.optional(
+        Schema.NullOr(Schema.Array(Schema.NonEmptyString)),
+      ),
       context_window: Schema.optional(Schema.NullOr(Schema.Number)),
     }),
   ),
@@ -87,6 +91,7 @@ function mergeCodexModels(input: {
     readonly name?: string
     readonly contextWindow?: number
     readonly visibility?: string
+    readonly inputModalities?: ReadonlyArray<string>
   }>
   readonly metadata: ReadonlyArray<ModelIdentity>
   readonly requireRuntimeSupport: boolean
@@ -123,6 +128,10 @@ function mergeCodexModels(input: {
           available.id,
         capabilities: {
           ...provider?.capabilities,
+          inputModalities:
+            available.inputModalities ??
+            runtime?.inputModalities ??
+            provider?.capabilities?.inputModalities,
           ...(available.contextWindow
             ? { contextWindowTokens: available.contextWindow }
             : {}),
@@ -179,7 +188,7 @@ export function discoverCodexModels(context: ModelDiscoveryContext) {
             cacheScope: `${context.pluginId}:${context.personId}`,
             storage: context.storage?.kv,
             key: yield* modelDiscoveryCacheKey({
-              kind: "codex-models.v3",
+              kind: "codex-models.v4",
               pack: pack.contentAddress,
               version: pack.version,
               credential: context.credentialRefs.getRef(providerId),
@@ -245,6 +254,7 @@ export function discoverCodexModels(context: ModelDiscoveryContext) {
                         name: model.display_name,
                         contextWindow: model.context_window ?? undefined,
                         visibility: model.visibility,
+                        inputModalities: model.input_modalities ?? undefined,
                       }))
                     : (yield* Schema.decodeUnknownEffect(ApiModelsSchema)(
                         account,

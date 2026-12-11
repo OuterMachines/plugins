@@ -182,7 +182,7 @@ function readJson<A, I>(
 }
 
 function discard(response: Response) {
-  return Effect.promise(() =>
+  return Effect.tryPromise(() =>
     response.body ? response.body.cancel() : Promise.resolve(),
   ).pipe(Effect.ignore)
 }

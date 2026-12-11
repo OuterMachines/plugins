@@ -126,10 +126,82 @@ const program = Effect.gen(function* () {
   const relay = yield* makeRelay(options)
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const demonstrations = path.join(options.folder, "files", "demonstrations")
+  const sessionFolderFor = (session: string) =>
+    path.join(
+      options.folder,
+      "files",
+      session.replaceAll(/[^A-Za-z0-9-]/gu, "_"),
+    )
 
-  const filesOf = (name: string, output: ToolOutput, key: string) =>
+  const withinDirectory = (candidate: string, directory: string) => {
+    const resolvedDir = path.resolve(directory)
+    const resolvedCandidate = path.resolve(candidate)
+    const prefix = resolvedDir.endsWith(path.sep)
+      ? resolvedDir
+      : `${resolvedDir}${path.sep}`
+    return (
+      resolvedCandidate !== resolvedDir && resolvedCandidate.startsWith(prefix)
+    )
+  }
+
+  const resolveInSessionFolder = (
+    rawPath: string,
+    sessionFolder: string,
+    options?: { readonly mustExist?: boolean },
+  ) =>
     Effect.gen(function* () {
+      const candidate = path.isAbsolute(rawPath)
+        ? path.resolve(rawPath)
+        : path.resolve(sessionFolder, rawPath)
+      if (!withinDirectory(candidate, sessionFolder)) {
+        return yield* new RelayError({
+          message:
+            "File paths must stay inside this session's own Browse files folder.",
+        })
+      }
+      const realBase = yield* fs
+        .realPath(sessionFolder)
+        .pipe(Effect.orElseSucceed(() => path.resolve(sessionFolder)))
+      const parentReal = yield* fs
+        .realPath(path.dirname(candidate))
+        .pipe(Effect.option)
+      if (
+        Option.isSome(parentReal) &&
+        parentReal.value !== realBase &&
+        !withinDirectory(parentReal.value, realBase)
+      ) {
+        return yield* new RelayError({
+          message:
+            "File paths must stay inside this session's own Browse files folder.",
+        })
+      }
+      const realTarget = yield* fs.realPath(candidate).pipe(Effect.option)
+      if (
+        Option.isSome(realTarget) &&
+        !withinDirectory(realTarget.value, realBase)
+      ) {
+        return yield* new RelayError({
+          message:
+            "File paths must stay inside this session's own Browse files folder.",
+        })
+      }
+      if (options?.mustExist && Option.isNone(realTarget)) {
+        return yield* new RelayError({
+          message: "The requested file was not found in this session's folder.",
+        })
+      }
+      return candidate
+    })
+
+  const filesOf = (
+    name: string,
+    output: ToolOutput,
+    key: string,
+    session: string,
+  ) =>
+    Effect.gen(function* () {
+      const sessionFolder = sessionFolderFor(session)
+      const demonstrations = path.join(sessionFolder, "demonstrations")
       const text = output.content.flatMap((item) =>
         item.type === "text" && typeof item.text === "string"
           ? [item.text]
@@ -142,13 +214,16 @@ const program = Effect.gen(function* () {
           Schema.decodeUnknownOption(FinishedRecordingSchema)(parsed.value),
           {
             onNone: (): ReadonlyArray<AppPlaceFile> => [],
-            onSome: (finished) => [
-              {
-                path: finished.path,
-                mediaType: finished.mimeType ?? "video/x-matroska",
-                name: path.basename(finished.path),
-              },
-            ],
+            onSome: (finished) =>
+              withinDirectory(finished.path, sessionFolder)
+                ? [
+                    {
+                      path: finished.path,
+                      mediaType: finished.mimeType ?? "video/x-matroska",
+                      name: path.basename(finished.path),
+                    },
+                  ]
+                : [],
           },
         )
       if (
@@ -183,32 +258,71 @@ const program = Effect.gen(function* () {
     session: string,
   ): Effect.Effect<JsonObject, RelayError> =>
     Effect.gen(function* () {
-      const asked = stringOf(args.path)
-      if (
-        name !== "recording" ||
-        args.action !== "start" ||
-        asked === undefined ||
-        path.isAbsolute(asked)
-      )
-        return args
-      const folder = path.join(
-        options.folder,
-        "files",
-        session.replaceAll(/[^A-Za-z0-9-]/gu, "_"),
-      )
-      yield* fs.makeDirectory(folder, { recursive: true, mode: 0o700 }).pipe(
-        Effect.mapError(
-          (cause) =>
-            new RelayError({
-              message: `The recording's folder could not be made: ${cause.message}`,
-            }),
-        ),
-      )
-      return { ...args, path: path.join(folder, asked) }
+      const folder = sessionFolderFor(session)
+      const ensureFolder = fs
+        .makeDirectory(folder, { recursive: true, mode: 0o700 })
+        .pipe(
+          Effect.mapError(
+            (cause) =>
+              new RelayError({
+                message: `The session's files folder could not be made: ${cause.message}`,
+              }),
+          ),
+        )
+      let next: JsonObject = { ...args }
+      if (name === "recording" && args.action === "start") {
+        const asked = stringOf(args.path)
+        if (asked !== undefined) {
+          yield* ensureFolder
+          next = {
+            ...next,
+            path: yield* resolveInSessionFolder(asked, folder),
+          }
+        }
+      } else if (name === "screenshot") {
+        const asked = stringOf(args.path)
+        if (asked !== undefined) {
+          yield* ensureFolder
+          next = {
+            ...next,
+            path: yield* resolveInSessionFolder(asked, folder),
+          }
+        }
+      } else if (name === "screenshot_diff") {
+        for (const field of ["baseline", "diffPath", "currentPath"] as const) {
+          const asked = stringOf(args[field])
+          if (asked !== undefined) {
+            yield* ensureFolder
+            next = {
+              ...next,
+              [field]: yield* resolveInSessionFolder(asked, folder),
+            }
+          }
+        }
+      } else if (name === "upload" && Array.isArray(args.files)) {
+        yield* ensureFolder
+        const scopedFiles: Array<Schema.Json> = []
+        for (const entry of args.files) {
+          if (typeof entry === "string") {
+            scopedFiles.push(
+              yield* resolveInSessionFolder(entry, folder, { mustExist: true }),
+            )
+          } else {
+            scopedFiles.push(entry)
+          }
+        }
+        next = { ...next, files: scopedFiles }
+      }
+      return next
     })
 
-  const withFiles = (name: string, output: ToolOutput, key: string) =>
-    filesOf(name, output, key).pipe(
+  const withFiles = (
+    name: string,
+    output: ToolOutput,
+    key: string,
+    session: string,
+  ) =>
+    filesOf(name, output, key, session).pipe(
       Effect.map((files) =>
         files.length === 0
           ? output
@@ -287,19 +401,33 @@ const program = Effect.gen(function* () {
     })),
   )
 
-  const tabSite = (tab: Schema.Json | undefined) =>
+  const formatTabRef = (value: Schema.Json): string =>
+    typeof value === "string" || typeof value === "number"
+      ? String(value)
+      : JSON.stringify(value)
+
+  const tabSite = (
+    tab: Schema.Json | undefined,
+  ): Effect.Effect<{ readonly found: boolean; readonly site: string | null }> =>
     typeof tab !== "number" && typeof tab !== "string"
-      ? Effect.succeed(null)
+      ? Effect.succeed({ found: false, site: null })
       : relay.status.pipe(
-          Effect.map(
-            (status) =>
-              siteOf(
-                (status.targets ?? []).find(
-                  (target) => String(target.tab) === String(tab),
-                )?.url,
-              ) ?? null,
-          ),
-          Effect.orElseSucceed(() => null),
+          Effect.map((status) => {
+            const target = (status.targets ?? []).find(
+              (candidate) => String(candidate.tab) === String(tab),
+            )
+            if (target === undefined) {
+              return { found: false, site: null }
+            }
+            return {
+              found: true,
+              site: siteOf(target.url) ?? null,
+            }
+          }),
+          Effect.orElseSucceed(() => ({
+            found: false,
+            site: null,
+          })),
         )
 
   const describe = (params: unknown) =>
@@ -309,36 +437,170 @@ const program = Effect.gen(function* () {
         return yield* new RelayError({ message: "Invalid describe request." })
       const args = decoded.value.arguments ?? {}
       const url = stringOf(args.url)
-      const site =
-        url !== undefined && OPENING_TOOLS.has(decoded.value.name)
-          ? siteOf(url)
-          : yield* tabSite(args.tab)
+      if (url !== undefined && OPENING_TOOLS.has(decoded.value.name)) {
+        return {
+          site: siteOf(url),
+          ...(decoded.value.name === "handoff" && stringOf(args.message)
+            ? { handoff: stringOf(args.message) }
+            : {}),
+        }
+      }
+      if (args.tab !== undefined) {
+        const lookedUp = yield* tabSite(args.tab)
+        if (!lookedUp.found) {
+          return {
+            site: null,
+            refused: `Tab ${formatTabRef(args.tab)} is not open or cannot be verified right now.`,
+          }
+        }
+        return {
+          site: lookedUp.site,
+          ...(decoded.value.name === "handoff" && stringOf(args.message)
+            ? { handoff: stringOf(args.message) }
+            : {}),
+        }
+      }
       return {
-        site,
+        site: null,
         ...(decoded.value.name === "handoff" && stringOf(args.message)
           ? { handoff: stringOf(args.message) }
           : {}),
       }
     })
 
-  const opened = (
+  const scopeAndVerifyCall = (
     name: string,
     args: JsonObject,
     meta: Schema.Schema.Type<typeof CallMetaSchema>,
-  ): JsonObject => {
-    const opening =
-      (name === "navigate" && args.tab === undefined) ||
-      (name === "tabs" && args.action === "new")
-    const { place: _place, ...rest } = args
-    if (!opening) return rest
-    const rules: Array<readonly [string, Schema.Json]> = [
-      ["group", meta.rules.session],
-      ["browser", meta.place.slice(PLACE_PREFIX.length)],
-    ]
-    if (meta.rules.allowedSites.length > 0)
-      rules.push(["allowedOrigins", [...meta.rules.allowedSites]])
-    if (meta.rules.readOnly) rules.push(["readOnly", true])
-    return { ...rest, ...Object.fromEntries(rules) }
+  ): Effect.Effect<JsonObject, RelayError> =>
+    Effect.gen(function* () {
+      const browserId = meta.place.slice(PLACE_PREFIX.length)
+      const session = meta.rules.session
+      const { place: _place, ...rest } = args
+      const opening =
+        (name === "navigate" && args.tab === undefined) ||
+        (name === "tabs" && args.action === "new")
+      if (
+        meta.rules.readOnly &&
+        ((name === "tabs" && args.action === "close") ||
+          (name === "navigate" && args.tab !== undefined))
+      ) {
+        return yield* new RelayError({
+          message:
+            "This browser place is read-only for this Space, so mutating existing tabs is refused.",
+        })
+      }
+      const tabRefs: Array<string> = []
+      for (const field of ["tab", "windowOf"] as const) {
+        const value = rest[field]
+        if (typeof value === "number" || typeof value === "string") {
+          tabRefs.push(String(value))
+        }
+      }
+      if (Array.isArray(rest.tabs)) {
+        for (const item of rest.tabs) {
+          if (typeof item === "number" || typeof item === "string") {
+            tabRefs.push(String(item))
+          }
+        }
+      }
+      const needsTargetCheck =
+        tabRefs.length > 0 ||
+        (name === "tabs" && args.action === "new" && rest.id !== undefined)
+      if (needsTargetCheck) {
+        const status = yield* relay.status
+        const targets = status.targets ?? []
+        const ownedByCaller = (target: (typeof targets)[number]) =>
+          target.group === session &&
+          (target.browser === undefined || target.browser === browserId)
+        for (const ref of tabRefs) {
+          const found = targets.find((target) => String(target.tab) === ref)
+          if (found === undefined || !ownedByCaller(found)) {
+            return yield* new RelayError({
+              message: `Tab ${ref} does not belong to this Space's browser session.`,
+            })
+          }
+        }
+        if (name === "tabs" && args.action === "new" && rest.id !== undefined) {
+          const requestedId = formatTabRef(rest.id)
+          const existing = targets.find(
+            (target) => String(target.tab) === requestedId,
+          )
+          if (existing !== undefined && !ownedByCaller(existing)) {
+            return yield* new RelayError({
+              message: `Tab id ${requestedId} already belongs to another session.`,
+            })
+          }
+        }
+      }
+      let forced: JsonObject = {
+        ...rest,
+        group: session,
+        browser: browserId,
+      }
+      if (opening && meta.rules.allowedSites.length > 0) {
+        forced = {
+          ...forced,
+          allowedOrigins: [...meta.rules.allowedSites],
+        }
+      }
+      if (opening && meta.rules.readOnly) {
+        forced = {
+          ...forced,
+          readOnly: true,
+        }
+      }
+      return forced
+    })
+
+  const filterSessionOutput = (
+    name: string,
+    output: ToolOutput,
+    meta: Schema.Schema.Type<typeof CallMetaSchema>,
+  ): ToolOutput => {
+    if (name !== "status" && name !== "tabs") return output
+    const browserId = meta.place.slice(PLACE_PREFIX.length)
+    const session = meta.rules.session
+    const nextContent = output.content.map((item) => {
+      if (item.type !== "text" || typeof item.text !== "string") return item
+      const parsed = decodeJsonText(item.text)
+      if (Option.isNone(parsed)) return item
+      const decodedObject = Schema.decodeUnknownOption(Schema.JsonObject)(
+        parsed.value,
+      )
+      if (Option.isNone(decodedObject)) return item
+      let record: JsonObject = { ...decodedObject.value }
+      if (Array.isArray(record.browsers)) {
+        record = {
+          ...record,
+          browsers: record.browsers.filter(
+            (entry) =>
+              entry !== null &&
+              typeof entry === "object" &&
+              !Array.isArray(entry) &&
+              entry.id === browserId,
+          ),
+        }
+      }
+      for (const listKey of ["targets", "tabs"] as const) {
+        const list = record[listKey]
+        if (Array.isArray(list)) {
+          record = {
+            ...record,
+            [listKey]: list.filter(
+              (entry) =>
+                entry !== null &&
+                typeof entry === "object" &&
+                !Array.isArray(entry) &&
+                entry.group === session &&
+                (entry.browser === undefined || entry.browser === browserId),
+            ),
+          }
+        }
+      }
+      return { ...item, text: JSON.stringify(record) }
+    })
+    return { ...output, content: nextContent }
   }
 
   const callTool = (id: JsonRpcId, params: unknown) =>
@@ -364,25 +626,27 @@ const program = Effect.gen(function* () {
           },
         })
       const key = `outer-${String(id)}`
-      const args = opened(
-        decoded.value.name,
-        decoded.value.arguments ?? {},
-        meta,
-      )
       return yield* answer(
         id,
-        savedInOwnFolder(decoded.value.name, args, meta.rules.session)
-          .pipe(
-            Effect.flatMap((saved) =>
-              relay.callTool(decoded.value.name, saved, key),
-            ),
-          )
-          .pipe(
-            Effect.flatMap((output) =>
-              withFiles(decoded.value.name, output, key),
-            ),
-            Effect.onInterrupt(() => relay.cancel(key)),
+        scopeAndVerifyCall(
+          decoded.value.name,
+          decoded.value.arguments ?? {},
+          meta,
+        ).pipe(
+          Effect.flatMap((scoped) =>
+            savedInOwnFolder(decoded.value.name, scoped, meta.rules.session),
           ),
+          Effect.flatMap((saved) =>
+            relay.callTool(decoded.value.name, saved, key),
+          ),
+          Effect.map((output) =>
+            filterSessionOutput(decoded.value.name, output, meta),
+          ),
+          Effect.flatMap((output) =>
+            withFiles(decoded.value.name, output, key, meta.rules.session),
+          ),
+          Effect.onInterrupt(() => relay.cancel(key)),
+        ),
       )
     })
 

@@ -19,7 +19,7 @@ import {
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai"
 import { Effect } from "effect"
 
-const PI_MODEL_DISCOVERY_VERSION = "1.8.0"
+const PI_MODEL_DISCOVERY_VERSION = "1.9.1"
 
 function piModelsForAccount(
   providerId: string,
@@ -38,6 +38,7 @@ function piModelsForAccount(
           routeId: `${providerId}:${model.id}`,
         },
         displayName: model.name,
+        capabilities: { inputModalities: model.input },
         variants: model.reasoning
           ? getSupportedThinkingLevels(model).filter((level) => level !== "off")
           : [],

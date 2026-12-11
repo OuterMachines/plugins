@@ -22,9 +22,11 @@ export const parseHelp = (text: string): CommandSpec => {
   const flags: Array<FlagSpec> = []
   const subcommands = new Map<string, string>()
   let section = ""
+  let seenUsage = false
   for (const line of text.split("\n")) {
     if (/^\S.*:$/u.test(line)) {
       section = line.trim()
+      if (section === "Usage:") seenUsage = true
       continue
     }
     if (SKIPPED_SECTIONS.has(section)) continue
@@ -38,6 +40,7 @@ export const parseHelp = (text: string): CommandSpec => {
         })
       continue
     }
+    if (!seenUsage) continue
     const command = COMMAND_LINE.exec(line)
     if (command?.[1] !== undefined)
       for (const name of [command[1], command[2], command[3]])
@@ -95,7 +98,12 @@ export const parseActing = <E, R>(
     let spec: CommandSpec | undefined = root
     const path: Array<string> = []
     let index = 0
-    while (index < args.length && spec !== undefined) {
+    const MAX_SUBCOMMAND_DEPTH = 4
+    while (
+      index < args.length &&
+      spec !== undefined &&
+      path.length < MAX_SUBCOMMAND_DEPTH
+    ) {
       const word = args[index] ?? ""
       if (word.startsWith("-") && spec.subcommands.size > 0)
         return yield* notUnderstood(

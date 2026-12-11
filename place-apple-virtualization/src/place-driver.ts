@@ -464,6 +464,11 @@ export const makeAppleVirtualizationPlaceDriver = (
             ),
           )
           if (next.kind === "ask") {
+            const prior = standingBuilds.get(key)
+            if (prior !== undefined && prior.scope !== scope) {
+              yield* prior.job.stop.pipe(Effect.ignore)
+              yield* Scope.close(prior.scope, Exit.void).pipe(Effect.ignore)
+            }
             standingBuilds.set(key, {
               scope,
               job,
@@ -756,14 +761,17 @@ export const makeAppleVirtualizationPlaceDriver = (
             if (held === undefined) return null
             if (yield* parts.keepsVmFor(preparation.preparation)) return null
             spares.delete(spareId)
-            const vm = yield* held.spare
-              .claim(taskOf(preparation))
-              .pipe(Scope.provide(held.scope))
+            const vm = yield* held.spare.claim(taskOf(preparation)).pipe(
+              Scope.provide(held.scope),
+              Effect.onError(() => Scope.close(held.scope, Exit.void)),
+            )
             if (vm === null) {
               yield* Scope.close(held.scope, Exit.void)
               return null
             }
-            return yield* remember({ scope: held.scope, vm })
+            return yield* remember({ scope: held.scope, vm }).pipe(
+              Effect.onError(() => Scope.close(held.scope, Exit.void)),
+            )
           }),
         "spare.drop": ({ spareId }) =>
           Effect.suspend(() => {
@@ -833,6 +841,13 @@ export const makeAppleVirtualizationPlaceDriver = (
             const endpoint: PlaceDriverEndpoint = {
               path: opened.relaySocketPath,
               link: "local",
+            }
+            const priorBuild = builds.get(found.key)
+            if (priorBuild !== undefined) {
+              builds.delete(found.key)
+              yield* Scope.close(priorBuild.scope, Exit.void).pipe(
+                Effect.ignore,
+              )
             }
             builds.set(found.key, {
               scope,

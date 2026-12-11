@@ -22,8 +22,10 @@ import {
 import { PLUGIN_COMMAND_MCP_METHOD } from "@outer/gate/contracts/place-server"
 import * as Crypto from "@outer/utils/crypto"
 import {
+  Cause,
   Clock,
   Deferred,
+  Duration,
   Effect,
   Fiber,
   Option,
@@ -252,6 +254,7 @@ export function runSwarmServer() {
     const running = new Map<string, Fiber.Fiber<unknown, unknown>>()
     let nextHostRequest = 0
 
+    const HOST_REQUEST_TIMEOUT = Duration.seconds(60)
     const requestHost = (method: string, params: JsonObject) =>
       Effect.gen(function* () {
         nextHostRequest += 1
@@ -260,6 +263,11 @@ export function runSwarmServer() {
         pending.set(id, reply)
         send({ id, method, params })
         const answered = yield* Deferred.await(reply).pipe(
+          Effect.timeoutOrElse({
+            duration: HOST_REQUEST_TIMEOUT,
+            orElse: () =>
+              Effect.fail(new Error(`Swarm host request ${method} timed out.`)),
+          }),
           Effect.ensuring(Effect.sync(() => pending.delete(id))),
         )
         if (answered.error !== undefined)
@@ -410,6 +418,16 @@ export function runSwarmServer() {
                 `Feed ${decoded.value.feed} does not exist or is closed.`,
               ),
             })
+          if (decoded.value.replyTo !== undefined) {
+            const parent = store.getPost(decoded.value.replyTo)
+            if (parent === undefined || parent.feedId !== feed.feedId)
+              return send({
+                id,
+                result: errorResult(
+                  `Post ${decoded.value.replyTo} was not found in feed ${feed.feedId}.`,
+                ),
+              })
+          }
           const existingSub = store.getSubscriber(feed.feedId, taskId)
           const needsAttach =
             existingSub === undefined || existingSub.detachedAtMs !== null
@@ -422,16 +440,6 @@ export function runSwarmServer() {
               goal: taskGoal,
               attachedAtMs: now,
             })
-          if (decoded.value.replyTo !== undefined) {
-            const parent = store.getPost(decoded.value.replyTo)
-            if (parent === undefined || parent.feedId !== feed.feedId)
-              return send({
-                id,
-                result: errorResult(
-                  `Post ${decoded.value.replyTo} was not found in feed ${feed.feedId}.`,
-                ),
-              })
-          }
           const postId = shortIdOf("post", yield* crypto.randomUUIDv4)
           const mentions = extractMentions(
             decoded.value.body,
@@ -704,9 +712,11 @@ export function runSwarmServer() {
         })
       }).pipe(
         Effect.catchCause((cause) =>
-          Effect.sync(() =>
-            send({ id, result: errorResult(messageOf(cause)) }),
-          ),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.sync(() =>
+                send({ id, result: errorResult(messageOf(cause)) }),
+              ),
         ),
       )
 
@@ -828,8 +838,10 @@ export function runSwarmServer() {
                   result: content === undefined ? {} : { content },
                 }),
               ),
-              Effect.catchCause(() =>
-                Effect.sync(() => send({ id, result: {} })),
+              Effect.catchCause((cause) =>
+                Cause.hasInterruptsOnly(cause)
+                  ? Effect.interrupt
+                  : Effect.sync(() => send({ id, result: {} })),
               ),
               Effect.ensuring(Effect.sync(() => running.delete(String(id)))),
               Effect.forkIn(scope),

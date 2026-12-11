@@ -18,11 +18,19 @@ const ReadDocSchema = Schema.Struct({
   path: Schema.optionalKey(Schema.String),
 })
 
+const MAX_DOCUMENT_CHARS = 1_048_576
+
 const UpdateDocSchema = Schema.Struct({
   path: Schema.String.check(Schema.isMinLength(1)),
-  content: Schema.optionalKey(Schema.String),
-  oldText: Schema.optionalKey(Schema.String),
-  newText: Schema.optionalKey(Schema.String),
+  content: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(MAX_DOCUMENT_CHARS)),
+  ),
+  oldText: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(MAX_DOCUMENT_CHARS)),
+  ),
+  newText: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(MAX_DOCUMENT_CHARS)),
+  ),
   replaceAll: Schema.optionalKey(Schema.Boolean),
 }).check(
   Schema.makeFilter((input) => {
@@ -177,14 +185,32 @@ function applyPartialEdit(input: {
         `Could not find oldText in "${input.path}". Read the current document with read_doc first.`,
       ),
     )
-  if (input.replaceAll === true)
-    return Effect.succeed(
-      input.current.split(input.oldText).join(input.newText),
-    )
+  if (input.replaceAll === true) {
+    const parts = input.current.split(input.oldText)
+    const occurrences = parts.length - 1
+    const projectedLength =
+      input.current.length +
+      occurrences * (input.newText.length - input.oldText.length)
+    if (projectedLength > MAX_DOCUMENT_CHARS)
+      return Effect.fail(
+        new Error(
+          `Document "${input.path}" would exceed the maximum size of ${MAX_DOCUMENT_CHARS} characters.`,
+        ),
+      )
+    return Effect.succeed(parts.join(input.newText))
+  }
   if (input.current.indexOf(input.oldText, first + input.oldText.length) !== -1)
     return Effect.fail(
       new Error(
         `oldText matched multiple times in "${input.path}". Include more surrounding context or set replaceAll true.`,
+      ),
+    )
+  const projectedLength =
+    input.current.length - input.oldText.length + input.newText.length
+  if (projectedLength > MAX_DOCUMENT_CHARS)
+    return Effect.fail(
+      new Error(
+        `Document "${input.path}" would exceed the maximum size of ${MAX_DOCUMENT_CHARS} characters.`,
       ),
     )
   return Effect.succeed(

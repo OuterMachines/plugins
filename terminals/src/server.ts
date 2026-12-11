@@ -461,7 +461,10 @@ export const makeTerminalHost = (folder: string) =>
           callId: caller.callId,
           operation: "scope",
           input: {},
-        }).pipe(Effect.orElseSucceed(() => null))
+        }).pipe(
+          Effect.timeout("15 seconds"),
+          Effect.orElseSucceed(() => null),
+        )
         const listed = Option.getOrUndefined(decodeShellPlaces(scoped))
         const yours =
           listed?.value.options[SHELL_PLACES_OPTION]?.some(

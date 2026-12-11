@@ -453,6 +453,10 @@ export type AppleMachineShares = {
 
 const SHARE_WAIT = Duration.minutes(10)
 const SHARE_RETRY = Duration.seconds(1)
+export const appleShareOwnerKey = (
+  directory: Pick<AppleVirtualizationSharedDirectory, "hostPath" | "readOnly">,
+) =>
+  directory.readOnly ? `${directory.hostPath}\0ro` : `${directory.hostPath}\0rw`
 const sharedPathOf = (directory: AppleVirtualizationSharedDirectory) =>
   directory.readOnly ? `${directory.hostPath} (read-only)` : directory.hostPath
 const PLACE_SLOT_SEPARATOR = ".place."
@@ -968,25 +972,29 @@ const bootAppleMachine = (
       ...(Option.isSome(cached) ? { packCacheRef: cached.value.cacheRef } : {}),
     })
     const release = yield* Effect.cached(
-      place.release.pipe(
-        Effect.asVoid,
-        Effect.catch((cause) =>
-          session.exited.pipe(
-            Effect.flatMap((exited) =>
-              exited
-                ? Effect.logWarning(
-                    "A VM whose broker exited has nothing left to release.",
-                    cause.message,
-                  )
-                : Effect.fail(cause),
+      Effect.uninterruptible(
+        place.release.pipe(
+          Effect.asVoid,
+          Effect.catch((cause) =>
+            session.exited.pipe(
+              Effect.flatMap((exited) =>
+                exited
+                  ? Effect.logWarning(
+                      "A VM whose broker exited has nothing left to release.",
+                      cause.message,
+                    )
+                  : Effect.fail(cause),
+              ),
             ),
           ),
-        ),
-        Effect.andThen(input.host.ledger.forget(input.place.placeId)),
-        Effect.catchCause((cause) =>
-          Effect.logWarning(
-            `The VM of place ${input.place.placeId} was not released cleanly, so its record stays and Outer releases that VM when it next starts.`,
-            Cause.pretty(cause),
+          Effect.andThen(input.host.ledger.forget(input.place.placeId)),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.logWarning(
+                  `The VM of place ${input.place.placeId} was not released cleanly, so its record stays and Outer releases that VM when it next starts.`,
+                  Cause.pretty(cause),
+                ),
           ),
         ),
       ),
@@ -1260,13 +1268,17 @@ const resumeAppleMachine = (
       attestation,
     })
     const release = yield* Effect.cached(
-      place.release.pipe(
-        Effect.asVoid,
-        Effect.andThen(input.host.ledger.forget(bindings.vmId)),
-        Effect.catchCause((cause) =>
-          Effect.logWarning(
-            `The VM of place ${bindings.vmId} was not released cleanly, so its record stays and Outer releases that VM when it next starts.`,
-            Cause.pretty(cause),
+      Effect.uninterruptible(
+        place.release.pipe(
+          Effect.asVoid,
+          Effect.andThen(input.host.ledger.forget(bindings.vmId)),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.logWarning(
+                  `The VM of place ${bindings.vmId} was not released cleanly, so its record stays and Outer releases that VM when it next starts.`,
+                  Cause.pretty(cause),
+                ),
           ),
         ),
       ),
@@ -1670,10 +1682,17 @@ export const takeAppleMachine = (input: {
         devices[device] = directories
         shares.devices = devices
       })
-    const addOwner = (hostPath: string, owner: string) => {
-      const owners = shares.owners.get(hostPath) ?? new Set<string>()
+    const addOwner = (
+      directory: Pick<
+        AppleVirtualizationSharedDirectory,
+        "hostPath" | "readOnly"
+      >,
+      owner: string,
+    ) => {
+      const key = appleShareOwnerKey(directory)
+      const owners = shares.owners.get(key) ?? new Set<string>()
       owners.add(owner)
-      shares.owners.set(hostPath, owners)
+      shares.owners.set(key, owners)
       shares.tasksOf.set(owner, task.place.taskId)
     }
     const takeOverRestored = (owner: string) => {
@@ -1694,10 +1713,12 @@ export const takeAppleMachine = (input: {
       (shares.restored.has(owner)
         ? releaseHeld(owner).pipe(
             Effect.catchCause((cause) =>
-              Effect.logWarning(
-                "A share kept for a Task from before the Gateway restarted could not be released from the VM.",
-                { placeRef, owner, cause: Cause.pretty(cause) },
-              ),
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.interrupt
+                : Effect.logWarning(
+                    "A share kept for a Task from before the Gateway restarted could not be released from the VM.",
+                    { placeRef, owner, cause: Cause.pretty(cause) },
+                  ),
             ),
           )
         : Effect.void)
@@ -1730,7 +1751,8 @@ export const takeAppleMachine = (input: {
           const conflicting = new Set<string>()
           let overlaps = false
           const conflictWith = (shared: AppleVirtualizationSharedDirectory) => {
-            for (const owner of shares.owners.get(shared.hostPath) ?? [])
+            for (const owner of shares.owners.get(appleShareOwnerKey(shared)) ??
+              [])
               if (owner !== input_.owner) conflicting.add(owner)
           }
           for (const directory of mine) {
@@ -1797,7 +1819,7 @@ export const takeAppleMachine = (input: {
                 device,
                 owners: new Set(
                   directories.flatMap((directory) => [
-                    ...(shares.owners.get(directory.hostPath) ?? []),
+                    ...(shares.owners.get(appleShareOwnerKey(directory)) ?? []),
                   ]),
                 ),
               }))
@@ -1814,7 +1836,7 @@ export const takeAppleMachine = (input: {
           }
           if (fresh.length > 0) yield* attachDevice(device, fresh)
           for (const directory of [...reused, ...inside, ...fresh])
-            addOwner(directory.hostPath, input_.owner)
+            addOwner(directory, input_.owner)
           shares.mountsOf.set(input_.owner, own)
           yield* shares.record
           if (fresh.length > 0)
@@ -1903,7 +1925,8 @@ export const takeAppleMachine = (input: {
           if (directories.length === 0) continue
           const unused = directories.every(
             (directory) =>
-              (shares.owners.get(directory.hostPath)?.size ?? 0) === 0,
+              (shares.owners.get(appleShareOwnerKey(directory))?.size ?? 0) ===
+              0,
           )
           if (!unused) continue
           const unmounted = yield* unmountAppleShareDevice({
@@ -1941,7 +1964,7 @@ export const takeAppleMachine = (input: {
             index === device ? [] : held,
           )
           for (const directory of directories)
-            shares.owners.delete(directory.hostPath)
+            shares.owners.delete(appleShareOwnerKey(directory))
           freedDevices += 1
         }
         if (freedDevices > 0 || relink)
@@ -1962,10 +1985,12 @@ export const takeAppleMachine = (input: {
         .withPermits(1)(releaseHeld(owner))
         .pipe(
           Effect.catchCause((cause) =>
-            Effect.logWarning(
-              "A Task's shares could not all be released from the VM.",
-              { placeRef, owner, cause: Cause.pretty(cause) },
-            ),
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.logWarning(
+                  "A Task's shares could not all be released from the VM.",
+                  { placeRef, owner, cause: Cause.pretty(cause) },
+                ),
           ),
         )
     const unshare = (shareId: string) =>
@@ -2055,7 +2080,10 @@ export const takeAppleMachine = (input: {
         joined === undefined ? prepared : { ...prepared, shareId: processRef },
       endpoint,
       alive: machine.brokerAlive,
-      close: Effect.suspend(() => saving).pipe(Effect.andThen(machine.release)),
+      close:
+        joined !== undefined
+          ? unshare(processRef)
+          : Effect.suspend(() => saving).pipe(Effect.andThen(machine.release)),
       keepRunning: machine.keepRunning,
       share: ({ taskId, workspace, guestPackCopies }) =>
         shareFolders({

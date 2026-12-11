@@ -267,6 +267,7 @@ const dockerShellFunctions = [
   "}",
   "docker_configure_egress() {",
   '  local ports gateway="" port',
+  '  pkill -f "^socat TCP-LISTEN:[0-9]+,bind=" || true',
   '  ports="$(docker_proxy_relay_ports)"',
   '  if [ -n "$ports" ]; then',
   '    gateway="$(docker_bridge_gateway)"',

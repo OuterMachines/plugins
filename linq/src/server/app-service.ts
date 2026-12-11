@@ -402,11 +402,13 @@ export class LinqServerApp extends EffectContext.Service<
                   ),
                 ),
                 Effect.catchCause((cause) =>
-                  Effect.succeed<SavedAttachment>({
-                    saved: false,
-                    attachment: described,
-                    reason: `Linq's file ${fileName} could not be fetched: ${String(Cause.squash(cause))}`,
-                  }),
+                  Cause.hasInterruptsOnly(cause)
+                    ? Effect.interrupt
+                    : Effect.succeed<SavedAttachment>({
+                        saved: false,
+                        attachment: described,
+                        reason: `Linq's file ${fileName} could not be fetched: ${String(Cause.squash(cause))}`,
+                      }),
                 ),
               )
             }),
@@ -431,12 +433,14 @@ export class LinqServerApp extends EffectContext.Service<
           replyTo: incoming.messageId,
         }).pipe(
           Effect.catchCause((cause) =>
-            Effect.sync(() =>
-              log(
-                "error",
-                `Linq text ${incoming.messageId} was not taken, and telling its sender failed too: ${String(Cause.squash(cause))}`,
-              ),
-            ),
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.sync(() =>
+                  log(
+                    "error",
+                    `Linq text ${incoming.messageId} was not taken, and telling its sender failed too: ${String(Cause.squash(cause))}`,
+                  ),
+                ),
           ),
           Effect.asVoid,
         )
@@ -455,12 +459,14 @@ export class LinqServerApp extends EffectContext.Service<
           replyTo: incoming.messageId,
         }).pipe(
           Effect.catchCause((cause) =>
-            Effect.sync(() =>
-              log(
-                "warning",
-                `Linq could not tell the chat about its answer to a card: ${String(Cause.squash(cause))}`,
-              ),
-            ),
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.sync(() =>
+                  log(
+                    "warning",
+                    `Linq could not tell the chat about its answer to a card: ${String(Cause.squash(cause))}`,
+                  ),
+                ),
           ),
           Effect.asVoid,
         )
@@ -755,14 +761,16 @@ export class LinqServerApp extends EffectContext.Service<
               return []
             }).pipe(
               Effect.catchCause((cause) =>
-                Effect.sync(() => {
-                  const reason = String(Cause.squash(cause))
-                  log(
-                    "error",
-                    `Linq text ${incoming.messageId} was not submitted to Space ${space.spaceSlug}: ${reason}`,
-                  )
-                  return [{ spaceId: space.spaceId, reason }]
-                }),
+                Cause.hasInterruptsOnly(cause)
+                  ? Effect.interrupt
+                  : Effect.sync(() => {
+                      const reason = String(Cause.squash(cause))
+                      log(
+                        "error",
+                        `Linq text ${incoming.messageId} was not submitted to Space ${space.spaceSlug}: ${reason}`,
+                      )
+                      return [{ spaceId: space.spaceId, reason }]
+                    }),
               ),
             ),
           ).pipe(Effect.map((each) => each.flat()))
@@ -835,7 +843,9 @@ export class LinqServerApp extends EffectContext.Service<
           ).toISOString()
           const chats = yield* runtime.api.chats(runtime.number)
           const recent = chats.filter(
-            (chat) => chat.updated_at === undefined || chat.updated_at >= since,
+            (chat) =>
+              chat.is_group !== true &&
+              (chat.updated_at === undefined || chat.updated_at >= since),
           )
           const missed = yield* Effect.forEach(recent, (chat) =>
             runtime.api.messages(chat.id).pipe(
@@ -877,13 +887,15 @@ export class LinqServerApp extends EffectContext.Service<
           return undelivered
         }).pipe(
           Effect.catchCause((cause) =>
-            Effect.sync(() => {
-              log(
-                "warning",
-                `Linq texts missed while the relay was away were not read: ${String(cause)}`,
-              )
-              return 0
-            }),
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.interrupt
+              : Effect.sync(() => {
+                  log(
+                    "warning",
+                    `Linq texts missed while the relay was away were not read: ${String(cause)}`,
+                  )
+                  return 0
+                }),
           ),
         )
 
@@ -1104,18 +1116,21 @@ export class LinqServerApp extends EffectContext.Service<
             const spaces =
               receiving.get(accountId) ?? new Map<string, ReceivingSpace>()
             receiving.set(accountId, spaces)
-            spaces.set(window.spaceId, {
+            const entry: ReceivingSpace = {
               received: 0,
               from:
                 window.since === undefined
                   ? yield* Clock.currentTimeMillis
                   : Date.parse(window.since),
-            })
+            }
+            spaces.set(window.spaceId, entry)
             yield* openRelay(runtime, window.since)
             yield* windowEnds(window)
-            const received = spaces.get(window.spaceId)?.received ?? 0
-            spaces.delete(window.spaceId)
-            yield* closeRelay(accountId)
+            const received = entry.received
+            if (spaces.get(window.spaceId) === entry) {
+              spaces.delete(window.spaceId)
+              yield* closeRelay(accountId)
+            }
             return {
               outcome: window.signal.aborted ? "stopped" : "elapsed",
               received,
@@ -1147,12 +1162,14 @@ export class LinqServerApp extends EffectContext.Service<
                   answeredByReply(decodeCardFields(request)),
                 ).pipe(
                   Effect.catchCause((cause) =>
-                    Effect.sync(() => {
-                      log(
-                        "warning",
-                        `Linq could not show a card in its chat: ${String(Cause.squash(cause))}`,
-                      )
-                    }),
+                    Cause.hasInterruptsOnly(cause)
+                      ? Effect.interrupt
+                      : Effect.sync(() => {
+                          log(
+                            "warning",
+                            `Linq could not show a card in its chat: ${String(Cause.squash(cause))}`,
+                          )
+                        }),
                   ),
                 )
             return Effect.runPromise(shown)
@@ -1245,6 +1262,9 @@ export class LinqServerApp extends EffectContext.Service<
         Effect.promise(async () => {
           for (const timer of typing.values()) clearInterval(timer)
           typing.clear()
+          for (const timer of missedChecks.values()) clearInterval(timer)
+          missedChecks.clear()
+          cards.clear()
           await Promise.all([...relays.values()].map((relay) => relay.stop()))
           relays.clear()
         }),

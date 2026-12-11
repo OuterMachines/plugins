@@ -18,6 +18,26 @@ import {
 } from "#onepassword/settings"
 
 const OP_TIMEOUT_MS = 30_000
+const OP_MAX_STDOUT_BYTES = 16 * 1024 * 1024
+const OP_MAX_STDERR_BYTES = 256 * 1024
+
+const ALLOWED_OP_BINARIES = new Set([
+  "op",
+  "/usr/local/bin/op",
+  "/opt/homebrew/bin/op",
+  "/usr/bin/op",
+])
+
+const resolveOpBinary = (configured: string): string => {
+  const trimmed = configured.trim()
+  if (trimmed.length === 0) return "op"
+  if (!ALLOWED_OP_BINARIES.has(trimmed)) {
+    throw new Error(
+      "Custom 1Password CLI paths are not permitted; install op on PATH or in a standard system location.",
+    )
+  }
+  return trimmed
+}
 
 const opProcessEnvironment = () => {
   const entries: Array<readonly [string, string]> = []
@@ -33,7 +53,6 @@ const opProcessEnvironment = () => {
       key === "LANG" ||
       key === "LC_ALL" ||
       key === "TERM" ||
-      key === "SSH_AUTH_SOCK" ||
       key.startsWith("XDG_") ||
       key.startsWith("OP_")
     )
@@ -95,7 +114,17 @@ async function runOp(
   args: ReadonlyArray<string>,
   stdinText?: string,
 ): Promise<OpCommandResult> {
-  const binary = settings.opPath.trim() || "op"
+  let binary: string
+  try {
+    binary = resolveOpBinary(settings.opPath)
+  } catch (cause) {
+    return {
+      ok: false,
+      notInstalled: false,
+      locked: false,
+      message: cause instanceof Error ? cause.message : String(cause),
+    }
+  }
   const account = settings.account.trim()
   const fullArgs =
     account.length > 0 ? ["--account", account, ...args] : [...args]
@@ -106,6 +135,8 @@ async function runOp(
     })
     let stdout = ""
     let stderr = ""
+    let stdoutBytes = 0
+    let stderrBytes = 0
     let settled = false
     const timer = setTimeout(() => {
       if (settled) return
@@ -127,9 +158,31 @@ async function runOp(
     child.stdout.setEncoding("utf8")
     child.stderr.setEncoding("utf8")
     child.stdout.on("data", (chunk: string) => {
+      stdoutBytes += Buffer.byteLength(chunk, "utf8")
+      if (stdoutBytes > OP_MAX_STDOUT_BYTES) {
+        child.kill("SIGKILL")
+        finish({
+          ok: false,
+          notInstalled: false,
+          locked: false,
+          message: "1Password CLI output exceeded the size limit.",
+        })
+        return
+      }
       stdout += chunk
     })
     child.stderr.on("data", (chunk: string) => {
+      stderrBytes += Buffer.byteLength(chunk, "utf8")
+      if (stderrBytes > OP_MAX_STDERR_BYTES) {
+        child.kill("SIGKILL")
+        finish({
+          ok: false,
+          notInstalled: false,
+          locked: false,
+          message: "1Password CLI error output exceeded the size limit.",
+        })
+        return
+      }
       stderr += chunk
     })
     child.on("error", (cause) => {
@@ -375,17 +428,49 @@ export async function onePasswordOpen(
   settings: OnePasswordSettings,
   input: RuntimePasswordSourceOpenInput,
 ): Promise<RuntimePasswordSourceOpenResult> {
+  const vaults = configuredVaults(settings)
+  if (vaults.length === 0) {
+    throw new Error(
+      "Configure at least one 1Password vault in this Space's settings before opening items.",
+    )
+  }
+  const externalId = input.externalId.trim()
+  if (externalId.length === 0 || externalId.startsWith("-")) {
+    throw new Error("Invalid 1Password item identifier.")
+  }
   const result = await runOp(settings, [
     "item",
     "get",
-    input.externalId,
     "--format",
     "json",
+    "--",
+    externalId,
   ])
   if (!result.ok) throw new Error(result.message)
   const decoded = decodeOpFullItem(result.stdout)
   if (Option.isNone(decoded))
     throw new Error("Could not parse 1Password item JSON.")
+  const itemVaultId = decoded.value.vault?.id?.trim() ?? ""
+  const itemVaultName = decoded.value.vault?.name?.trim() ?? ""
+  const allowedVaults = new Set(vaults.map((vault) => vault.toLowerCase()))
+  const inAllowedVault =
+    (itemVaultId.length > 0 && allowedVaults.has(itemVaultId.toLowerCase())) ||
+    (itemVaultName.length > 0 && allowedVaults.has(itemVaultName.toLowerCase()))
+  if (!inAllowedVault) {
+    throw new Error(
+      "This 1Password item is not in any vault configured for this Space.",
+    )
+  }
+  const configuredTags = splitCsv(settings.tags)
+  if (configuredTags.length > 0) {
+    const allowedTags = new Set(configuredTags.map((tag) => tag.toLowerCase()))
+    const itemTags = decoded.value.tags ?? []
+    if (!itemTags.some((tag) => allowedTags.has(tag.toLowerCase()))) {
+      throw new Error(
+        "This 1Password item does not match the tag filter configured for this Space.",
+      )
+    }
+  }
   const fields = decoded.value.fields ?? []
   const secretField =
     fields.find((field) => field.purpose === "PASSWORD") ??
@@ -431,11 +516,14 @@ export async function onePasswordOpen(
     oneTimeCode === undefined &&
     !fieldPairs.some(([name]) => name === "one_time_code")
   ) {
+    const vaultArg = itemVaultId || itemVaultName
     const otp = await runOp(settings, [
       "item",
       "get",
-      input.externalId,
+      ...(vaultArg.length > 0 ? ["--vault", vaultArg] : []),
       "--otp",
+      "--",
+      externalId,
     ])
     if (otp.ok && otp.stdout.trim().length > 0) oneTimeCode = otp.stdout.trim()
   }
@@ -451,11 +539,24 @@ export async function onePasswordSave(
 ): Promise<RuntimePasswordSourceSaveResult> {
   if (!settings.allowWrite)
     throw new Error("Saving to 1Password is turned off for this Space.")
-  const targetVault = input.vault?.trim() || configuredWriteVault(settings)
+  const requestedVault = input.vault?.trim() ?? ""
+  const defaultVault = configuredWriteVault(settings)
+  const targetVault = requestedVault || defaultVault
   if (!targetVault)
     throw new Error(
       "Configure a 1Password vault in this Space's settings before saving.",
     )
+  const allowedWriteVaults = new Set(
+    [
+      ...configuredVaults(settings),
+      ...(defaultVault ? [defaultVault] : []),
+    ].map((vault) => vault.toLowerCase()),
+  )
+  if (!allowedWriteVaults.has(targetVault.toLowerCase())) {
+    throw new Error(
+      "The requested 1Password vault is not configured for this Space.",
+    )
+  }
   const configuredTags = splitCsv(settings.tags)
   const tags = [
     ...new Set([

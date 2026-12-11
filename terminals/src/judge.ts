@@ -123,21 +123,40 @@ type SendCall = {
 
 const refuse = (message: string) => Effect.fail(new ToolRefusal({ message }))
 
-function signatureOf(judged: Judged) {
-  if (judged.kind === "runs") return JSON.stringify([judged.kind, judged.line])
+function signatureOf(
+  judged: Judged,
+  facts: Pick<Facts, "front" | "startedBy">,
+) {
+  if (judged.kind === "runs")
+    return JSON.stringify([
+      judged.kind,
+      judged.line,
+      judged.context.folder ?? null,
+      judged.context.variables ?? null,
+    ])
   if (judged.kind === "acts")
-    return JSON.stringify([judged.kind, judged.program, judged.full])
+    return JSON.stringify([
+      judged.kind,
+      judged.program,
+      judged.full,
+      facts.front?.group ?? null,
+      facts.startedBy,
+    ])
   if (judged.kind === "job")
     return JSON.stringify([judged.kind, judged.command])
   return JSON.stringify([judged.kind])
 }
 
-function judgedAs(described: string | undefined, judged: Judged) {
-  if (described === signatureOf(judged)) return true
+function judgedAs(
+  described: string | undefined,
+  judged: Judged,
+  facts: Pick<Facts, "front" | "startedBy">,
+) {
+  if (described === signatureOf(judged, facts)) return true
   return (
     judged.kind === "acts" &&
     !judged.full &&
-    described === signatureOf({ ...judged, full: true })
+    described === signatureOf({ ...judged, full: true }, facts)
   )
 }
 
@@ -509,9 +528,33 @@ type Judge = {
   ) => "full" | "plain" | undefined
 }
 
+const MAX_JUDGE_CACHE_ENTRIES = 512
+
+function setBoundedMap<V>(map: Map<string, V>, key: string, value: V) {
+  if (map.has(key)) {
+    map.delete(key)
+  } else if (map.size >= MAX_JUDGE_CACHE_ENTRIES) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) map.delete(oldest)
+  }
+  map.set(key, value)
+}
+
 export function makeJudge(serves: "task" | "space"): Judge {
   const described = new Map<string, string>()
   const openGuesses = new Map<string, "full" | "plain">()
+
+  const callerSendKey = (
+    terminal: string,
+    text: string | undefined,
+    keys: ReadonlyArray<string>,
+    task: string | undefined,
+    person: boolean,
+  ) =>
+    JSON.stringify([
+      person ? "person" : (task ?? ""),
+      sendKey(terminal, text, keys),
+    ])
 
   const describeOpen = (asked: DescribeCallAsk, source: FactsSource) =>
     Effect.gen(function* () {
@@ -534,11 +577,19 @@ export function makeJudge(serves: "task" | "space"): Judge {
             : place.bash
               ? null
               : "no_bash"
-      openGuesses.set(openKey(args), own === null ? "plain" : "full")
+      setBoundedMap(openGuesses, openKey(args), own === null ? "plain" : "full")
+      const folder = args.folder?.trim()
+      const hasFolder = folder !== undefined && folder.length > 0
       if (own === null) {
         const runs: DescribedCall = {
           kind: "runs",
           command: args.command ?? command,
+          ...(hasFolder
+            ? {
+                say: `In folder ${inlineCode(folder)}.`,
+                context: { folder },
+              }
+            : {}),
         }
         return runs
       }
@@ -546,8 +597,13 @@ export function makeJudge(serves: "task" | "space"): Judge {
         kind: "runs",
         command: args.command ?? command,
         review: "full",
-        say: `Full review: ${OWN_SHELL_REASONS[own]}, and this command opens such a terminal.`,
-        context: { fullReview: OWN_SHELL_REASONS[own] },
+        say: hasFolder
+          ? `Full review: ${OWN_SHELL_REASONS[own]}, and this command opens such a terminal in ${inlineCode(folder)}.`
+          : `Full review: ${OWN_SHELL_REASONS[own]}, and this command opens such a terminal.`,
+        context: {
+          fullReview: OWN_SHELL_REASONS[own],
+          ...(hasFolder ? { folder } : {}),
+        },
       }
       return full
     })
@@ -595,7 +651,19 @@ export function makeJudge(serves: "task" | "space"): Judge {
         keys,
         person: asked.person !== undefined,
       })
-      described.set(sendKey(facts.id, args.text, keys), signatureOf(judged))
+      if (judged.kind !== "refused" && judged.kind !== "hand_over") {
+        setBoundedMap(
+          described,
+          callerSendKey(
+            facts.id,
+            args.text,
+            keys,
+            asked.task,
+            asked.person !== undefined,
+          ),
+          signatureOf(judged, facts),
+        )
+      }
       return describedOf(judged, facts.id, serves)
     })
 
@@ -644,12 +712,18 @@ export function makeJudge(serves: "task" | "space"): Judge {
         keys: call.keys,
         person: call.person,
       })
-      const key = sendKey(facts.id, call.text, call.keys)
+      const key = callerSendKey(
+        facts.id,
+        call.text,
+        call.keys,
+        call.task,
+        call.person,
+      )
       const wanted = described.get(key)
       described.delete(key)
       if (judged.kind === "refused") return yield* refuse(judged.message)
       if (judged.kind === "hand_over") return yield* refuse(judged.refused)
-      if (!call.person && !judgedAs(wanted, judged))
+      if (!call.person && !judgedAs(wanted, judged, facts))
         return yield* refuse(
           `${facts.id} changed between Outer judging this call and typing it (it is now ${facts.state}), so nothing was typed; read it and send again.`,
         )

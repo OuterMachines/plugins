@@ -261,22 +261,35 @@ export function openClaudeLlmSession(
     }
     const abortController = new AbortController()
     const queue = inputQueue()
-    const query = dependencies.query({
-      prompt: queue.iterable,
-      options: claudeLlmOptions({
-        session,
-        cwd: directories.home,
-        env: environment.env,
-        placeholderSlots: environment.placeholderSlots,
-        grantRef: pack.grantRef,
-        abortController,
-      }),
-    })
+    const query = yield* Effect.try({
+      try: () =>
+        dependencies.query({
+          prompt: queue.iterable,
+          options: claudeLlmOptions({
+            session,
+            cwd: directories.home,
+            env: environment.env,
+            placeholderSlots: environment.placeholderSlots,
+            grantRef: pack.grantRef,
+            abortController,
+          }),
+        }),
+      catch: (cause) =>
+        new ExecutorRefusal({
+          code: "claude_llm_unavailable",
+          message: `Claude's llm() session could not start: ${cause instanceof Error ? cause.message : String(cause)}`,
+        }),
+    }).pipe(
+      Effect.onError(() =>
+        Effect.promise(() => endpoint.close()).pipe(Effect.ignore),
+      ),
+    )
     let pending: PendingTurn | undefined
     let failure: Error | undefined
     let messageId: string | undefined
     let usage: ProcessorModelTransportUsage | undefined
     let chain: Promise<unknown> = Promise.resolve()
+    let interruptSettling: Promise<void> = Promise.resolve()
     let turns = 0
     const settleUsage = () => {
       if (usage) transport.recordModelUsage(usage)
@@ -311,6 +324,7 @@ export function openClaudeLlmSession(
             ...(frame.user_message_uuids ?? []),
           ]
           if (uuids.length > 0 && !uuids.includes(current.uuid)) continue
+          if (uuids.length === 0 && frame.is_error === true) continue
           settleUsage()
           pending = undefined
           const text = frame.result ?? ""
@@ -362,7 +376,10 @@ export function openClaudeLlmSession(
         const onAbort = () => {
           if (pending?.uuid !== uuid) return
           pending = undefined
-          void query.interrupt().catch(() => abortController.abort())
+          interruptSettling = query
+            .interrupt()
+            .catch(() => abortController.abort())
+            .then(() => undefined)
           reject(
             new Error(llmRefusalMessage("llm_canceled", "llm() was canceled.")),
           )
@@ -385,7 +402,9 @@ export function openClaudeLlmSession(
       })
     return {
       turn: ({ prompt, signal }) => {
-        const result = chain.then(() => runTurn({ prompt, signal }))
+        const result = chain
+          .then(() => interruptSettling)
+          .then(() => runTurn({ prompt, signal }))
         chain = result.catch(() => undefined)
         return result
       },

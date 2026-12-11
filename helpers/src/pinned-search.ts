@@ -48,11 +48,12 @@ function stepScript(step: PinnedSearchStep) {
       'printf "%s\\n" "$outer_p"',
     ]
   const opened = [
+    '[ -f "./$outer_b" ] && [ ! -L "./$outer_b" ] || exit 0',
     '{ exec 3< "./$outer_b"; } 2>/dev/null || exit 0',
     "if [ -e /dev/fd/3 ]; then outer_fd=/dev/fd/3; else outer_fd=/proc/self/fd/3; fi",
     'outer_i=$(stat -c %i -- "./$outer_b" 2>/dev/null || stat -f %i -- "./$outer_b" 2>/dev/null)',
     'outer_v=$(stat -c %d -- "./$outer_b" 2>/dev/null || stat -f %d -- "./$outer_b" 2>/dev/null)',
-    '[ -n "$outer_i" ] && [ "$outer_i" = "$(stat -L -c %i "$outer_fd" 2>/dev/null || stat -L -f %i "$outer_fd" 2>/dev/null)" ] || exit 0',
+    '[ -n "$outer_i" ] && [ "$outer_i" = "$(stat -L -c %i "$outer_fd" 2>/dev/null || stat -L -f %i "$outer_fd" 2>/dev/null)" ] && [ -n "$outer_v" ] && [ "$outer_v" = "$(stat -L -c %d "$outer_fd" 2>/dev/null || stat -L -f %d "$outer_fd" 2>/dev/null)" ] || exit 0',
     "outer_single || exit 0",
   ]
   if (step.kind === "files")
@@ -89,7 +90,7 @@ export function pinnedSearchCommand(input: PinnedSearchInput) {
         ]
       : []),
     "outer_roots=",
-    `for outer_r in ${input.roots.map(quoted).join(" ")}; do outer_x=$(cd -P -- "$outer_r" 2>/dev/null && pwd -P) && outer_roots="$outer_roots$outer_x$outer_nl"; done`,
+    `for outer_r in ${input.roots.map(quoted).join(" ")}; do outer_x=$(if [ -d "$outer_r" ]; then cd -P -- "$outer_r" 2>/dev/null && pwd -P; else cd -P -- "$(dirname -- "$outer_r")" 2>/dev/null && pwd -P; fi) && outer_roots="$outer_roots$outer_x$outer_nl"; done`,
     'if [ -d "$outer_t" ]; then cd -P -- "$outer_t" 2>/dev/null || exit 1; outer_one=; else cd -P -- "$(dirname -- "$outer_t")" 2>/dev/null || exit 1; outer_one="./$(basename -- "$outer_t")"; fi',
     "outer_h=$(pwd -P)",
     `outer_in "$outer_h" || { printf "%s\\n%s\\n" ${input.markers.outside} "$outer_h"; exit 0; }`,

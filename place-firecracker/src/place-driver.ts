@@ -41,6 +41,7 @@ import { EXEC_SCRIPT_MAX_TIMEOUT_MS } from "@outermachines/visor/agent/script"
 import { canonicalJson } from "@outer/utils/canonical-json"
 import * as Crypto from "@outer/utils/crypto"
 import {
+  Cause,
   Clock,
   Context,
   Duration,
@@ -925,6 +926,11 @@ const makeFirecrackerDriver = Effect.gen(function* () {
         ...install,
       })),
     }).pipe(
+      Effect.onError(() =>
+        request({ operation: "snapshot_abort", buildId: input.buildId }).pipe(
+          Effect.ignore,
+        ),
+      ),
       Effect.ensuring(held.buildEnded(input.buildId)),
       Effect.ensuring(endBuildDial(input.buildId, "its VM setup was saved")),
     )
@@ -1324,10 +1330,12 @@ const makeFirecrackerDriver = Effect.gen(function* () {
         }),
       ),
       Effect.catchCause((cause) =>
-        Effect.logDebug(
-          "The Firecracker place driver could not list the broker's VMs to take back or release those its process before this one left.",
-          cause,
-        ),
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.logDebug(
+              "The Firecracker place driver could not list the broker's VMs to take back or release those its process before this one left.",
+              cause,
+            ),
       ),
     )
 
@@ -1567,48 +1575,49 @@ const makeFirecrackerDriver = Effect.gen(function* () {
         if (boot === undefined || boot.kind !== "open")
           return yield* refused("This Firecracker VM boot is not ready.")
         boots.delete(bootId)
-        yield* requireExecServer(
-          boot.opened,
-          boot.keptExecServerSha256 ?? boot.request.artifact.execServer.sha256,
-        ).pipe(
+        return yield* Effect.gen(function* () {
+          yield* requireExecServer(
+            boot.opened,
+            boot.keptExecServerSha256 ??
+              boot.request.artifact.execServer.sha256,
+          )
+          const dial = dials.get(keyOf(boot.reference))
+          if (dial === undefined)
+            return yield* placeError({
+              code: "shutdown",
+              message: FIRECRACKER_PLACE_GONE,
+            })
+          if (
+            !boot.opened.start.restored &&
+            boot.keptExecServerSha256 === undefined
+          )
+            yield* quiesceDialed(dial, boot.reference.placeId).pipe(
+              Effect.andThen(saveMachine(boot.reference)),
+              Effect.catch((cause) =>
+                Effect.logWarning(
+                  "Firecracker did not save this VM's memory; the next VM Task boots.",
+                  cause.message,
+                ),
+              ),
+            )
+          yield* held.take({
+            ...boot.reference,
+            lease: boot.opened.lease,
+            dial: {
+              instanceKey: dial.instanceKey,
+              instanceId: dial.instanceId,
+              taskId: dial.taskId,
+              identity: dial.identity,
+              environmentDigest: dial.environmentDigest,
+              execServerSha256: dial.execServerSha256,
+            },
+          })
+          return yield* prepared(boot)
+        }).pipe(
           Effect.onError(() =>
             releasePlace(boot.reference).pipe(Effect.ignore),
           ),
         )
-        const dial = dials.get(keyOf(boot.reference))
-        if (dial === undefined) {
-          yield* releasePlace(boot.reference).pipe(Effect.ignore)
-          return yield* placeError({
-            code: "shutdown",
-            message: FIRECRACKER_PLACE_GONE,
-          })
-        }
-        if (
-          !boot.opened.start.restored &&
-          boot.keptExecServerSha256 === undefined
-        )
-          yield* quiesceDialed(dial, boot.reference.placeId).pipe(
-            Effect.andThen(saveMachine(boot.reference)),
-            Effect.catch((cause) =>
-              Effect.logWarning(
-                "Firecracker did not save this VM's memory; the next VM Task boots.",
-                cause.message,
-              ),
-            ),
-          )
-        yield* held.take({
-          ...boot.reference,
-          lease: boot.opened.lease,
-          dial: {
-            instanceKey: dial.instanceKey,
-            instanceId: dial.instanceId,
-            taskId: dial.taskId,
-            identity: dial.identity,
-            environmentDigest: dial.environmentDigest,
-            execServerSha256: dial.execServerSha256,
-          },
-        })
-        return yield* prepared(boot)
       }),
     "prepare.abort": ({ bootId }) => endBoot(bootId).pipe(Effect.as(null)),
     close: ({ recoveryHandle }) =>
@@ -1887,6 +1896,7 @@ const makeFirecrackerDriver = Effect.gen(function* () {
               cause.message,
             ).pipe(Effect.as({ runtime: undefined })),
           ),
+          Effect.onError(() => releasePlace(reference).pipe(Effect.ignore)),
         )
         spares.set(spareId, {
           placeId,
@@ -2001,30 +2011,36 @@ const makeFirecrackerDriver = Effect.gen(function* () {
             releasePlace(spare.reference).pipe(Effect.ignore),
           ),
         )
-        const taskDial = {
-          instanceKey: dial.instanceKey,
-          instanceId: dial.instanceId,
-          taskId: task.preparation.taskId,
-          identity: task.preparation.identity,
-          environmentDigest: dial.environmentDigest,
-          execServerSha256: dial.execServerSha256,
-        }
-        dials.set(keyOf(spare.reference), { ...dial, ...taskDial, fence })
-        yield* held.take({
-          ...spare.reference,
-          lease: taken.lease,
-          dial: taskDial,
-        })
-        return yield* prepared({
-          request: task,
-          opened: claimed,
-          reference: spare.reference,
-          target: targetOf({
-            relaySocketPath: dial.relaySocketPath,
-            fence,
-            runtime: spare.runtime,
-          }),
-        })
+        return yield* Effect.gen(function* () {
+          const taskDial = {
+            instanceKey: dial.instanceKey,
+            instanceId: dial.instanceId,
+            taskId: task.preparation.taskId,
+            identity: task.preparation.identity,
+            environmentDigest: dial.environmentDigest,
+            execServerSha256: dial.execServerSha256,
+          }
+          dials.set(keyOf(spare.reference), { ...dial, ...taskDial, fence })
+          yield* held.take({
+            ...spare.reference,
+            lease: taken.lease,
+            dial: taskDial,
+          })
+          return yield* prepared({
+            request: task,
+            opened: claimed,
+            reference: spare.reference,
+            target: targetOf({
+              relaySocketPath: dial.relaySocketPath,
+              fence,
+              runtime: spare.runtime,
+            }),
+          })
+        }).pipe(
+          Effect.onError(() =>
+            releasePlace(spare.reference).pipe(Effect.ignore),
+          ),
+        )
       }),
     "spare.drop": ({ spareId }) =>
       Effect.gen(function* () {
@@ -2056,6 +2072,11 @@ const makeFirecrackerDriver = Effect.gen(function* () {
             .stage(input.artifact)
             .pipe(Effect.provide(services)),
         })
+        const priorBuild = builds.get(key)
+        if (priorBuild !== undefined) {
+          builds.delete(key)
+          yield* abortBuild(priorBuild.buildId).pipe(Effect.ignore)
+        }
         builds.set(key, {
           buildId: build.buildId,
           namespace: input.ownerPrincipalRef,

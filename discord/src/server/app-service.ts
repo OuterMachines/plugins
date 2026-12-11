@@ -357,6 +357,54 @@ function isSendableTextChannel(
   )
 }
 
+const DISCORD_DOWNLOAD_TIMEOUT_MS = 30_000
+const DISCORD_MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
+
+async function fetchBoundedDiscordBytes(
+  url: string,
+  errorPrefix: string,
+): Promise<Uint8Array> {
+  const response = await fetch(url, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(DISCORD_DOWNLOAD_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    throw new Error(`${errorPrefix}_${response.status}`)
+  }
+  const contentLength = Number(response.headers.get("content-length"))
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > DISCORD_MAX_DOWNLOAD_BYTES
+  ) {
+    throw new Error(`${errorPrefix}_too_large`)
+  }
+  if (response.body === null) return new Uint8Array()
+  const reader = response.body.getReader()
+  const chunks: Array<Uint8Array> = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > DISCORD_MAX_DOWNLOAD_BYTES) {
+        await reader.cancel()
+        throw new Error(`${errorPrefix}_too_large`)
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const payload = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    payload.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return payload
+}
+
 async function downloadDiscordInboundAttachment(input: {
   attachment: {
     id: string
@@ -369,12 +417,10 @@ async function downloadDiscordInboundAttachment(input: {
   index: number
   downloadDir: string
 }): Promise<string | undefined> {
-  const response = await fetch(input.attachment.url)
-  if (!response.ok) {
-    throw new Error(`discord_inbound_attachment_download_${response.status}`)
-  }
-
-  const payload = new Uint8Array(await response.arrayBuffer())
+  const payload = await fetchBoundedDiscordBytes(
+    input.attachment.url,
+    "discord_inbound_attachment_download",
+  )
   if (payload.length === 0) {
     return undefined
   }
@@ -466,6 +512,10 @@ export class DiscordServerApp extends EffectContext.Service<
       const pendingElicitations = new Map<string, PendingDiscordElicitation>()
       const permissionBots = new Map<string, string>()
       const disabledDraftRunIds = new Set<string>()
+      const activeIntervals = new Set<ReturnType<typeof setInterval>>()
+      const allTypingHeartbeats = new Set<
+        Map<string, ReturnType<typeof setInterval>>
+      >()
 
       const answerFromChannel = (
         reply: Parameters<typeof appSocket.replyToInteraction>[0],
@@ -528,6 +578,7 @@ export class DiscordServerApp extends EffectContext.Service<
           string,
           ReturnType<typeof setInterval>
         >()
+        allTypingHeartbeats.add(typingHeartbeats)
 
         const ownsChat = (chatJid: string) =>
           Option.exists(
@@ -783,10 +834,14 @@ export class DiscordServerApp extends EffectContext.Service<
               return
             }
             fresh.set(message.id, message)
-            yield* retry.handle(message.id, {
-              channelId: message.channelId,
-              messageId: message.id,
-            })
+            yield* retry
+              .handle(message.id, {
+                channelId: message.channelId,
+                messageId: message.id,
+              })
+              .pipe(
+                Effect.ensuring(Effect.sync(() => fresh.delete(message.id))),
+              )
           })
 
         const deliverStoredMessage = (
@@ -1004,6 +1059,7 @@ export class DiscordServerApp extends EffectContext.Service<
           void Effect.runPromise(retry.retryPending)
         }, CHANNEL_MESSAGE_RETRY_EVERY_MS)
         retrying.unref?.()
+        activeIntervals.add(retrying)
 
         const fetchMessageFromRawEvent = (input: {
           messageId: string
@@ -1045,6 +1101,12 @@ export class DiscordServerApp extends EffectContext.Service<
                   messageId: packet.d.id,
                   channelId: packet.d.channel_id,
                 })
+                if (
+                  (yield* handlePermissionMessage(message)) ||
+                  (yield* handleElicitationMessage(message))
+                ) {
+                  return
+                }
                 yield* sendInboundMessageNotification(message)
               }),
             )
@@ -1204,6 +1266,12 @@ export class DiscordServerApp extends EffectContext.Service<
             if (message.author.bot) {
               return false
             }
+            if (
+              message.channel.type === ChannelType.DM &&
+              !readAccessState().pairedDmUserIds.includes(message.author.id)
+            ) {
+              return false
+            }
             const match = message.content.match(
               /^\s*([A-Za-z0-9:_-]+)\s+(\d+)\s*$/i,
             )
@@ -1259,12 +1327,19 @@ export class DiscordServerApp extends EffectContext.Service<
             if (message.author.bot) {
               return false
             }
+            if (
+              message.channel.type === ChannelType.DM &&
+              !readAccessState().pairedDmUserIds.includes(message.author.id)
+            ) {
+              return false
+            }
 
             const decisionMatch = message.content.match(
               /^\s*(submit|decline|cancel)\s+([A-Za-z0-9:_-]+)\s*$/i,
             )
             if (decisionMatch) {
-              const [, decision = "", token = ""] = decisionMatch
+              const [, decisionRaw = "", token = ""] = decisionMatch
+              const decision = decisionRaw.toLowerCase()
               const pending = pendingElicitations.get(token)
               if (!pending || !ownsChat(pending.chatJid)) {
                 return false
@@ -1331,6 +1406,12 @@ export class DiscordServerApp extends EffectContext.Service<
                 message,
                 "This channel cannot answer that request.",
               )
+              return true
+            }
+            if (
+              !readAccessState().pairedDmUserIds.includes(message.author.id)
+            ) {
+              yield* replyQuietly(message, NOT_YOURS_TO_ANSWER)
               return true
             }
 
@@ -1905,29 +1986,23 @@ export class DiscordServerApp extends EffectContext.Service<
               )
             }
 
-            const response = yield* Effect.tryPromise({
-              try: () => fetch(attachment.url),
+            const payload = yield* Effect.tryPromise({
+              try: () =>
+                fetchBoundedDiscordBytes(
+                  attachment.url,
+                  "discord_attachment_download",
+                ),
               catch: toError,
             })
-            if (!response.ok) {
-              return yield* Effect.fail(
-                new Error(
-                  `Failed to download Discord attachment (${response.status})`,
-                ),
-              )
-            }
-
-            const fileName = path.basename(
-              attachment.name || `${attachment.id}.bin`,
-            )
+            const fileName = buildDiscordAttachmentStorageName({
+              messageId: args.messageId,
+              index: 0,
+              fileName: attachment.name || `${attachment.id}.bin`,
+              contentType: attachment.contentType || undefined,
+            })
             const outputPath = path.join(config.downloadDir, fileName)
-            const payload = new Uint8Array(
-              yield* Effect.tryPromise({
-                try: () => response.arrayBuffer(),
-                catch: toError,
-              }),
-            )
             yield* Effect.sync(() => {
+              fs.mkdirSync(path.dirname(outputPath), { recursive: true })
               fs.writeFileSync(outputPath, payload)
             })
 
@@ -2081,6 +2156,18 @@ export class DiscordServerApp extends EffectContext.Service<
       const optionalText = (value: unknown) =>
         Predicate.isString(value) ? value : undefined
 
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const timer of activeIntervals) clearInterval(timer)
+          activeIntervals.clear()
+          for (const map of allTypingHeartbeats) {
+            for (const timer of map.values()) clearInterval(timer)
+            map.clear()
+          }
+          allTypingHeartbeats.clear()
+        }),
+      )
+
       return DiscordServerApp.of({
         start: () =>
           Effect.gen(function* () {
@@ -2182,11 +2269,8 @@ export class DiscordServerApp extends EffectContext.Service<
                       chatJid: { type: "string" },
                       text: { type: "string" },
                       replyToMessageId: { type: "string" },
-                      attachmentPath: { type: "string" },
-                      attachmentMimeType: { type: "string" },
-                      attachmentFileName: { type: "string" },
                     },
-                    required: ["chatJid"],
+                    required: ["chatJid", "text"],
                     additionalProperties: false,
                   },
                 },
@@ -2259,13 +2343,6 @@ export class DiscordServerApp extends EffectContext.Service<
                         chatJid: toolArgumentText(args.chatJid),
                         text: optionalText(args.text),
                         replyToMessageId: optionalText(args.replyToMessageId),
-                        attachmentPath: optionalText(args.attachmentPath),
-                        attachmentMimeType: optionalText(
-                          args.attachmentMimeType,
-                        ),
-                        attachmentFileName: optionalText(
-                          args.attachmentFileName,
-                        ),
                       }),
                     ),
                   ),

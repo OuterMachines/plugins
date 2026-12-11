@@ -219,6 +219,8 @@ export const maintenanceInput = (data: PluginDataCall) =>
       scope,
       state.index.consumedThrough,
     )
+    const MAX_WORKFLOWS_READ = 64
+    const MAX_WORKFLOW_SOURCE_CHARS = 32_000
     const workflows = []
     const files = yield* pluginData(
       data,
@@ -227,6 +229,7 @@ export const maintenanceInput = (data: PluginDataCall) =>
       Schema.Array(Schema.String),
     )
     for (const file of files) {
+      if (workflows.length >= MAX_WORKFLOWS_READ) break
       const name = file.slice(".outer/workflows/".length, -3)
       if (!file.endsWith(".js") || !Schema.is(NoteIdSchema)(name)) continue
       const source = yield* pluginData(
@@ -235,7 +238,15 @@ export const maintenanceInput = (data: PluginDataCall) =>
         { folder: true, path: file },
         Schema.NullOr(Schema.String),
       )
-      if (source !== null) workflows.push({ name, source })
+      if (source !== null) {
+        workflows.push({
+          name,
+          source:
+            source.length > MAX_WORKFLOW_SOURCE_CHARS
+              ? source.slice(0, MAX_WORKFLOW_SOURCE_CHARS)
+              : source,
+        })
+      }
     }
     return {
       sources: sources.map(({ ref, taskId, at, kind, author, text }) => ({
@@ -308,19 +319,24 @@ export const maintenanceApply = (
           new Error("A saved procedure must repeat in at least two Tasks."),
         )
     }
-    if (input.workflows.length > 0)
-      yield* pluginData(
-        data,
-        "write",
-        {
-          folder: true,
-          files: input.workflows.map((workflow) => ({
-            path: `.outer/workflows/${workflow.name}.js`,
-            content: workflow.source,
-          })),
-        },
-        Schema.Json,
-      )
+    const workflowSnapshots =
+      input.workflows.length === 0
+        ? []
+        : yield* Effect.forEach(input.workflows, (workflow) => {
+            const workflowPath = `.outer/workflows/${workflow.name}.js`
+            return pluginData(
+              data,
+              "read",
+              { folder: true, path: workflowPath },
+              Schema.NullOr(Schema.String),
+            ).pipe(
+              Effect.map((current) => ({
+                path: workflowPath,
+                content: workflow.source,
+                current,
+              })),
+            )
+          })
     const consumed = input.consumed
       .flatMap((ref) => {
         const source = sources.get(ref)
@@ -334,6 +350,23 @@ export const maintenanceApply = (
           left.entryId.localeCompare(right.entryId),
       )
       .at(-1)
+    if (workflowSnapshots.length > 0)
+      yield* pluginData(
+        data,
+        "write",
+        {
+          folder: true,
+          files: workflowSnapshots.map(({ path, content }) => ({
+            path,
+            content,
+          })),
+          expected: workflowSnapshots.map(({ path, current }) => ({
+            path,
+            content: current,
+          })),
+        },
+        Schema.Json,
+      )
     return yield* changeMemory(data, (state, at) =>
       Effect.sync(() => {
         const notes = new Map(state.notes)

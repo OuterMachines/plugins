@@ -12,7 +12,7 @@ import {
 import type { QuestionLocationValue } from "@outer/plugin-helpers/channels/interaction-form"
 import { makeRuntimeExecutableEnvironmentProjection } from "@outer/process-environment"
 import { Database } from "bun:sqlite"
-import { spawnSync } from "@outer/process-environment/native"
+import { spawn } from "@outer/process-environment/native"
 import fs from "node:fs"
 import { homedir } from "node:os"
 import path from "node:path"
@@ -301,20 +301,28 @@ function parseAttributedBody(blob: Buffer | null): string | null {
   }
   index += 1
 
-  let length = blob[index] || 0
+  if (index >= blob.length) {
+    return null
+  }
+  let length = blob[index] ?? 0
   index += 1
   if (length === 0x81) {
-    length = blob[index] || 0
-    index += 1
-  } else if (length === 0x82) {
+    if (index + 2 > blob.length) return null
     length = blob.readUInt16LE(index)
     index += 2
+  } else if (length === 0x82) {
+    if (index + 4 > blob.length) return null
+    length = blob.readUInt32LE(index)
+    index += 4
   } else if (length === 0x83) {
-    length = blob.readUIntLE(index, 3)
-    index += 3
+    if (index + 8 > blob.length) return null
+    const wide = blob.readBigUInt64LE(index)
+    index += 8
+    if (wide > BigInt(blob.length - index)) return null
+    length = Number(wide)
   }
 
-  if (index + length > blob.length) {
+  if (length < 0 || index + length > blob.length) {
     return null
   }
 
@@ -583,41 +591,74 @@ function createPreparedQueries(database: IMessageDatabase): PreparedQueries {
   }
 }
 
-function defaultSendText(chatGuid: string, text: string): string | null {
-  const result = spawnSync("osascript", ["-", text, chatGuid], {
-    input: SEND_TEXT_SCRIPT,
-    env: Effect.runSync(
-      makeRuntimeExecutableEnvironmentProjection({
-        projectionClass: "managed_app",
-        launchDeclaration: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
-      }),
-    ),
-    encoding: "utf8",
+const OSASCRIPT_TIMEOUT_MS = 20_000
+const OSASCRIPT_MAX_STDERR_BYTES = 16_384
+
+function runOsascript(
+  script: string,
+  args: ReadonlyArray<string>,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false
+    let stderr = ""
+    const child = spawn("osascript", ["-", ...args], {
+      env: Effect.runSync(
+        makeRuntimeExecutableEnvironmentProjection({
+          projectionClass: "managed_app",
+          launchDeclaration: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+        }),
+      ),
+      stdio: ["pipe", "ignore", "pipe"],
+    })
+    const finish = (result: string | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(result)
+    }
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL")
+      } catch {
+        // Ignore kill failures on already-exited child.
+      }
+      finish(`osascript timed out after ${OSASCRIPT_TIMEOUT_MS}ms`)
+    }, OSASCRIPT_TIMEOUT_MS)
+    child.stderr?.on("data", (chunk: Buffer) => {
+      if (stderr.length < OSASCRIPT_MAX_STDERR_BYTES) {
+        stderr += chunk.toString("utf8")
+      }
+    })
+    child.on("error", (error) => {
+      finish(error.message)
+    })
+    child.on("close", (code, signal) => {
+      if (code === 0) {
+        finish(null)
+        return
+      }
+      finish(
+        stderr.trim() ||
+          `osascript exit ${code ?? (signal ? `signal ${signal}` : "unknown")}`,
+      )
+    })
+    child.stdin?.on("error", () => undefined)
+    child.stdin?.end(script, "utf8")
   })
-  if (result.status !== 0) {
-    return result.stderr.trim() || `osascript exit ${result.status}`
-  }
-  return null
+}
+
+function defaultSendText(
+  chatGuid: string,
+  text: string,
+): Promise<string | null> {
+  return runOsascript(SEND_TEXT_SCRIPT, [text, chatGuid])
 }
 
 function defaultSendAttachment(
   chatGuid: string,
   filePath: string,
-): string | null {
-  const result = spawnSync("osascript", ["-", filePath, chatGuid], {
-    input: SEND_FILE_SCRIPT,
-    env: Effect.runSync(
-      makeRuntimeExecutableEnvironmentProjection({
-        projectionClass: "managed_app",
-        launchDeclaration: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
-      }),
-    ),
-    encoding: "utf8",
-  })
-  if (result.status !== 0) {
-    return result.stderr.trim() || `osascript exit ${result.status}`
-  }
-  return null
+): Promise<string | null> {
+  return runOsascript(SEND_FILE_SCRIPT, [filePath, chatGuid])
 }
 
 function createIMessageServerApp(input: {
@@ -636,6 +677,8 @@ function createIMessageServerApp(input: {
   let started = false
   let shuttingDown = false
   let pollTimer: NodeJS.Timeout | null = null
+  let retryingTimer: NodeJS.Timeout | null = null
+  let pollInFlight: Promise<void> | null = null
   let database: IMessageDatabase | null = null
   let queries: PreparedQueries | null = null
   let databaseOpenError: Error | null = null
@@ -720,13 +763,14 @@ function createIMessageServerApp(input: {
     }
   }
 
-  const pollOnce = async () => {
-    if (!(await ensureDatabaseReady())) {
+  const pollOnceInner = async () => {
+    if (shuttingDown || !(await ensureDatabaseReady())) {
       return
     }
 
     const rows = decodeMessageRows(q().poll.all(watermark))
     for (const row of rows) {
+      if (shuttingDown) break
       watermark = row.rowid
       try {
         await handleInboundRow(row)
@@ -737,6 +781,20 @@ function createIMessageServerApp(input: {
         )
       }
     }
+  }
+
+  const pollOnce = async () => {
+    if (pollInFlight) {
+      await pollInFlight
+      return
+    }
+    const run = pollOnceInner().finally(() => {
+      if (pollInFlight === run) {
+        pollInFlight = null
+      }
+    })
+    pollInFlight = run
+    await run
   }
 
   const loadAccessState = () =>
@@ -852,9 +910,14 @@ function createIMessageServerApp(input: {
       realPath = fs.realpathSync(filePath)
       stateRoot = fs.realpathSync(input.config.userDataDir)
     } catch {
-      return
+      throw new Error(
+        `Refusing to send inaccessible iMessage file: ${filePath}`,
+      )
     }
-
+    const stat = fs.statSync(realPath)
+    if (!stat.isFile()) {
+      throw new Error(`Refusing to send non-regular iMessage file: ${filePath}`)
+    }
     if (
       realPath === stateRoot ||
       realPath.startsWith(`${stateRoot}${path.sep}`)
@@ -1574,6 +1637,16 @@ function createIMessageServerApp(input: {
       return true
     }
 
+    const senderId = normalizeIMessageSenderId(inputRow.handle_id ?? "")
+    const accessState = loadAccessState()
+    if (
+      !selfAddresses.has(senderId) &&
+      !accessState.allowFrom.includes(senderId)
+    ) {
+      await sendText(inputRow.chat_guid, NOT_YOURS_TO_ANSWER)
+      return true
+    }
+
     const parsed = parseInteractionFormReply(field, valueMatch[2] || "")
     if (!parsed.ok) {
       const message =
@@ -1670,19 +1743,16 @@ function createIMessageServerApp(input: {
       return
     }
 
-    if (
-      (await handlePermissionReply(row, text)) ||
-      (await handleElicitationReply(row, text))
-    ) {
-      await logInboundDecision("interaction-reply", row, {
-        senderId,
-      })
-      return
-    }
-
     const accessState = loadAccessState()
 
     if (isSelfChat) {
+      if (
+        (await handlePermissionReply(row, text)) ||
+        (await handleElicitationReply(row, text))
+      ) {
+        await logInboundDecision("interaction-reply", row, { senderId })
+        return
+      }
       await emitInboundMessage({
         row,
         chatType: "direct",
@@ -1695,6 +1765,13 @@ function createIMessageServerApp(input: {
 
     if (row.chat_style === 45) {
       if (accessState.allowFrom.includes(senderId)) {
+        if (
+          (await handlePermissionReply(row, text)) ||
+          (await handleElicitationReply(row, text))
+        ) {
+          await logInboundDecision("interaction-reply", row, { senderId })
+          return
+        }
         await emitInboundMessage({
           row,
           chatType: "direct",
@@ -1712,9 +1789,17 @@ function createIMessageServerApp(input: {
     }
 
     const groupPolicy = accessState.groups[normalizedChatGuid]
+    if (!groupPolicy) {
+      await logInboundDecision("ignored", row, {
+        reason: "group_not_allowed",
+        senderId,
+        normalizedChatGuid,
+      })
+      return
+    }
 
     if (
-      groupPolicy?.allowFrom &&
+      groupPolicy.allowFrom &&
       groupPolicy.allowFrom.length > 0 &&
       !groupPolicy.allowFrom.includes(senderId)
     ) {
@@ -1726,7 +1811,23 @@ function createIMessageServerApp(input: {
       return
     }
 
+    if (
+      (await handlePermissionReply(row, text)) ||
+      (await handleElicitationReply(row, text))
+    ) {
+      await logInboundDecision("interaction-reply", row, { senderId })
+      return
+    }
+
     const mentioned = isMentioned(text, accessState.mentionPatterns)
+    if (groupPolicy.requireMention && !mentioned) {
+      await logInboundDecision("ignored", row, {
+        reason: "mention_required",
+        senderId,
+        normalizedChatGuid,
+      })
+      return
+    }
 
     await emitInboundMessage({
       row,
@@ -1830,20 +1931,14 @@ function createIMessageServerApp(input: {
         tools: [
           {
             name: "reply",
-            description:
-              "Send an iMessage reply into an available chat. Supports text and file attachments.",
+            description: "Send a text iMessage reply into an available chat.",
             inputSchema: {
               type: "object",
               properties: {
                 chatJid: { type: "string" },
                 text: { type: "string" },
-                files: {
-                  type: "array",
-                  items: { type: "string" },
-                },
-                attachmentPath: { type: "string" },
               },
-              required: ["chatJid"],
+              required: ["chatJid", "text"],
               additionalProperties: false,
             },
           },
@@ -1868,41 +1963,18 @@ function createIMessageServerApp(input: {
             )
             assertAllowedChatGuid(chatGuid)
 
-            const files = [
-              ...(Array.isArray(args.files)
-                ? args.files.filter(
-                    (entry): entry is string => typeof entry === "string",
-                  )
-                : []),
-              ...(typeof args.attachmentPath === "string"
-                ? [args.attachmentPath]
-                : []),
-            ]
             const text = typeof args.text === "string" ? args.text : ""
 
-            if (!text.trim() && files.length === 0) {
-              throw new Error("reply requires text or at least one file")
-            }
-
-            for (const filePath of files) {
-              assertSendable(filePath)
-              const stats = fs.statSync(filePath)
-              if (stats.size > MAX_ATTACHMENT_BYTES) {
-                throw new Error(
-                  `file too large: ${filePath} (${(stats.size / 1024 / 1024).toFixed(1)}MB, max 100MB)`,
-                )
-              }
+            if (!text.trim()) {
+              throw new Error("reply requires text")
             }
 
             const accessState = loadAccessState()
-            const chunks =
-              text.trim().length > 0
-                ? chunkMessage(
-                    text,
-                    accessState.textChunkLimit,
-                    accessState.chunkMode,
-                  )
-                : []
+            const chunks = chunkMessage(
+              text,
+              accessState.textChunkLimit,
+              accessState.chunkMode,
+            )
             if (accessState.appendSignature && chunks.length > 0) {
               chunks[chunks.length - 1] =
                 `${chunks[chunks.length - 1]}${SIGNATURE}`
@@ -1911,11 +1983,6 @@ function createIMessageServerApp(input: {
             let sentCount = 0
             for (const chunk of chunks) {
               await sendText(chatGuid, chunk)
-              sentCount += 1
-            }
-
-            for (const filePath of files) {
-              await sendAttachment(chatGuid, filePath)
               sentCount += 1
             }
 
@@ -2012,10 +2079,10 @@ function createIMessageServerApp(input: {
       })
 
       fs.rmSync(attachmentsDir, { recursive: true, force: true })
-      const retrying = setInterval(() => {
+      retryingTimer = setInterval(() => {
         void Effect.runPromise(retry.retryPending)
       }, CHANNEL_MESSAGE_RETRY_EVERY_MS)
-      retrying.unref?.()
+      retryingTimer.unref?.()
       await input.appSocket.connectChannel()
       if (await ensureDatabaseReady()) {
         await input.appSocket.log(
@@ -2041,6 +2108,10 @@ function createIMessageServerApp(input: {
       if (pollTimer) {
         clearInterval(pollTimer)
         pollTimer = null
+      }
+      if (retryingTimer) {
+        clearInterval(retryingTimer)
+        retryingTimer = null
       }
       if (database) {
         try {

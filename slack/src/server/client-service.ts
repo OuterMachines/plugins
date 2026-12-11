@@ -100,9 +100,7 @@ function helloAppId(data: string): Option.Option<string | undefined> {
   return Option.map(decodeHello(data), (hello) => hello.connection_info?.app_id)
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
+const MAX_NAME_CACHE_ENTRIES = 512
 
 function cached<A>(
   entries: Map<string, { readonly value: A; readonly at: number }>,
@@ -110,10 +108,22 @@ function cached<A>(
   load: Effect.Effect<A, SlackApiError>,
 ): Effect.Effect<A, SlackApiError> {
   return Effect.gen(function* () {
+    const now = Date.now()
     const held = entries.get(key)
-    if (held && Date.now() - held.at < NAME_CACHE_TTL_MS) return held.value
+    if (held && now - held.at < NAME_CACHE_TTL_MS) return held.value
     const value = yield* load
     entries.set(key, { value, at: Date.now() })
+    if (entries.size > MAX_NAME_CACHE_ENTRIES) {
+      const cutoff = Date.now() - NAME_CACHE_TTL_MS
+      for (const [k, v] of entries) {
+        if (v.at <= cutoff) entries.delete(k)
+      }
+      while (entries.size > MAX_NAME_CACHE_ENTRIES) {
+        const oldest = entries.keys().next().value
+        if (oldest === undefined) break
+        entries.delete(oldest)
+      }
+    }
     return value
   })
 }
@@ -179,6 +189,8 @@ function makeSlackBot(config: SlackBotConfig) {
       { value: SlackConversationInfo; at: number }
     >()
     let socket: WebSocket | null = null
+    let connecting: WebSocket | null = null
+    let cancelDelay: (() => void) | null = null
     let closing = false
     let receivedInWindow = 0
     let receiving: {
@@ -216,7 +228,7 @@ function makeSlackBot(config: SlackBotConfig) {
         for (const handler of interactiveHandlers) handler(payload)
     }
 
-    const openOnce = async (): Promise<WebSocket> => {
+    const openOnce = async (stopped: () => boolean): Promise<WebSocket> => {
       const opened = await Effect.runPromise(
         api.call(
           "apps.connections.open",
@@ -225,9 +237,30 @@ function makeSlackBot(config: SlackBotConfig) {
           config.appToken,
         ),
       )
+      if (stopped()) throw new Error("Slack receive window stopped")
       return await new Promise<WebSocket>((resolve, reject) => {
         const next = new WebSocket(opened.url)
+        connecting = next
         let ready = false
+        let settled = false
+        const finishReject = (cause: unknown) => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          if (connecting === next) connecting = null
+          reject(cause)
+        }
+        const finishResolve = () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          if (connecting === next) connecting = null
+          resolve(next)
+        }
+        const timer = setTimeout(() => {
+          next.close()
+          finishReject(new Error("Slack socket timed out before hello"))
+        }, 15_000)
         next.addEventListener("message", (message) => {
           const data = Predicate.isString(message.data)
             ? message.data
@@ -242,7 +275,7 @@ function makeSlackBot(config: SlackBotConfig) {
               socketAppId !== botAppId
             ) {
               next.close()
-              reject(
+              finishReject(
                 new SlackApiError({
                   method: "apps.connections.open",
                   code: "app_mismatch",
@@ -251,19 +284,41 @@ function makeSlackBot(config: SlackBotConfig) {
               )
               return
             }
-            resolve(next)
+            if (stopped() || next.readyState !== WebSocket.OPEN) {
+              next.close()
+              finishReject(new Error("Slack socket closed before ready"))
+              return
+            }
+            finishResolve()
             return
           }
           dispatch(data, next)
         })
         next.addEventListener("close", () => {
-          if (!ready) reject(new Error("Slack socket closed before hello"))
+          if (!ready)
+            finishReject(new Error("Slack socket closed before hello"))
         })
         next.addEventListener("error", () => {
-          if (!ready) reject(new Error("Slack socket failed before hello"))
+          if (!ready)
+            finishReject(new Error("Slack socket failed before hello"))
         })
       })
     }
+
+    const abortableDelay = (ms: number, stopped: () => boolean) =>
+      new Promise<void>((resolve) => {
+        if (stopped()) {
+          resolve()
+          return
+        }
+        const done = () => {
+          clearTimeout(timer)
+          if (cancelDelay === done) cancelDelay = null
+          resolve()
+        }
+        const timer = setTimeout(done, ms)
+        cancelDelay = done
+      })
 
     const receiveUntilStopped = async (
       window: OuterSocketChannelReceiveWindow,
@@ -272,15 +327,20 @@ function makeSlackBot(config: SlackBotConfig) {
       receivedInWindow = 0
       for (let attempt = 0; !stopped(); attempt += 1) {
         try {
-          const current = await openOnce()
-          if (stopped()) {
+          const current = await openOnce(stopped)
+          if (stopped() || current.readyState !== WebSocket.OPEN) {
             current.close()
-            break
+            if (stopped()) break
+            continue
           }
           socket = current
           attempt = 0
           log("info", "Slack socket connected")
           await new Promise<void>((resolve) => {
+            if (current.readyState !== WebSocket.OPEN) {
+              resolve()
+              return
+            }
             current.addEventListener("close", () => resolve(), { once: true })
           })
           socket = null
@@ -297,11 +357,12 @@ function makeSlackBot(config: SlackBotConfig) {
           )
         }
         if (stopped()) break
-        await delay(
+        await abortableDelay(
           Math.min(
             RECONNECT_BASE_DELAY_MS * 2 ** attempt,
             RECONNECT_MAX_DELAY_MS,
           ),
+          stopped,
         )
       }
       return {
@@ -320,7 +381,10 @@ function makeSlackBot(config: SlackBotConfig) {
       let ended = false
       const stop = () => {
         ended = true
+        connecting?.close()
+        connecting = null
         socket?.close()
+        cancelDelay?.()
       }
       const timer = setTimeout(stop, window.windowMs)
       window.signal.addEventListener("abort", stop, { once: true })
@@ -342,7 +406,10 @@ function makeSlackBot(config: SlackBotConfig) {
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         closing = true
+        connecting?.close()
+        connecting = null
         socket?.close()
+        cancelDelay?.()
         socket = null
       }),
     )

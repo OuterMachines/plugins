@@ -87,10 +87,15 @@ export function hexModelName(modelId: string) {
   )
 }
 
-export function wantedHexModels(settings: HexSettings) {
-  return HEX_MODELS.filter((model) => settings[model.settingKey]).map(
+export function wantedHexModels(
+  settings: HexSettings,
+): ReadonlyArray<HexModelId> {
+  const models = HEX_MODELS.filter((model) => settings[model.settingKey]).map(
     (model) => model.modelId,
   )
+  return models.includes(settings.activeModel)
+    ? models
+    : [settings.activeModel, ...models]
 }
 
 export function isHexModel(modelId: string | undefined): modelId is HexModelId {

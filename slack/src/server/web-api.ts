@@ -2,6 +2,25 @@ import { Data, Effect, Predicate, Schema } from "effect"
 
 const MAX_RATE_LIMIT_RETRIES = 3
 const DEFAULT_RETRY_AFTER_SECONDS = 1
+const SLACK_API_TIMEOUT_MS = 30_000
+const SLACK_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024
+
+function isTrustedSlackFileUrl(url: string, apiUrl: string): boolean {
+  if (!URL.canParse(url)) return false
+  const parsed = new URL(url)
+  if (URL.canParse(apiUrl)) {
+    const apiParsed = new URL(apiUrl)
+    if (parsed.origin === apiParsed.origin) return true
+  }
+  if (parsed.protocol !== "https:") return false
+  const host = parsed.hostname.toLowerCase()
+  return (
+    host === "files.slack.com" ||
+    host === "files.slack-gov.com" ||
+    host.endsWith(".slack.com") ||
+    host.endsWith(".slack-gov.com")
+  )
+}
 
 export class SlackApiError extends Data.TaggedError("SlackApiError")<{
   readonly method: string
@@ -55,6 +74,7 @@ export function makeSlackWebApi(input: {
           "content-type": "application/x-www-form-urlencoded",
         },
         body: formBody(params),
+        signal: AbortSignal.timeout(SLACK_API_TIMEOUT_MS),
       })
       if (response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
         const retryAfter = Number(response.headers.get("retry-after"))
@@ -111,8 +131,17 @@ export function makeSlackWebApi(input: {
   const download = (url: string): Effect.Effect<Uint8Array, SlackApiError> =>
     Effect.tryPromise({
       try: async () => {
+        if (!isTrustedSlackFileUrl(url, input.apiUrl)) {
+          throw new SlackApiError({
+            method: "files.download",
+            code: "untrusted_url",
+            message: "Refusing to download Slack file from an untrusted URL.",
+          })
+        }
         const response = await fetch(url, {
           headers: { authorization: `Bearer ${input.botToken}` },
+          redirect: "manual",
+          signal: AbortSignal.timeout(SLACK_API_TIMEOUT_MS),
         })
         if (!response.ok)
           throw new SlackApiError({
@@ -120,7 +149,46 @@ export function makeSlackWebApi(input: {
             code: `http_${response.status}`,
             message: `Slack file download answered ${response.status}.`,
           })
-        return new Uint8Array(await response.arrayBuffer())
+        const contentLength = Number(response.headers.get("content-length"))
+        if (
+          Number.isFinite(contentLength) &&
+          contentLength > SLACK_DOWNLOAD_MAX_BYTES
+        ) {
+          throw new SlackApiError({
+            method: "files.download",
+            code: "file_too_large",
+            message: "Slack file exceeds the 64 MiB download limit.",
+          })
+        }
+        if (response.body === null) return new Uint8Array()
+        const reader = response.body.getReader()
+        const chunks: Array<Uint8Array> = []
+        let total = 0
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            total += value.byteLength
+            if (total > SLACK_DOWNLOAD_MAX_BYTES) {
+              await reader.cancel()
+              throw new SlackApiError({
+                method: "files.download",
+                code: "file_too_large",
+                message: "Slack file exceeds the 64 MiB download limit.",
+              })
+            }
+            chunks.push(value)
+          }
+        } finally {
+          reader.releaseLock()
+        }
+        const bytes = new Uint8Array(total)
+        let offset = 0
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        return bytes
       },
       catch: (cause) =>
         cause instanceof SlackApiError
@@ -137,6 +205,7 @@ export function makeSlackWebApi(input: {
         const response = await fetch(target.url, {
           method: "POST",
           body: new Blob([target.bytes]),
+          signal: AbortSignal.timeout(SLACK_API_TIMEOUT_MS),
         })
         if (!response.ok)
           throw new SlackApiError({

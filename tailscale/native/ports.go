@@ -72,10 +72,12 @@ func ownDevice(self identity, caller *inboundConn) bool {
 	return who != nil && who.Node != nil && !who.Node.IsTagged() && who.Node.Sharer == 0 && who.Node.User == self.user
 }
 
+const maxServedConns = 512
+
 func (l *servedListener) track(conn net.Conn) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.closed {
+	if l.closed || len(l.conns) >= maxServedConns {
 		return false
 	}
 	l.conns[conn] = struct{}{}
@@ -122,6 +124,11 @@ func halfClose(conn net.Conn) {
 }
 
 func (s *session) relayServed(served *servedListener, conn net.Conn) {
+	if !served.track(conn) {
+		_ = conn.Close()
+		return
+	}
+	defer served.forget(conn)
 	tracked := &inboundConn{Conn: conn, session: s}
 	if address, err := netip.ParseAddrPort(conn.RemoteAddr().String()); err == nil {
 		tracked.caller = address.Addr().Unmap()
@@ -145,11 +152,6 @@ func (s *session) relayServed(served *servedListener, conn net.Conn) {
 		_ = secured.SetDeadline(time.Time{})
 		client = secured
 	}
-	if !served.track(client) {
-		_ = client.Close()
-		return
-	}
-	defer served.forget(client)
 	upstream, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(served.spec.Target), 5*time.Second)
 	if err != nil {
 		_ = client.Close()
@@ -184,6 +186,10 @@ func (s *session) servePorts(ports []servedPort) []servedPortAnswer {
 		wanted[port.Port] = port
 	}
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
 	tagged := s.self.tagged
 	if s.served == nil {
 		s.served = make(map[int]*servedListener)
@@ -212,6 +218,11 @@ func (s *session) servePorts(ports []servedPort) []servedPortAnswer {
 	}
 	for _, port := range ports {
 		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			answers = append(answers, servedPortAnswer{Port: port.Port, Reason: "this tailnet session is closing"})
+			continue
+		}
 		_, open := s.served[port.Port]
 		s.mu.Unlock()
 		if open {
@@ -225,9 +236,20 @@ func (s *session) servePorts(ports []servedPort) []servedPortAnswer {
 		}
 		served := &servedListener{spec: port, listener: listener, conns: make(map[net.Conn]struct{})}
 		s.mu.Lock()
-		s.served[port.Port] = served
-		s.mu.Unlock()
-		go s.acceptServed(served)
+		if s.closed || s.served == nil {
+			s.mu.Unlock()
+			served.close()
+			answers = append(answers, servedPortAnswer{Port: port.Port, Reason: "this tailnet session is closing"})
+			continue
+		}
+		if _, exists := s.served[port.Port]; exists {
+			s.mu.Unlock()
+			served.close()
+		} else {
+			s.served[port.Port] = served
+			s.mu.Unlock()
+			go s.acceptServed(served)
+		}
 		answers = append(answers, servedPortAnswer{Port: port.Port, Served: true})
 	}
 	logger.Printf("serving %d Task ports on the tailnet", len(ports))

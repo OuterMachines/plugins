@@ -216,6 +216,10 @@ function importMemory(
     if (source === undefined)
       return yield* Effect.fail(new Error("Unknown memory source."))
     const scope = yield* pluginData(data, "scope", {}, PluginSpaceDataSchema)
+    if (!scope.writable)
+      return yield* Effect.fail(
+        new Error("Memory cannot be imported in a read-only Space."),
+      )
     if (source.scope === "personal" && scope.shared)
       return yield* Effect.fail(
         new Error(

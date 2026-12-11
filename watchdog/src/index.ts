@@ -20,6 +20,13 @@ export function watchdogRoot() {
     title: "Watchdog",
     standing: true,
     executor: { kind: "agent" },
+    tools: [
+      "read_task",
+      "search_tasks",
+      "create_task",
+      "raise",
+      "send_message",
+    ],
     instructions: WATCHDOG_INSTRUCTIONS,
     catches: ["problem"],
   } satisfies SpaceDeclaration

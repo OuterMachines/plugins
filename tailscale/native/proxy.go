@@ -46,7 +46,7 @@ func (s *session) proxyConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	host, portText, err := net.SplitHostPort(r.Host)
 	port, portErr := strconv.ParseUint(portText, 10, 16)
-	if err != nil || portErr != nil || port == 0 {
+	if err != nil || portErr != nil || port == 0 || strings.TrimSpace(host) == "" {
 		http.Error(w, "target must be host:port", http.StatusBadRequest)
 		return
 	}
@@ -80,8 +80,17 @@ func (s *session) proxyConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	finished := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(upstream, buffered); finished <- struct{}{} }()
-	go func() { _, _ = io.Copy(client, upstream); finished <- struct{}{} }()
+	go func() {
+		_, _ = io.Copy(upstream, buffered)
+		halfClose(upstream)
+		finished <- struct{}{}
+	}()
+	go func() {
+		_, _ = io.Copy(client, upstream)
+		halfClose(client)
+		finished <- struct{}{}
+	}()
+	<-finished
 	<-finished
 }
 
@@ -103,12 +112,13 @@ func (s *session) proxyRead(w http.ResponseWriter, r *http.Request) {
 		portText = "80"
 	}
 	port, err := strconv.ParseUint(portText, 10, 16)
-	if err != nil || port == 0 {
+	targetHost := strings.TrimSpace(r.URL.Hostname())
+	if err != nil || port == 0 || targetHost == "" {
 		http.Error(w, "target must be host:port", http.StatusBadRequest)
 		return
 	}
 	resolving, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	target, name, err := s.peerAddress(resolving, r.URL.Hostname())
+	target, name, err := s.peerAddress(resolving, targetHost)
 	cancel()
 	if errors.Is(err, errNotRunning) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
@@ -171,7 +181,10 @@ func (s *session) proxyAuthorized(presented string) bool {
 }
 
 func (s *session) peerAddress(ctx context.Context, host string) (netip.Addr, string, error) {
-	name := strings.TrimSuffix(strings.ToLower(host), ".")
+	name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if name == "" {
+		return netip.Addr{}, "", errNotPeer
+	}
 	literal, literalErr := netip.ParseAddr(name)
 	deadline := time.Now().Add(5 * time.Second)
 	running := false
@@ -203,7 +216,8 @@ func matchPeer(peer *ipnstate.PeerStatus, name string, literal netip.Addr, isLit
 	if isLiteral {
 		return literal, slices.Contains(peer.TailscaleIPs, literal)
 	}
-	if !strings.EqualFold(strings.TrimSuffix(peer.DNSName, "."), name) {
+	peerName := strings.TrimSuffix(peer.DNSName, ".")
+	if name == "" || peerName == "" || !strings.EqualFold(peerName, name) {
 		return netip.Addr{}, false
 	}
 	for _, address := range peer.TailscaleIPs {

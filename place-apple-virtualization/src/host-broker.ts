@@ -588,6 +588,9 @@ export const makeAppleVirtualizationDriverParts = (
             ? {}
             : { packCacheRef: snapshot.cacheRef }),
         })
+        yield* Effect.addFinalizer(() =>
+          place.release.pipe(Effect.asVoid, Effect.ignore),
+        )
         const placeRef = `vm-setup-place:${nonce}`
         const withCrypto = Effect.provideService(Crypto.Crypto, crypto)
         const machine = yield* makeAppleMachineExchange({

@@ -137,6 +137,7 @@ export function startLinqRelay(input: {
 }): LinqRelay {
   let closing = false
   let socket: WebSocket | null = null
+  let connecting: WebSocket | null = null
   let subscription: { readonly id: string; readonly secret: string } | null =
     null
 
@@ -190,48 +191,92 @@ export function startLinqRelay(input: {
 
   const openOnce = () =>
     new Promise<WebSocket>((resolve, reject) => {
+      if (closing) {
+        reject(new Error("Linq relay is stopping."))
+        return
+      }
       const url = new URL(input.addresses.relaySocket)
       url.searchParams.set("token", input.key)
       const next = new WebSocket(url.toString())
-      let ready = false
+      connecting = next
+      let gotInit = false
+      let settled = false
+      let closed = false
+      let closeError: Error | null = null
+      const finishReject = (cause: unknown) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        if (connecting === next) connecting = null
+        reject(cause)
+      }
+      const finishResolve = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        if (connecting === next) connecting = null
+        resolve(next)
+      }
       const timer = setTimeout(() => {
-        if (ready) return
+        if (gotInit) return
         next.close()
-        reject(new Error("Linq's relay did not answer in time."))
+        finishReject(new Error("Linq's relay did not answer in time."))
       }, CONNECT_TIMEOUT_MS)
       next.addEventListener("open", () => {
+        if (closing || closed) {
+          next.close()
+          return
+        }
         next.send(JSON.stringify({ action: "init" }))
       })
       next.addEventListener("message", (message) => {
         const data = Predicate.isString(message.data)
           ? message.data
           : new TextDecoder().decode(message.data)
-        if (ready) {
+        if (gotInit) {
           void deliver(data)
           return
         }
         const init = decodeInit(data)
         if (Option.isNone(init)) return
-        ready = true
+        gotInit = true
         clearTimeout(timer)
         subscribe(init.value.connectionId).then(
-          () => resolve(next),
+          () => {
+            if (closing || closed || next.readyState !== WebSocket.OPEN) {
+              next.close()
+              if (closing && subscription !== null) {
+                const held = subscription
+                subscription = null
+                void Effect.runPromise(
+                  input.api.unsubscribe(held.id).pipe(Effect.ignore),
+                )
+              }
+              finishReject(
+                closeError ??
+                  new Error(
+                    "Linq's relay closed while registering its webhook subscription.",
+                  ),
+              )
+              return
+            }
+            finishResolve()
+          },
           (cause: unknown) => {
             next.close()
-            reject(cause)
+            finishReject(cause)
           },
         )
       })
       next.addEventListener("close", (event) => {
+        closed = true
         clearTimeout(timer)
-        if (!ready)
-          reject(
-            new Error(
-              event.code === 4001
-                ? "Linq's relay refused the API key."
-                : "Linq's relay closed before it named the connection.",
-            ),
-          )
+        closeError = new Error(
+          event.code === 4001
+            ? "Linq's relay refused the API key."
+            : "Linq's relay closed before it named the connection.",
+        )
+        if (!settled) finishReject(closeError)
       })
     })
 
@@ -271,14 +316,25 @@ export function startLinqRelay(input: {
       if (closing) return
       try {
         const opened = await openOnce()
+        if (closing || opened.readyState !== WebSocket.OPEN) {
+          opened.close()
+          if (closing) return
+          continue
+        }
         socket = opened
         input.log("info", `Linq relay connected for ${input.line}`)
         input.onConnected(attempt > 0)
         attempt = 0
         const stopWatching = watchQuiet(opened)
-        await new Promise<void>((resolve) => {
-          opened.addEventListener("close", () => resolve(), { once: true })
-        })
+        if (opened.readyState === WebSocket.OPEN) {
+          await new Promise<void>((resolve) => {
+            if (opened.readyState !== WebSocket.OPEN) {
+              resolve()
+              return
+            }
+            opened.addEventListener("close", () => resolve(), { once: true })
+          })
+        }
         stopWatching()
         socket = null
         if (closing) return
@@ -308,6 +364,8 @@ export function startLinqRelay(input: {
     },
     stop: async () => {
       closing = true
+      connecting?.close()
+      connecting = null
       socket?.close()
       socket = null
       const held = subscription

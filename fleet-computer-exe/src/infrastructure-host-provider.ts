@@ -764,6 +764,7 @@ const makeExeInfrastructureHostProvider = (access: ExeHostAccess) =>
                   .pipe(Effect.as(updated))
               }
               yield* save({ enabled: input.enabled, status: "pending" })
+              let exposedPublicly = false
               const setup = Effect.gen(function* () {
                 yield* withApi((api) =>
                   api.text(`share set-private ${argument(row.name)}`),
@@ -778,6 +779,7 @@ const makeExeInfrastructureHostProvider = (access: ExeHostAccess) =>
                 yield* withApi((api) =>
                   api.text(`share set-public ${argument(row.name)}`),
                 )
+                exposedPublicly = true
                 const response = yield* http
                   .execute(
                     HttpClientRequest.get(`${url}/gateway/v1/webhooks/health`),
@@ -812,8 +814,28 @@ const makeExeInfrastructureHostProvider = (access: ExeHostAccess) =>
                     "infrastructure_host_provider_failed",
                     "The public listener did not block gateway management routes.",
                   )
+                exposedPublicly = false
                 return yield* save({ enabled: true, status: "ready", url })
               }).pipe(
+                Effect.onInterrupt(() =>
+                  exposedPublicly
+                    ? withApi((api) =>
+                        api.text(`share set-private ${argument(row.name)}`),
+                      ).pipe(
+                        Effect.result,
+                        Effect.flatMap((closed) =>
+                          save({
+                            enabled: input.enabled,
+                            status: "failed",
+                            message:
+                              closed._tag === "Success"
+                                ? "Webhook setup was interrupted and returned to private access."
+                                : "Webhook setup was interrupted; returning it to private access also failed. Inspect the VM's sharing settings.",
+                          }).pipe(Effect.ignore),
+                        ),
+                      )
+                    : Effect.void,
+                ),
                 Effect.provideService(FetchHttpClient.RequestInit, {
                   redirect: "manual",
                 }),
@@ -1335,8 +1357,13 @@ const makeExeInfrastructureHostProvider = (access: ExeHostAccess) =>
               const row = yield* stored(hostId)
               if (row.status !== "destroyed") {
                 const machines = yield* census()
-                if (machines.some((vm) => vm.vm_name === row.name)) {
-                  yield* inspect(row)
+                const target = machines.find((vm) => vm.vm_name === row.name)
+                if (target !== undefined) {
+                  if (!target.tags.includes(`outer-${row.specificationDigest}`))
+                    return yield* refuse(
+                      "infrastructure_host_provider_failed",
+                      `exe.dev VM ${row.name} does not carry this computer's ownership tag; refusing to destroy it.`,
+                    )
                   yield* perform(`rm ${argument(row.name)}`)
                 }
                 if ((yield* census()).some((vm) => vm.vm_name === row.name))
@@ -1396,11 +1423,14 @@ export const exeInfrastructureHostProvider = Layer.effect(
     const path = yield* Path.Path
     const layerScope = yield* Effect.scope
     const lock = yield* Semaphore.make(1)
-    const opened = yield* Ref.make<{
+    type OpenedHostRecords = {
       readonly filename: string
       readonly scope: Scope.Closeable
       readonly provider: InfrastructureHostProviderApi
-    } | null>(null)
+      active: number
+      closing: boolean
+    }
+    const opened = yield* Ref.make<OpenedHostRecords | null>(null)
     const connection = yield* Ref.make<InfrastructureHostConnection | null>(
       null,
     )
@@ -1409,7 +1439,25 @@ export const exeInfrastructureHostProvider = Layer.effect(
       if (held?.credential !== undefined) return held.credential
       return Redacted.make(yield* Config.String("OUTER_EXE_TOKEN"))
     }).pipe(Effect.mapError(notConnected))
-    const hostRecords = Semaphore.withPermits(
+    const releaseOpened = (entry: OpenedHostRecords) =>
+      Semaphore.withPermits(
+        lock,
+        1,
+      )(
+        Effect.gen(function* () {
+          entry.active = Math.max(0, entry.active - 1)
+          if (entry.closing && entry.active === 0)
+            yield* Scope.close(entry.scope, Exit.void).pipe(Effect.ignore)
+        }),
+      )
+    const retirePrevious = (previous: OpenedHostRecords | null) =>
+      Effect.gen(function* () {
+        if (previous === null) return
+        previous.closing = true
+        if (previous.active === 0)
+          yield* Scope.close(previous.scope, Exit.void).pipe(Effect.ignore)
+      })
+    const acquireHostRecords = Semaphore.withPermits(
       lock,
       1,
     )(
@@ -1425,11 +1473,18 @@ export const exeInfrastructureHostProvider = Layer.effect(
           : held === null
             ? null
             : path.join(held.stateRoot, EXE_HOST_RECORDS_FILE)
-        if (filename === null) return null
         const previous = yield* Ref.get(opened)
-        if (previous?.filename === filename) return previous.provider
-        if (previous !== null) yield* Scope.close(previous.scope, Exit.void)
+        if (filename === null) {
+          yield* Ref.set(opened, null)
+          yield* retirePrevious(previous)
+          return null
+        }
+        if (previous?.filename === filename && !previous.closing) {
+          previous.active += 1
+          return previous
+        }
         yield* Ref.set(opened, null)
+        yield* retirePrevious(previous)
         const scope = yield* Scope.fork(layerScope)
         const provider = yield* Effect.gen(function* () {
           yield* fs.makeDirectory(path.dirname(filename), { recursive: true })
@@ -1459,36 +1514,59 @@ export const exeInfrastructureHostProvider = Layer.effect(
             ),
           ),
         )
-        yield* Ref.set(opened, { filename, scope, provider })
-        return provider
+        const entry: OpenedHostRecords = {
+          filename,
+          scope,
+          provider,
+          active: 1,
+          closing: false,
+        }
+        yield* Ref.set(opened, entry)
+        return entry
       }),
     )
+    const withHostRecords = <A>(
+      operation: (
+        provider: InfrastructureHostProviderApi | null,
+      ) => Effect.Effect<A, InfrastructureHostProviderError>,
+    ) =>
+      Effect.acquireUseRelease(
+        acquireHostRecords,
+        (entry) => operation(entry === null ? null : entry.provider),
+        (entry) => (entry === null ? Effect.void : releaseOpened(entry)),
+      )
     const connected = <A>(
       operation: (
         provider: InfrastructureHostProviderApi,
       ) => Effect.Effect<A, InfrastructureHostProviderError>,
     ) =>
-      hostRecords.pipe(
-        Effect.flatMap((provider) =>
-          provider === null ? Effect.fail(notConnected()) : operation(provider),
-        ),
+      withHostRecords((provider) =>
+        provider === null ? Effect.fail(notConnected()) : operation(provider),
       )
     return InfrastructureHostProvider.of({
-      connect: (held) => Ref.set(connection, held),
-      capabilities: () =>
-        hostRecords.pipe(
-          Effect.flatMap((provider) =>
-            provider === null
-              ? Effect.succeed(capabilitiesOf([]))
-              : provider.capabilities(),
-          ),
-          Effect.orElseSucceed(() => capabilitiesOf([])),
+      connect: (held) =>
+        Semaphore.withPermits(
+          lock,
+          1,
+        )(
+          Effect.gen(function* () {
+            yield* Ref.set(connection, held)
+            if (held === null) {
+              const previous = yield* Ref.get(opened)
+              yield* Ref.set(opened, null)
+              yield* retirePrevious(previous)
+            }
+          }),
         ),
+      capabilities: () =>
+        withHostRecords((provider) =>
+          provider === null
+            ? Effect.succeed(capabilitiesOf([]))
+            : provider.capabilities(),
+        ).pipe(Effect.orElseSucceed(() => capabilitiesOf([]))),
       listHosts: (filter) =>
-        hostRecords.pipe(
-          Effect.flatMap((provider) =>
-            provider === null ? Effect.succeed([]) : provider.listHosts(filter),
-          ),
+        withHostRecords((provider) =>
+          provider === null ? Effect.succeed([]) : provider.listHosts(filter),
         ),
       getHost: (hostId) => connected((provider) => provider.getHost(hostId)),
       provisionHost: (spec, network) =>

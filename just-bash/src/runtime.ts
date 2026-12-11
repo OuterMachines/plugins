@@ -124,6 +124,16 @@ function ensureVirtualBaseDirsEffect(
   })
 }
 
+const MAX_VIRTUAL_FS_TOTAL_BYTES = 128 * 1024 * 1024
+const MAX_VIRTUAL_FS_FILE_BYTES = 32 * 1024 * 1024
+const MAX_VIRTUAL_FS_FILES = 20_000
+const MAX_VIRTUAL_FS_DEPTH = 64
+
+type VirtualCopyBudget = {
+  totalBytes: number
+  fileCount: number
+}
+
 function copyHostDirectoryToVirtualFsEffect(input: {
   fs: IFileSystem
   hostRoot: string
@@ -145,8 +155,16 @@ function copyHostDirectoryToVirtualFsEffect(input: {
     const walk = (
       hostDir: string,
       virtualDir: string,
+      depth: number,
+      budget: VirtualCopyBudget,
     ): Effect.Effect<void, Error> =>
       Effect.gen(function* () {
+        if (depth > MAX_VIRTUAL_FS_DEPTH)
+          yield* Effect.fail(
+            new Error(
+              `Workspace directory nesting exceeded maximum depth (${MAX_VIRTUAL_FS_DEPTH}).`,
+            ),
+          )
         const entries = yield* hostFileSystem.readDirectory(hostDir)
         for (const entry of entries) {
           if (shouldSkipHostCopyEntry(entry)) continue
@@ -157,7 +175,7 @@ function copyHostDirectoryToVirtualFsEffect(input: {
             yield* tryPromise(() =>
               input.fs.mkdir(virtualPath, { recursive: true }),
             )
-            yield* walk(hostPath, virtualPath)
+            yield* walk(hostPath, virtualPath, depth + 1, budget)
             continue
           }
           if (stat.isSymbolicLink()) {
@@ -166,13 +184,36 @@ function copyHostDirectoryToVirtualFsEffect(input: {
             continue
           }
           if (stat.isFile()) {
+            budget.fileCount += 1
+            if (budget.fileCount > MAX_VIRTUAL_FS_FILES)
+              yield* Effect.fail(
+                new Error(
+                  `Virtual workspace exceeded maximum file count (${MAX_VIRTUAL_FS_FILES}).`,
+                ),
+              )
+            if (stat.size > MAX_VIRTUAL_FS_FILE_BYTES)
+              yield* Effect.fail(
+                new Error(
+                  `File ${entry} exceeds virtual workspace per-file size limit (${MAX_VIRTUAL_FS_FILE_BYTES} bytes).`,
+                ),
+              )
+            budget.totalBytes += stat.size
+            if (budget.totalBytes > MAX_VIRTUAL_FS_TOTAL_BYTES)
+              yield* Effect.fail(
+                new Error(
+                  `Virtual workspace exceeded maximum total size (${MAX_VIRTUAL_FS_TOTAL_BYTES} bytes).`,
+                ),
+              )
             const content = yield* hostFileSystem.readFile(hostPath)
             yield* tryPromise(() => input.fs.writeFile(virtualPath, content))
           }
         }
       })
 
-    yield* walk(input.hostRoot, input.virtualRoot)
+    yield* walk(input.hostRoot, input.virtualRoot, 0, {
+      totalBytes: 0,
+      fileCount: 0,
+    })
   })
 }
 
@@ -184,7 +225,9 @@ function createSeededFileSystemEffect(input: {
   } | null
 }): Effect.Effect<IFileSystem, Error, FileSystem.FileSystem | EffectPath.Path> {
   return Effect.gen(function* () {
-    const fs = new InMemoryFs()
+    const fs = new InMemoryFs(undefined, {
+      maxTotalBytes: MAX_VIRTUAL_FS_TOTAL_BYTES,
+    })
     yield* ensureVirtualBaseDirsEffect(fs)
     if (input.preparedWorkspace === null) return fs
 
@@ -245,13 +288,14 @@ class JustBashPlace {
 
   stat(input: RunnerEnvPathPayload): Effect.Effect<RunnerEnvStatResult, Error> {
     return tryPromise(async () => {
-      const stat = await this.fs.stat(this.resolvePath(input.path))
-      const type: RunnerEnvStatResult["type"] = stat.isFile
-        ? "file"
-        : stat.isDirectory
-          ? "directory"
-          : stat.isSymbolicLink
-            ? "symlink"
+      const target = this.fs.resolvePath(this.cwd, input.path)
+      const stat = await this.fs.lstat(target)
+      const type: RunnerEnvStatResult["type"] = stat.isSymbolicLink
+        ? "symlink"
+        : stat.isFile
+          ? "file"
+          : stat.isDirectory
+            ? "directory"
             : "other"
       return {
         type,
@@ -466,6 +510,12 @@ function importExternalMountsIntoVirtualFsEffect(input: {
         continue
       }
       if (stat.isFile()) {
+        if (stat.size > MAX_VIRTUAL_FS_FILE_BYTES)
+          yield* Effect.fail(
+            new Error(
+              `External mount file ${mount.targetPath} exceeds virtual workspace per-file size limit (${MAX_VIRTUAL_FS_FILE_BYTES} bytes).`,
+            ),
+          )
         const content = yield* hostFileSystem
           .readFile(mount.hostPath)
           .pipe(Effect.mapError(toError))
@@ -625,19 +675,32 @@ function virtualInfrastructureMounts(
   materializedRoot: string,
 ) {
   return [
-    [
-      path.join(materializedRoot, "workspace", "processor"),
-      "/workspace/processor",
-    ],
-    [path.join(materializedRoot, "auth"), "/workspace/shared-auth"],
-    [path.join(materializedRoot, "exchange"), "/exchange"],
-    [path.join(materializedRoot, "ipc"), "/ipc"],
-    [path.join(materializedRoot, "ipc-input"), "/ipc-input"],
-  ].map(([hostPath, targetPath]) => ({
-    hostPath: hostPath!,
-    targetPath: targetPath!,
-    access: "read_write" as const,
-  }))
+    {
+      hostPath: path.join(materializedRoot, "workspace", "processor"),
+      targetPath: "/workspace/processor",
+      access: "read_only" as const,
+    },
+    {
+      hostPath: path.join(materializedRoot, "auth"),
+      targetPath: "/workspace/shared-auth",
+      access: "read_write" as const,
+    },
+    {
+      hostPath: path.join(materializedRoot, "exchange"),
+      targetPath: "/exchange",
+      access: "read_write" as const,
+    },
+    {
+      hostPath: path.join(materializedRoot, "ipc"),
+      targetPath: "/ipc",
+      access: "read_write" as const,
+    },
+    {
+      hostPath: path.join(materializedRoot, "ipc-input"),
+      targetPath: "/ipc-input",
+      access: "read_write" as const,
+    },
+  ]
 }
 
 function decodeVirtualWorkspaceProviderState(
@@ -745,11 +808,14 @@ export function createVirtualWorkspaceProviderLayer(
               externalMounts: host.externalMounts,
               placeOwnedStorage,
             })
+            const safeAttemptDir = yield* folderName(
+              prepareInput.init.attempt.attemptId,
+            )
             const materializedRoot = path.join(
               host.paths.sharedSpaceThreadDir,
               "sandbox",
               "materialized",
-              prepareInput.init.attempt.attemptId,
+              safeAttemptDir,
             )
             const primaryDir = path.join(materializedRoot, "workspace", "data")
             const localDir = path.join(
@@ -958,20 +1024,39 @@ export function createVirtualWorkspaceProviderLayer(
               folderRoots,
             }
             const issuedAt = new Date().toISOString()
-            const workspaceRootMounts = [
-              [primaryDir, "/workspace/data"] as const,
-              [localDir, "/workspace/space-local"] as const,
-              [extraDir, "/workspace/extra"] as const,
-              [homeDir, "/home/user"] as const,
-              [tmpDir, "/tmp"] as const,
-              ...infrastructureMounts.map(
-                ({ hostPath, targetPath }) => [hostPath, targetPath] as const,
-              ),
-              ...(placeOwnedStorage
-                ? [[materializedRoot, "/workspace/outer-runtime"] as const]
-                : []),
+            const workspaceRootMounts: ReadonlyArray<{
+              readonly hostPath: string
+              readonly targetPath: string
+              readonly access: "read_only" | "read_write"
+            }> = [
+              {
+                hostPath: primaryDir,
+                targetPath: "/workspace/data",
+                access: "read_write" as const,
+              },
+              {
+                hostPath: localDir,
+                targetPath: "/workspace/space-local",
+                access: "read_write" as const,
+              },
+              {
+                hostPath: extraDir,
+                targetPath: "/workspace/extra",
+                access: "read_write" as const,
+              },
+              {
+                hostPath: homeDir,
+                targetPath: "/home/user",
+                access: "read_write" as const,
+              },
+              {
+                hostPath: tmpDir,
+                targetPath: "/tmp",
+                access: "read_write" as const,
+              },
+              ...infrastructureMounts,
             ].filter(
-              ([, targetPath]) =>
+              ({ targetPath }) =>
                 !placeOwnedStorage ||
                 !folderRoots.some((root) => root.logicalTarget === targetPath),
             )
@@ -988,11 +1073,13 @@ export function createVirtualWorkspaceProviderLayer(
               }),
               workspaceKind: "virtual_snapshot" as const,
               roots: [
-                ...workspaceRootMounts.map(([hostPath, targetPath]) => ({
-                  folderRef: `workspace-root:${virtualWorkspaceFingerprint(hostPath).slice(7)}`,
-                  targetPath,
-                  access: "read_write" as const,
-                })),
+                ...workspaceRootMounts.map(
+                  ({ hostPath, targetPath, access }) => ({
+                    folderRef: `workspace-root:${virtualWorkspaceFingerprint(hostPath).slice(7)}`,
+                    targetPath,
+                    access,
+                  }),
+                ),
                 ...folderHostPaths.mounts.map(
                   ({ hostPath, targetPath, access }) => ({
                     folderRef: `folder-workspace:${virtualWorkspaceFingerprint({ hostPath, targetPath }).slice(7)}`,
@@ -1011,6 +1098,18 @@ export function createVirtualWorkspaceProviderLayer(
               issuedAt,
               expiresAt: new Date(Date.now() + 60 * 60 * 1_000).toISOString(),
             }
+            const writableHostPaths = [
+              primaryDir,
+              localDir,
+              extraDir,
+              homeDir,
+              tmpDir,
+              ...preparedCacheRoots.map((root) => root.hostRoot),
+              ...infrastructureMounts
+                .filter((mount) => mount.access === "read_write")
+                .map((mount) => mount.hostPath),
+              ...folderHostPaths.writable,
+            ]
             return preparedWorkspaceRun({
               init: preparedInit,
               lease: {
@@ -1025,10 +1124,7 @@ export function createVirtualWorkspaceProviderLayer(
                   ...folderHostPaths.readable,
                   ...executableHostReadPaths(path, runnerInput),
                 ],
-                allowedWritePaths: [
-                  materializedRoot,
-                  ...folderHostPaths.writable,
-                ],
+                allowedWritePaths: writableHostPaths,
                 allowedExecutablePaths: [
                   "/bin",
                   "/usr/bin",
@@ -1041,11 +1137,7 @@ export function createVirtualWorkspaceProviderLayer(
                     targetPath: root.logicalTarget,
                     access: "read_write" as const,
                   })),
-                  ...workspaceRootMounts.map(([hostPath, targetPath]) => ({
-                    hostPath,
-                    targetPath,
-                    access: "read_write" as const,
-                  })),
+                  ...workspaceRootMounts,
                   ...folderHostPaths.mounts.map(
                     ({ hostPath, targetPath, access }) => ({
                       hostPath,

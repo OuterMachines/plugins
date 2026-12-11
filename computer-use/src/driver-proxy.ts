@@ -412,6 +412,11 @@ export function runDriverProxy(launch: DriverLaunch) {
         )
         return yield* Deferred.await(answered).pipe(
           Effect.timeoutOption("10 seconds"),
+          Effect.ensuring(
+            Effect.sync(() => {
+              current.awaiting.delete(idKey(id))
+            }),
+          ),
         )
       })
 
@@ -432,66 +437,73 @@ export function runDriverProxy(launch: DriverLaunch) {
         yield* Ref.set(daemon, Option.some(pid))
         if (owners !== undefined) yield* owners.sweep(Option.some(pid))
         const scope = yield* Scope.make()
-        const handle = yield* makeExplicitProcessEnvironment({
-          purpose: "the computer-use driver",
-          environment: launch.backend.env,
-        }).pipe(
-          Effect.flatMap((environmentProjection) =>
-            spawnProjectedCommand(
-              makeProjectedCommand(
-                launch.backend.command,
-                [...launch.backend.args],
-                { environmentProjection },
+        return yield* Effect.gen(function* () {
+          const handle = yield* makeExplicitProcessEnvironment({
+            purpose: "the computer-use driver",
+            environment: launch.backend.env,
+          }).pipe(
+            Effect.flatMap((environmentProjection) =>
+              spawnProjectedCommand(
+                makeProjectedCommand(
+                  launch.backend.command,
+                  [...launch.backend.args],
+                  { environmentProjection },
+                ),
               ),
             ),
-          ),
-          Effect.provideService(
-            ChildProcessSpawner.ChildProcessSpawner,
-            spawner,
-          ),
-          Scope.provide(scope),
-          Effect.mapError(
-            (cause) =>
-              new DriverProxyError({
-                message: `The computer-use driver could not start: ${cause.message}`,
-              }),
-          ),
-        )
-        const current: Backend = {
-          scope,
-          input: yield* Queue.unbounded<string>(),
-          awaiting: new Map(),
-        }
-        yield* Stream.fromQueue(current.input).pipe(
-          Stream.map((line) => new TextEncoder().encode(`${line}\n`)),
-          Stream.run(handle.stdin),
-          Effect.ignore,
-          Effect.forkIn(scope),
-        )
-        yield* handle.stdout.pipe(
-          Stream.decodeText,
-          Stream.splitLines,
-          Stream.runForEach((line) => backendLine(current, line)),
-          Effect.ignore,
-          Effect.andThen(backendExited(current)),
-          Effect.forkDetach,
-        )
-        const remembered = yield* Ref.get(handshake)
-        if (replay && remembered.initialize !== null) {
-          const answered = yield* privateRequest(
-            current,
-            "initialize",
-            remembered.initialize.params,
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              spawner,
+            ),
+            Scope.provide(scope),
+            Effect.mapError(
+              (cause) =>
+                new DriverProxyError({
+                  message: `The computer-use driver could not start: ${cause.message}`,
+                }),
+            ),
           )
-          if (Option.isNone(answered))
-            return yield* new DriverProxyError({
-              message: "The computer-use driver did not answer its handshake.",
-            })
-          if (remembered.initialized !== null)
-            yield* Queue.offer(current.input, remembered.initialized)
-        }
-        yield* Ref.set(backend, Option.some(current))
-        return current
+          const current: Backend = {
+            scope,
+            input: yield* Queue.unbounded<string>(),
+            awaiting: new Map(),
+          }
+          yield* Stream.fromQueue(current.input).pipe(
+            Stream.map((line) => new TextEncoder().encode(`${line}\n`)),
+            Stream.run(handle.stdin),
+            Effect.ignore,
+            Effect.forkIn(scope),
+          )
+          yield* handle.stdout.pipe(
+            Stream.decodeText,
+            Stream.splitLines,
+            Stream.runForEach((line) => backendLine(current, line)),
+            Effect.ignore,
+            Effect.andThen(backendExited(current)),
+            Effect.forkIn(scope),
+          )
+          const remembered = yield* Ref.get(handshake)
+          if (replay && remembered.initialize !== null) {
+            const answered = yield* privateRequest(
+              current,
+              "initialize",
+              remembered.initialize.params,
+            )
+            if (Option.isNone(answered))
+              return yield* new DriverProxyError({
+                message:
+                  "The computer-use driver did not answer its handshake.",
+              })
+            if (remembered.initialized !== null)
+              yield* Queue.offer(current.input, remembered.initialized)
+          }
+          yield* Ref.set(backend, Option.some(current))
+          return current
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isSuccess(exit) ? Effect.void : Scope.close(scope, exit),
+          ),
+        )
       })
 
     const activeBackend = (replay: boolean) =>

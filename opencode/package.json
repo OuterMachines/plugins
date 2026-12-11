@@ -32,8 +32,8 @@
     "@outer/utils": "workspace:*"
   },
   "devDependencies": {
-    "@opencode/cli": "2.4.6",
-    "@cursor/sdk": "1.5.6"
+    "@opencode/cli": "2.5.1",
+    "@cursor/sdk": "1.5.7"
   },
   "scripts": {
     "prepare:plugin": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts .",

@@ -19,8 +19,8 @@ export const appleGuestPackCopyTarget = (
 ): ExecGuestPackCopyTarget => ({
   roots: RUNTIME_PACK_GUEST_COPY_ROOTS,
   staged: [
-    `staged="$(ps -axww -o command= | awk '{ cid = 0; for (i = 2; i <= NF; i++) if ($i == "--cid") cid = 1; if (cid) for (i = 2; i < NF; i++) if ($i == "--state-path") { print $(i + 1); exit } }')"`,
-    `if [ -n "$staged" ]; then staged="$staged.runtime"; else staged=${quote(runtimeRoot)}; fi`,
+    `staged="$(ps -axww -o uid=,command= | awk '$1 == 0 { cid = 0; for (i = 3; i <= NF; i++) if ($i == "--cid") cid = 1; if (cid) for (i = 3; i < NF; i++) if ($i == "--state-path") { print $(i + 1); exit } }')"`,
+    `case "$staged" in /private/var/lib/outer/*) staged="$staged.runtime" ;; *) staged=${quote(runtimeRoot)} ;; esac`,
   ],
   into: "the VM",
   lockFolders: true,

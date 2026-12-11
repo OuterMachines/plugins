@@ -25,8 +25,16 @@ const NoteKindSchema = Schema.Literals([
 export const NoteInputSchema = Schema.Struct({
   id: NoteIdSchema,
   kind: NoteKindSchema,
-  aliases: Schema.optionalKey(Schema.Array(Schema.String)),
-  links: Schema.optionalKey(Schema.Array(Schema.String)),
+  aliases: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(
+      Schema.isMaxLength(64),
+    ),
+  ),
+  links: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isMaxLength(200))).check(
+      Schema.isMaxLength(64),
+    ),
+  ),
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)),
   expiresAt: Schema.optionalKey(TimestampSchema),
 })

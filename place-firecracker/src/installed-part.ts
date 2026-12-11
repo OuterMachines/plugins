@@ -1,4 +1,12 @@
-import { Effect, FileSystem, Option, Path, Ref, type Schema } from "effect"
+import {
+  Cause,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Ref,
+  type Schema,
+} from "effect"
 import type { PlaceInstalledPart } from "@outer/services/place"
 import type { FirecrackerBrokerLocatorSchema } from "@outermachines/visor/firecracker/protocol"
 import {
@@ -123,10 +131,12 @@ export const makeFirecrackerInstalledPart = (input: {
         } as const
       }).pipe(
         Effect.catchCause((cause) =>
-          Effect.logDebug(
-            "Whether Firecracker's root helper is the one this Outer ships could not be read.",
-            cause,
-          ).pipe(Effect.as({ kind: "unknown" } as const)),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.logDebug(
+                "Whether Firecracker's root helper is the one this Outer ships could not be read.",
+                cause,
+              ).pipe(Effect.as({ kind: "unknown" } as const)),
         ),
       )
   })

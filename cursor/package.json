@@ -33,7 +33,7 @@
     "@effect/platform-bun": "catalog:",
     "cursor-sdk-zod": "npm:zod@4.6.7",
     "effect": "catalog:",
-    "@cursor/sdk": "1.5.6",
+    "@cursor/sdk": "1.5.7",
     "@outermachines/flauxde": "workspace:*"
   },
   "scripts": {

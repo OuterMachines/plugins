@@ -90,8 +90,40 @@ export function makeManagedChannelInboundGate(
     limits.backlogMs,
   )
 
+  const MAX_TRACKED_SEEN = 10_000
+  const MAX_TRACKED_ENTITIES = 4_096
   const forget = (now: number) => {
-    for (const [key, at] of seen) if (now - at >= memoryMs) seen.delete(key)
+    for (const [key, at] of seen) {
+      if (now - at >= memoryMs) seen.delete(key)
+      else break
+    }
+    while (seen.size > MAX_TRACKED_SEEN) {
+      const oldest = seen.keys().next().value
+      if (oldest === undefined) break
+      seen.delete(oldest)
+    }
+    if (openUntil.size > 0) {
+      for (const [chat, until] of openUntil)
+        if (now >= until) openUntil.delete(chat)
+    }
+    if (chats.size > MAX_TRACKED_ENTITIES) {
+      for (const [chat, times] of chats) {
+        const kept = recent(times, now, limits.perChat.windowMs)
+        if (kept.length === 0) chats.delete(chat)
+        else chats.set(chat, kept)
+      }
+    }
+    if (senders.size > MAX_TRACKED_ENTITIES) {
+      for (const [senderKey, times] of senders) {
+        const kept = recent(times, now, limits.perSender.windowMs)
+        if (kept.length === 0) {
+          senders.delete(senderKey)
+          announcedSenders.delete(senderKey)
+        } else {
+          senders.set(senderKey, kept)
+        }
+      }
+    }
   }
 
   return (arrival: Arrival, now: number): ManagedChannelInboundDecision => {
@@ -413,12 +445,14 @@ export function createManagedChannelAppSocketService<SubmitResult = unknown>(
   const deliveries = new Map<string, Promise<ManagedChannelOutboundDelivered>>()
   let outer: ManagedChannelOuterApp | null = null
   let socket: ManagedChannelOuterAppSocket | null = null
+  let connectingPromise: Promise<void> | null = null
   let unsubscribeOutbound: VoidFunction | null = null
   let unsubscribeTyping: VoidFunction | null = null
   let unsubscribeDrafts: VoidFunction | null = null
   let unsubscribeInteractionRequests: VoidFunction | null = null
   let unsubscribeInteractionResolved: VoidFunction | null = null
   let closing = false
+  const MAX_SHOWN_REQUESTS = 4_096
   let lastRetryableConnectMessage: string | null = null
   const shouldPairWhenMissingCredential = () =>
     config.pairing?.enabled ?? !isManagedAppRuntime()
@@ -475,7 +509,7 @@ export function createManagedChannelAppSocketService<SubmitResult = unknown>(
   }
 
   const connectOnce = async () => {
-    if (socket) return
+    if (socket || closing) return
     const appId = process.env.OUTER_APP_ID?.trim() || config.appId
     const gateway = process.env.OUTER_GATEWAY_URL
     const makeApp: ManagedOuterAppFactory =
@@ -494,98 +528,129 @@ export function createManagedChannelAppSocketService<SubmitResult = unknown>(
         "tools.provide",
       ],
     })
-    outer = app
-
-    if (!(await app.credential.current())?.token) {
-      if (!shouldPairWhenMissingCredential()) {
-        throw new Error("Managed Outer app is missing runtime credential")
-      }
-      const code =
-        config.pairing?.code?.trim() || process.env.OUTER_PAIRING_CODE?.trim()
-      if (!code)
-        throw new Error(
-          `${config.retryLogLabel ?? config.appName} needs a pairing code to connect: make one with Connect a device, Client, on a computer you're signed into, then set OUTER_PAIRING_CODE.`,
-        )
-      await app.pair({ code })
-    }
-
-    const connectedSocket = await app.connect({
-      onClose: (closed) => {
-        if (socket === connectedSocket) void reconnectAfterClose(closed)
-      },
-    })
-    connectedSocket.channels.onReceive((window) =>
-      receiver === null
-        ? Promise.resolve({
-            outcome: "failed" as const,
-            received: 0,
-            message: `${config.appName} is not ready to receive yet.`,
-          })
-        : receiver(window),
-    )
+    let connectedSocket: ManagedChannelOuterAppSocket | null = null
     try {
+      if (!(await app.credential.current())?.token) {
+        if (closing) return
+        if (!shouldPairWhenMissingCredential()) {
+          throw new Error("Managed Outer app is missing runtime credential")
+        }
+        const code =
+          config.pairing?.code?.trim() || process.env.OUTER_PAIRING_CODE?.trim()
+        if (!code)
+          throw new Error(
+            `${config.retryLogLabel ?? config.appName} needs a pairing code to connect: make one with Connect a device, Client, on a computer you're signed into, then set OUTER_PAIRING_CODE.`,
+          )
+        await app.pair({ code })
+      }
+      if (closing) return
+
+      connectedSocket = await app.connect({
+        onClose: (closed) => {
+          if (socket === connectedSocket) void reconnectAfterClose(closed)
+        },
+      })
+      if (closing) {
+        connectedSocket.close()
+        return
+      }
+      connectedSocket.channels.onReceive((window) =>
+        receiver === null
+          ? Promise.resolve({
+              outcome: "failed" as const,
+              received: 0,
+              message: `${config.appName} is not ready to receive yet.`,
+            })
+          : receiver(window),
+      )
       await connectedSocket.channels.register(config.channel)
-    } catch (error) {
-      connectedSocket.close()
-      await disposeOuter()
-      throw error
-    }
-    socket = connectedSocket
-    unsubscribeOutbound = connectedSocket.channels.onOutbound(
-      async (message) => {
-        const delivered = await deliverOutbound(message)
-        await socket?.channels.ack(message.id, delivered.platformMessageId)
-      },
-    )
-    unsubscribeTyping = connectedSocket.channels.onTyping(async (typing) => {
-      for (const handler of typingHandlers) {
-        await handler(typing)
+      if (closing) {
+        connectedSocket.close()
+        return
       }
-      await socket?.channels.ack(typing.id)
-    })
-    unsubscribeDrafts = connectedSocket.channels.onDraft(async (draft) => {
-      for (const handler of draftHandlers) {
-        await handler(draft)
+      const previousOuter = outer
+      releaseSocket()
+      outer = app
+      socket = connectedSocket
+      if (previousOuter && previousOuter !== app) {
+        await previousOuter.dispose().catch(() => undefined)
       }
-    })
-    unsubscribeInteractionRequests = connectedSocket.interactions.onRequest(
-      async (request) => {
-        const key = shownRequestKey(request)
-        if (key !== undefined && shownRequests.has(key)) return
-        if (key !== undefined) shownRequests.add(key)
-        try {
-          for (const handler of interactionRequestHandlers) {
-            await handler(request)
+      shownRequests.clear()
+      unsubscribeOutbound = connectedSocket.channels.onOutbound(
+        async (message) => {
+          const delivered = await deliverOutbound(message)
+          await socket?.channels.ack(message.id, delivered.platformMessageId)
+        },
+      )
+      unsubscribeTyping = connectedSocket.channels.onTyping(async (typing) => {
+        for (const handler of typingHandlers) {
+          await handler(typing)
+        }
+        await socket?.channels.ack(typing.id)
+      })
+      unsubscribeDrafts = connectedSocket.channels.onDraft(async (draft) => {
+        for (const handler of draftHandlers) {
+          await handler(draft)
+        }
+      })
+      unsubscribeInteractionRequests = connectedSocket.interactions.onRequest(
+        async (request) => {
+          const key = shownRequestKey(request)
+          if (key !== undefined && shownRequests.has(key)) return
+          if (key !== undefined) {
+            shownRequests.add(key)
+            while (shownRequests.size > MAX_SHOWN_REQUESTS) {
+              const oldest = shownRequests.values().next().value
+              if (oldest === undefined) break
+              shownRequests.delete(oldest)
+            }
           }
-        } catch (cause) {
-          if (key !== undefined) shownRequests.delete(key)
-          throw cause
-        }
-      },
-    )
-    unsubscribeInteractionResolved = connectedSocket.interactions.onResolved(
-      async (resolution) => {
-        shownRequests.delete(
-          `${resolution.requestId}\u0000${resolution.chatJid}`,
-        )
-        for (const handler of interactionResolvedHandlers) {
-          await handler(resolution)
-        }
-      },
-    )
-    for (const provider of toolProviders.values()) {
-      await connectedSocket.tools.serve(provider)
-    }
-    lastRetryableConnectMessage = null
-    const credential = await app.credential.current()
-    const connectLogMessage = config.connectLogMessage?.({
-      appId,
-      gateway,
-      credential: credential?.token ? "present" : "missing",
-      connectionId: presence(connectedSocket.connection.id),
-    })
-    if (connectLogMessage?.trim()) {
-      log("info", connectLogMessage)
+          try {
+            for (const handler of interactionRequestHandlers) {
+              await handler(request)
+            }
+          } catch (cause) {
+            if (key !== undefined) shownRequests.delete(key)
+            throw cause
+          }
+        },
+      )
+      unsubscribeInteractionResolved = connectedSocket.interactions.onResolved(
+        async (resolution) => {
+          shownRequests.delete(
+            `${resolution.requestId}\u0000${resolution.chatJid}`,
+          )
+          for (const handler of interactionResolvedHandlers) {
+            await handler(resolution)
+          }
+        },
+      )
+      for (const provider of toolProviders.values()) {
+        await connectedSocket.tools.serve(provider)
+      }
+      lastRetryableConnectMessage = null
+      const credential = await app.credential.current()
+      const connectLogMessage = config.connectLogMessage?.({
+        appId,
+        gateway,
+        credential: credential?.token ? "present" : "missing",
+        connectionId: presence(connectedSocket.connection.id),
+      })
+      if (connectLogMessage?.trim()) {
+        log("info", connectLogMessage)
+      }
+    } catch (error) {
+      if (socket === connectedSocket && connectedSocket !== null) {
+        releaseSocket()
+      }
+      connectedSocket?.close()
+      if (outer === app) outer = null
+      await app.dispose().catch(() => undefined)
+      throw error
+    } finally {
+      if (closing && outer !== app) {
+        await app.dispose().catch(() => undefined)
+      }
     }
   }
 
@@ -635,33 +700,40 @@ export function createManagedChannelAppSocketService<SubmitResult = unknown>(
   }
 
   const connect = async () => {
-    while (true) {
-      if (closing) return
-      try {
-        await connectOnce()
-        connectedAt = Date.now()
-        return
-      } catch (error) {
-        const normalizedError = toError(error)
-        socket?.close()
-        socket = null
-        await disposeOuter()
-        if (!isRetryableManagedChannelAppSocketConnectError(normalizedError)) {
-          throw normalizedError
+    if (socket || closing) return
+    if (connectingPromise !== null) return connectingPromise
+    const run = (async () => {
+      while (true) {
+        if (closing || socket) return
+        try {
+          await connectOnce()
+          if (socket) connectedAt = Date.now()
+          return
+        } catch (error) {
+          const normalizedError = toError(error)
+          if (
+            !isRetryableManagedChannelAppSocketConnectError(normalizedError)
+          ) {
+            throw normalizedError
+          }
+          if (
+            config.logRetryableConnectError !== false &&
+            lastRetryableConnectMessage !== normalizedError.message
+          ) {
+            lastRetryableConnectMessage = normalizedError.message
+            log(
+              "info",
+              `${config.retryLogLabel ?? config.appName} app socket waiting for runtime readiness: ${normalizedError.message}`,
+            )
+          }
+          await delay(CONNECT_RETRY_DELAY_MS)
         }
-        if (
-          config.logRetryableConnectError !== false &&
-          lastRetryableConnectMessage !== normalizedError.message
-        ) {
-          lastRetryableConnectMessage = normalizedError.message
-          log(
-            "info",
-            `${config.retryLogLabel ?? config.appName} app socket waiting for runtime readiness: ${normalizedError.message}`,
-          )
-        }
-        await delay(CONNECT_RETRY_DELAY_MS)
       }
-    }
+    })().finally(() => {
+      if (connectingPromise === run) connectingPromise = null
+    })
+    connectingPromise = run
+    return run
   }
 
   return {

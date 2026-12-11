@@ -174,8 +174,14 @@ function launchCursorAgentHost(input: {
   const ready = new Promise<void>((resolve) => {
     signalReady = resolve
   })
+  const MAX_STDOUT_LINE_CHARS = 32 * 1024 * 1024
   child.stdout.on("data", (chunk: Uint8Array) => {
     buffered += decoder.decode(chunk, { stream: true })
+    if (buffered.length > MAX_STDOUT_LINE_CHARS) {
+      buffered = ""
+      child.kill("SIGKILL")
+      return
+    }
     let newline = buffered.indexOf("\n")
     while (newline >= 0) {
       const line = buffered.slice(0, newline)
@@ -712,53 +718,25 @@ function settleCursorTurn(
   return Executor.settle.succeeded(body, { body, metadata })
 }
 
-const CURSOR_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-])
-const CURSOR_IMAGE_MAXIMUM_BYTES = 5 * 1024 * 1024
-
 function cursorMessageImages(
   files: ReadonlyArray<ProcessorMessageFile>,
   session: Pick<CursorSession, "primaryDir" | "ports">,
 ) {
   return Effect.gen(function* () {
-    const fileSystem = yield* FileSystem
-    const path = yield* Path
     const images: Array<{ readonly data: string; readonly mimeType: string }> =
       []
-    for (const file of files) {
-      if (!CURSOR_IMAGE_MEDIA_TYPES.has(file.mediaType)) continue
-      const located = path.resolve(session.primaryDir, file.path)
-      const info = yield* fileSystem.stat(located).pipe(Effect.option)
-      if (
-        Option.isSome(info) &&
-        Number(info.value.size) > CURSOR_IMAGE_MAXIMUM_BYTES
-      ) {
-        session.ports.log(
-          `Cursor was only told the path of ${file.path}: it is larger than an image Cursor takes.`,
-        )
-        continue
-      }
-      const bytes = yield* fileSystem.readFile(located).pipe(Effect.option)
-      if (Option.isNone(bytes)) {
-        session.ports.log(
-          `Cursor was not given ${file.path}: it is not in the folder.`,
-        )
-        continue
-      }
-      if (bytes.value.byteLength > CURSOR_IMAGE_MAXIMUM_BYTES) {
-        session.ports.log(
-          `Cursor was only told the path of ${file.path}: it is larger than an image Cursor takes.`,
-        )
-        continue
-      }
-      images.push({
-        data: Base64.encode(bytes.value),
-        mimeType: file.mediaType,
-      })
+    for (const { file, read } of yield* Executor.messageMedia(
+      files,
+      session.primaryDir,
+      session.ports.log,
+    )) {
+      if (!file.mediaType.startsWith("image/")) continue
+      const bytes = yield* read
+      if (Option.isSome(bytes))
+        images.push({
+          data: Base64.encode(bytes.value),
+          mimeType: file.mediaType,
+        })
     }
     return images
   })
@@ -768,6 +746,7 @@ function runCursorTurn(
   session: CursorSession,
   input: ExecutorTurnInput,
   emit: (event: ProcessorStreamEvent) => void,
+  options?: { readonly compress?: true },
 ) {
   return Effect.gen(function* () {
     session.approval = input.approval
@@ -783,6 +762,7 @@ function runCursorTurn(
       type: "send",
       turnId: input.turnId,
       text: input.text,
+      ...(options?.compress === true ? { compress: true as const } : {}),
       apiKey: OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER,
     }
     if (images.length > 0) Object.assign(send, { images })
@@ -796,6 +776,7 @@ function runCursorTurn(
     return settled
   }).pipe(
     Effect.catchCause((cause) => {
+      if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
       const failure = Cause.squash(cause)
       return failure instanceof ExecutorRefusal
         ? Effect.fail(failure)
@@ -865,6 +846,7 @@ function compactCursorSession(session: CursorSession) {
       (event) => {
         if (event.type === "executor.compacted") head = event
       },
+      { compress: true },
     ).pipe(
       Effect.onInterrupt(() =>
         Effect.sync(() => session.connection.send({ type: "cancel" })),
@@ -902,6 +884,7 @@ export function makeCursorExecutor(
         ),
       )
   return Executor.make<CursorSession>({
+    messageMediaTypes: Executor.imageMediaTypes,
     id: CURSOR_PROCESSOR_ID,
     modelEndpointAdapters: [cursorModelEndpointAdapter],
     name: "Cursor",

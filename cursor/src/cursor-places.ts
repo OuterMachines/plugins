@@ -6,7 +6,16 @@ import type {
 import { placeOutputFollowing } from "@outer/gate/contracts/place-call"
 import type { ExecutorPorts } from "@outer/processor/executor"
 import type { PlaceAnswer, PlaceOperation } from "@outer/services/place"
-import { Clock, Data, Effect, Option, Result, Schedule, Schema } from "effect"
+import {
+  Cause,
+  Clock,
+  Data,
+  Effect,
+  Option,
+  Result,
+  Schedule,
+  Schema,
+} from "effect"
 import * as Crypto from "@outer/utils/crypto"
 import * as Base64 from "effect/encoding/Base64"
 import * as NodeCrypto from "@outer/utils/node-crypto"
@@ -455,7 +464,9 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
           }),
         )
 
-  const placeTree = (placeId: string): Tree => {
+  const MAX_PLACE_READ_BYTES = 16 * 1024 * 1024
+
+  const placeTree = (placeId: string, signal?: AbortSignal): Tree => {
     const failedRead = (refused: PlaceRefused) =>
       refused.code === "failed"
         ? missing()
@@ -467,17 +478,23 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
       map: (answer: PlaceAnswer) => A,
     ) =>
       Effect.gen(function* () {
+        if (signal?.aborted) {
+          return yield* new PlaceRefused({
+            message: "This Cursor operation was canceled.",
+          })
+        }
         const toolCallId = yield* calls.forRead
         const answer = yield* placeCall(
           placeId,
           toolName,
           toolCallId,
           operation,
+          signal,
         ).pipe(
           Effect.retry({
             times: READ_RETRIES,
             schedule: Schedule.spaced(READ_RETRY_SPACING),
-            while: (refused) => refused.code === "failed",
+            while: (refused) => refused.code === "failed" && !signal?.aborted,
           }),
         )
         return map(yield* answered(answer, kind, placeId))
@@ -488,12 +505,19 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
       kind: PlaceAnswer["kind"],
     ) =>
       Effect.gen(function* () {
+        if (signal?.aborted) {
+          yield* new PlaceRefused({
+            message: "This Cursor operation was canceled.",
+          })
+          return
+        }
         const toolCallId = yield* calls.forChange
         const answer = yield* placeCall(
           placeId,
           toolName,
           toolCallId,
           operation,
+          signal,
         )
         yield* answered(answer, kind, placeId)
       }).pipe(
@@ -539,14 +563,20 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
         ).pipe(Effect.mapError(failedRead)),
       read: (path, limit) =>
         Effect.gen(function* () {
+          const cap =
+            limit === undefined
+              ? MAX_PLACE_READ_BYTES
+              : Math.min(limit, MAX_PLACE_READ_BYTES)
           const chunks: Array<Uint8Array> = []
           let offset = 0
           let total = 0
           while (true) {
-            const wanted =
-              limit === undefined
-                ? PLACE_READ_CHUNK_BYTES
-                : Math.min(PLACE_READ_CHUNK_BYTES, limit - offset)
+            if (signal?.aborted) {
+              return yield* new PlaceRefused({
+                message: "This Cursor file read was canceled.",
+              })
+            }
+            const wanted = Math.min(PLACE_READ_CHUNK_BYTES, cap - offset)
             if (wanted <= 0) break
             const chunk = yield* reading(
               "read",
@@ -557,6 +587,11 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
                   ? { bytes: bytesOf(answer.content), size: answer.size }
                   : { bytes: new Uint8Array(), size: 0 },
             )
+            if (limit === undefined && chunk.size > MAX_PLACE_READ_BYTES) {
+              return yield* new PlaceRefused({
+                message: `File ${path} is ${chunk.size} bytes, larger than the ${MAX_PLACE_READ_BYTES}-byte limit; inspect slices with shell instead.`,
+              })
+            }
             chunks.push(chunk.bytes)
             offset += chunk.bytes.byteLength
             total = chunk.size
@@ -713,6 +748,7 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
 
   const answerFileAsk = (
     ask: Extract<CursorAsk, { readonly kind: "file" }>,
+    signal: AbortSignal,
   ): Promise<CursorAnswer> =>
     Effect.runPromise(
       (ask.tree !== "default"
@@ -730,7 +766,9 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
           : Effect.suspend(() => {
               const place = placeInUse() ?? ""
               return inPlaceAsk(ask.file, place).pipe(
-                Effect.flatMap((file) => answerFile(placeTree(place), file)),
+                Effect.flatMap((file) =>
+                  answerFile(placeTree(place, signal), file),
+                ),
               )
             })
       ).pipe(
@@ -743,14 +781,16 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
           }),
         ),
         Effect.catchCause((cause) =>
-          Effect.succeed({
-            kind: "failed" as const,
-            failure:
-              ask.file.method === "write" || ask.file.method === "delete"
-                ? ("write_failed" as const)
-                : ("not_found" as const),
-            message: `Outer could not answer this ${ask.file.method}: ${reasonOf(cause)}`,
-          }),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.succeed({
+                kind: "failed" as const,
+                failure:
+                  ask.file.method === "write" || ask.file.method === "delete"
+                    ? ("write_failed" as const)
+                    : ("not_found" as const),
+                message: `Outer could not answer this ${ask.file.method}: ${reasonOf(cause)}`,
+              }),
         ),
       ),
     )
@@ -781,10 +821,12 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
         processId,
       }).pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning(
-            "A Cursor command whose read failed was not stopped cleanly.",
-            { processId, cause },
-          ),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.logWarning(
+                "A Cursor command whose read failed was not stopped cleanly.",
+                { processId, cause },
+              ),
         ),
       )
       const deadline = (yield* Clock.currentTimeMillis) + timeoutMs
@@ -948,11 +990,13 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
           }),
         ),
         Effect.catchCause((cause) =>
-          Effect.succeed({
-            kind: "tool" as const,
-            text: `Outer could not run ${ask.tool}: ${reasonOf(cause)}`,
-            isError: true,
-          }),
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.succeed({
+                kind: "tool" as const,
+                text: `Outer could not run ${ask.tool}: ${reasonOf(cause)}`,
+                isError: true,
+              }),
         ),
         Effect.provide(placesLayer),
       ),
@@ -964,7 +1008,9 @@ export function makeCursorPlaces(input: CursorPlacesInput) {
     },
     workspace,
     answer: (ask: CursorAsk, signal: AbortSignal) =>
-      ask.kind === "file" ? answerFileAsk(ask) : answerTool(ask, signal),
+      ask.kind === "file"
+        ? answerFileAsk(ask, signal)
+        : answerTool(ask, signal),
   }
 }
 

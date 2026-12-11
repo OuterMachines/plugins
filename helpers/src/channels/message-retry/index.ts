@@ -85,10 +85,12 @@ export function makeChannelMessageRetry<Item, Encoded>(input: {
       Effect.flatMap((held) => Schema.encodeEffect(StateSchema)(held)),
       Effect.flatMap(input.store.save),
       Effect.catchCause((cause) =>
-        input.log(
-          "warning",
-          `${input.label}s waiting to be tried again could not be saved: ${String(Cause.squash(cause))}`,
-        ),
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : input.log(
+              "warning",
+              `${input.label}s waiting to be tried again could not be saved: ${String(Cause.squash(cause))}`,
+            ),
       ),
     )
     const settle = (key: string) =>
@@ -110,7 +112,11 @@ export function makeChannelMessageRetry<Item, Encoded>(input: {
           .attempt(item, { number, last })
           .pipe(
             Effect.catchCause((cause) =>
-              Effect.succeed(channelMessageAgain(String(Cause.squash(cause)))),
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.interrupt
+                : Effect.succeed(
+                    channelMessageAgain(String(Cause.squash(cause))),
+                  ),
             ),
           )
         if (outcome.kind === "taken") {
@@ -136,12 +142,14 @@ export function makeChannelMessageRetry<Item, Encoded>(input: {
           .untaken(item, outcome.reason)
           .pipe(
             Effect.catchCause((cause) =>
-              input
-                .log(
-                  "error",
-                  `${input.label} ${key} was not taken, and telling its sender failed too: ${String(Cause.squash(cause))}`,
-                )
-                .pipe(Effect.as(false)),
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.interrupt
+                : input
+                    .log(
+                      "error",
+                      `${input.label} ${key} was not taken, and telling its sender failed too: ${String(Cause.squash(cause))}`,
+                    )
+                    .pipe(Effect.as(false)),
             ),
           )
         yield* settle(key)

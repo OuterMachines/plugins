@@ -1,34 +1,34 @@
 export const runtimePackNpmPins = {
   schemaVersion: "outer.runtime-pack-npm-pins.v1",
   packageName: "@cursor/sdk",
-  version: "1.5.6",
+  version: "1.5.7",
   platforms: {
     "darwin-arm64": {
       packageName: "@cursor/sdk-darwin-arm64",
       integrity:
-        "sha512-Eg1ltOSFrgScQBB+D9uzjfzerLyW5W+Q5y59EQP7xeuJeM+LHN0cisXGxwkPvsEvcWQfKi5m22ojMYB3FZYtVw==",
+        "sha512-VWHBYFwPBOHf8Ny9qfmHmi9BPh9gvSzEP48N/NRGux2ISZp5TI9oWJqNcqyTht83CbtdBXFtaw+BDidaPKNZGQ==",
       tarballSha256:
-        "sha256:a6790ace7ffb56591215a8888081b7cf5627c73b7c03354bff9dddbbfa16eff6",
-      bytes: 3406010,
+        "sha256:ac93b0a02854b52f3f6c2c3f70fa11e355cdc1a7ad3704794a6d90983676ecbf",
+      bytes: 3407925,
       files: [
         {
           path: "bin/cursorsandbox",
           sha256:
-            "sha256:02d80985de6e6183fd6710aff959a4be6dc097f94b956a1393b422b2e0afe6bf",
+            "sha256:a659a69003564cc45d6c298ec0352094ca326d277030abe9723e5f03e1f23de0",
           bytes: 2792848,
           executable: true,
         },
         {
           path: "bin/rg",
           sha256:
-            "sha256:738e0d24b8c3233a48c82a7449662f0dc92f1770a99ac182a6aabcc82f33196c",
+            "sha256:ef964e9cb2dbe99d79c1539d25433b51a796ccf50b55bf379a6b9ba9cacc0011",
           bytes: 4583008,
           executable: true,
         },
         {
           path: "package.json",
           sha256:
-            "sha256:031d5d5b7a119a6a9a39b3faf2701288e91f9c01b15c3bbd2d397ae1c3d624a7",
+            "sha256:4faf8160ebe7fa32e8938c3edb024576858b100a5958cba18a8890299c3ab77e",
           bytes: 598,
           executable: false,
         },
@@ -42,7 +42,7 @@ export const runtimePackNpmPins = {
         {
           path: "vendor/tree-sitter-bash/binding.node",
           sha256:
-            "sha256:4df32dbfd5e0e88140962b76962e93b4808ee5143f05f791ce0f548926c20fe3",
+            "sha256:35a41df7e4c64649556121e7d8d651044eaece5ac2dd55d740c364a2f74e7884",
           bytes: 1505856,
           executable: false,
         },
@@ -70,7 +70,7 @@ export const runtimePackNpmPins = {
         {
           path: "vendor/tree-sitter/binding.node",
           sha256:
-            "sha256:03dd26237662997d70eda7893f7bd0d8c4ee4c64c5f516a91def60b0a841a237",
+            "sha256:195e2398cc0625ef83c325a8a41c7e025cde1a70fc2bae384dde58906b6938d1",
           bytes: 472016,
           executable: false,
         },
@@ -94,29 +94,29 @@ export const runtimePackNpmPins = {
     "darwin-x64": {
       packageName: "@cursor/sdk-darwin-x64",
       integrity:
-        "sha512-zoAHMVmPHpIl2nmRVY3Hv/ifgjD8VeMR1HTUCO5nSBYngyAa7BIppklzhds4yBWE3h1CMnpNu1BqSnNenBKEqA==",
+        "sha512-EuRAesebpaxEsANyPunc5f6iO9W79kFnzj0mYblq8QEo1bSo8vuU4S0BDq+U2SUUMyw7GnfmITCLVxv1hAddNA==",
       tarballSha256:
-        "sha256:04586a41ed59f43d60f71fc2d4685ae8b8f7484481723fcf8f4d761df0d300d6",
-      bytes: 3840199,
+        "sha256:32dc9c100efdb875725c65530a673b1a0da31ed2d7de61146a6b3f75a6cec918",
+      bytes: 3840307,
       files: [
         {
           path: "bin/cursorsandbox",
           sha256:
-            "sha256:4adf4db3b83549297d0430a7064440d8c66bc09fb0610104e2a5f92be8be806e",
-          bytes: 3013376,
+            "sha256:e16903949108d2eee13be1a941e7d2bcef08008a8013e2fe9e098a89b15bc411",
+          bytes: 3017504,
           executable: true,
         },
         {
           path: "bin/rg",
           sha256:
-            "sha256:b9aec855994ea30cd00b16274dfe04d2a329c7fe1aa04b8ab35505805af31f2a",
+            "sha256:ba61a4c85782e6f0a95345994f0a00c2ff9ed6f5844f5d16cefaf38410badc02",
           bytes: 5160512,
           executable: true,
         },
         {
           path: "package.json",
           sha256:
-            "sha256:6d47b190ab947644deb8c7bbd7dbee6200cf216221aa1a67f1e3cafd5f066e2d",
+            "sha256:e64d386c3a252ea45fc912fa6f217c00bd69fc50d1070346c661732d45f0a406",
           bytes: 592,
           executable: false,
         },
@@ -130,7 +130,7 @@ export const runtimePackNpmPins = {
         {
           path: "vendor/tree-sitter-bash/binding.node",
           sha256:
-            "sha256:e167849699ec1d750572e0e83267f18ab5a8a2818fecafbd464e0db2ab05ac4c",
+            "sha256:f7da8663854732658cf41c428d3e05f4ba7c358367ce7494d00234a7da05d0e8",
           bytes: 1414704,
           executable: false,
         },
@@ -158,7 +158,7 @@ export const runtimePackNpmPins = {
         {
           path: "vendor/tree-sitter/binding.node",
           sha256:
-            "sha256:9c9e32d5e743308da8ac00a58758494cda59753a687dce393897d03a72c5fe2a",
+            "sha256:04304267235c5fe65f003b899d7a1dda2489eacf7748c2f7c644c9b12161b4f0",
           bytes: 478272,
           executable: false,
         },
@@ -177,20 +177,20 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 10143262,
+      totalBytes: 10147390,
     },
     "linux-arm64": {
       packageName: "@cursor/sdk-linux-arm64",
       integrity:
-        "sha512-KqRuinxYHKy+ySxtrBd+q2DLtc7HwkMYly++2q/6eD4YRDkeclTYfxGh8EiocsPQ/ICTK3xGxDdVmcoYl5w3/w==",
+        "sha512-bAzCnxkQMgR/ZfSSNWv76rW0pULVJhRKEPoeKFk/6fzeNp8fHvY/sF02LVgu08G7+ZEZVlmCM3xHaiB8RNBt2g==",
       tarballSha256:
-        "sha256:e0484ab433a6e1af2e22b24ba056c0266fa8056bb2e93d4dc75d90b1f08aa704",
-      bytes: 5429695,
+        "sha256:d139ecc44e641a7295b2eefc05ef6b0ff8b1f1d53942e4a363c950f2506361e0",
+      bytes: 5436671,
       files: [
         {
           path: "bin/cursorsandbox",
           sha256:
-            "sha256:6095ec91d40992eb8cd48cc6a7db39179bce352bcfc5e83186f2feb9b2d0ed3f",
+            "sha256:75de10993d9bf57e13be06e505edd82f5e490c29538e1721e2912dfbeb457c9a",
           bytes: 4658488,
           executable: true,
         },
@@ -204,7 +204,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:727878a1e7ab7a292db712a582041e853f605f63781fbda4a5df0382c1e4b587",
+            "sha256:e48955edfb32a6b5c7914bb5635702f432bd2d1b4d9509f6836bcc561ef5c0b6",
           bytes: 595,
           executable: false,
         },
@@ -270,16 +270,16 @@ export const runtimePackNpmPins = {
     "linux-x64": {
       packageName: "@cursor/sdk-linux-x64",
       integrity:
-        "sha512-QRp+621PbrGCvhTFtvw0JgiJQcWfzI+MRQ+E5pjbEbUo6wEb2/yzFbHbF2HzORXZvoXJHEzTfLfhH8HfF7Nu5w==",
+        "sha512-nYaeevEQwwfbZpgCWm59McOnS8ZD/Zt/NEtIC68EPjd8GU6zAew+65iVYnrynh6SEH8FbpTsLtOOWsNzJfTCvA==",
       tarballSha256:
-        "sha256:7cc7ca50f73450e7334c43f3ccfd33a9c3eb8b507bbc74c423b39869c6bbe131",
-      bytes: 6088271,
+        "sha256:18e7c29eb80495dca4d7c3b7529631e4f015f5b44e09269bb7811e08a9b6c07e",
+      bytes: 6086587,
       files: [
         {
           path: "bin/cursorsandbox",
           sha256:
-            "sha256:c341f8e777c32f05cdb224cc83a07e40564272ab2e117f4f45563383b573f794",
-          bytes: 5637216,
+            "sha256:fdc1517c820be813ef73fefe47749fb0613b7e9bcbeb7733c4fa66f7d8f7eafd",
+          bytes: 5634576,
           executable: true,
         },
         {
@@ -292,7 +292,7 @@ export const runtimePackNpmPins = {
         {
           path: "package.json",
           sha256:
-            "sha256:1dd067363b32fe7153692acc5d430892256a69049dc291b8d6d3d19a4eb489df",
+            "sha256:b98a0802083137ac28763cfced403b0aa2d642c333ae91b6092b2e626e4b50fc",
           bytes: 589,
           executable: false,
         },
@@ -353,7 +353,7 @@ export const runtimePackNpmPins = {
           executable: false,
         },
       ],
-      totalBytes: 15862697,
+      totalBytes: 15860057,
     },
   },
 } as const

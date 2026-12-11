@@ -574,84 +574,44 @@ function claudePreToolUseHook(input: {
   }
 }
 
-const CLAUDE_IMAGE_MEDIA_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-] as const
-type ClaudeImageMediaType = (typeof CLAUDE_IMAGE_MEDIA_TYPES)[number]
-const CLAUDE_IMAGE_MAXIMUM_BYTES = 5 * 1024 * 1024
+type ClaudeMediaBlock = Exclude<
+  SDKUserMessage["message"]["content"],
+  string
+>[number]
 
-type ClaudeImageBlock =
-  | {
-      readonly type: "image"
-      readonly source: {
-        readonly type: "base64"
-        readonly media_type: ClaudeImageMediaType
-        readonly data: string
-      }
-    }
-  | { readonly type: "text"; readonly text: string }
-
-function claudeImageCaption(file: ProcessorMessageFile, bytes: number) {
-  return `Image ${file.sourcePath ?? file.path} (${file.mediaType}, ${bytes.toLocaleString("en-US")} bytes):`
-}
-
-function claudeImageMediaType(
-  mediaType: string,
-): ClaudeImageMediaType | undefined {
-  return CLAUDE_IMAGE_MEDIA_TYPES.find((known) => known === mediaType)
-}
-
-function claudeImageBlocks(
+function claudeMediaBlocks(
   files: ReadonlyArray<ProcessorMessageFile>,
   session: Pick<ClaudeSession, "primaryDir" | "ports">,
 ) {
   return Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const blocks: Array<ClaudeImageBlock> = []
-    for (const file of files) {
-      const mediaType = claudeImageMediaType(file.mediaType)
-      if (mediaType === undefined) continue
-      const located = path.resolve(session.primaryDir, file.path)
-      const info = yield* fileSystem.stat(located).pipe(Effect.option)
-      if (
-        Option.isSome(info) &&
-        Number(info.value.size) > CLAUDE_IMAGE_MAXIMUM_BYTES
-      ) {
-        session.ports.log(
-          `Claude was only told the path of ${file.path}: it is larger than an image Claude takes.`,
-        )
-        continue
-      }
-      const bytes = yield* fileSystem.readFile(located).pipe(Effect.option)
-      if (Option.isNone(bytes)) {
-        session.ports.log(
-          `Claude was not given ${file.path}: it is not in the folder.`,
-        )
-        continue
-      }
-      if (bytes.value.byteLength > CLAUDE_IMAGE_MAXIMUM_BYTES) {
-        session.ports.log(
-          `Claude was only told the path of ${file.path}: it is larger than an image Claude takes.`,
-        )
-        continue
-      }
+    const blocks: Array<ClaudeMediaBlock> = []
+    for (const { file, read } of yield* Executor.messageMedia(
+      files,
+      session.primaryDir,
+      session.ports.log,
+    )) {
+      const imageType = Executor.imageMediaTypes.find(
+        (type) => type === file.mediaType,
+      )
+      if (!imageType && file.mediaType !== "application/pdf") continue
+      const bytes = yield* read
+      if (Option.isNone(bytes)) continue
+      const data = Base64.encode(bytes.value)
+      const label = imageType ? "Image" : "PDF"
       blocks.push(
         {
           type: "text",
-          text: claudeImageCaption(file, bytes.value.byteLength),
+          text: `${label} ${file.sourcePath ?? file.path} (${file.mediaType}, ${bytes.value.byteLength.toLocaleString("en-US")} bytes):`,
         },
-        {
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: mediaType,
-            data: Base64.encode(bytes.value),
-          },
-        },
+        imageType
+          ? {
+              type: "image",
+              source: { type: "base64", media_type: imageType, data },
+            }
+          : {
+              type: "document",
+              source: { type: "base64", media_type: "application/pdf", data },
+            },
       )
     }
     return blocks
@@ -695,7 +655,7 @@ function pushUserMessage(
   turn: ClaudeTurn,
   input: {
     readonly text: string
-    readonly images: ReadonlyArray<ClaudeImageBlock>
+    readonly media: ReadonlyArray<ClaudeMediaBlock>
     readonly steer?: {
       readonly byPerson: boolean
       readonly backgroundNotice?: boolean
@@ -707,7 +667,7 @@ function pushUserMessage(
     turn.heldBefore + turn.pushed.size + 1,
   )
   turn.pushed.add(uuid)
-  if (input.steer?.backgroundNotice === true && input.images.length === 0)
+  if (input.steer?.backgroundNotice === true && input.media.length === 0)
     return {
       uuid,
       pushed: session.input.push(
@@ -719,9 +679,9 @@ function pushUserMessage(
     message: {
       role: "user",
       content:
-        input.images.length === 0
+        input.media.length === 0
           ? input.text
-          : [{ type: "text", text: input.text }, ...input.images],
+          : [{ type: "text", text: input.text }, ...input.media],
     },
     parent_tool_use_id: null,
     uuid,
@@ -1068,6 +1028,15 @@ async function readClaudeFrames(
   }
   if (!current()) return
   session.ended = true
+  if (session.compaction.pending !== undefined) {
+    const pendingCompaction = session.compaction.pending
+    session.compaction.pending = undefined
+    pendingCompaction.reject(
+      new Error(
+        failure ?? "Claude's session ended while compacting between turns.",
+      ),
+    )
+  }
   const turn = session.live
   if (turn === undefined) return
   if (turn.canceled) turn.end({ kind: "canceled" })
@@ -2167,7 +2136,7 @@ function runClaudeTurn(
       ).pipe(Effect.orDie)
       session.permissionMode = wanted.permissionMode
     }
-    const images = yield* claudeImageBlocks(input.files ?? [], session)
+    const media = yield* claudeMediaBlocks(input.files ?? [], session)
     const uuidBase = yield* claudeTurnMessageUuidBase({
       claudeSessionId: session.claudeSessionId,
       turnId: input.turnId,
@@ -2241,7 +2210,7 @@ function runClaudeTurn(
     if (input.wake?.asked !== true)
       void pushUserMessage(session, turn, {
         text: input.text,
-        images,
+        media,
       }).pushed.then((taken) => {
         if (!taken) turn.end({ kind: "canceled" })
       })
@@ -2263,15 +2232,15 @@ function runClaudeTurn(
 async function steerClaude(session: ClaudeSession, steer: ExecutorSteer) {
   const turn = session.live
   if (turn === undefined || turn.canceled) return false
-  const images = await Effect.runPromise(
-    claudeImageBlocks(steer.files ?? [], session).pipe(
+  const media = await Effect.runPromise(
+    claudeMediaBlocks(steer.files ?? [], session).pipe(
       Effect.provide(claudeExecutorLayer),
     ),
   )
   if (session.live !== turn || turn.canceled) return false
   const { uuid, pushed } = pushUserMessage(session, turn, {
     text: steer.text,
-    images,
+    media,
     steer: {
       byPerson: steer.byPerson,
       backgroundNotice: steer.backgroundNotice === true,
@@ -2320,6 +2289,13 @@ async function stopClaudeCompaction(session: ClaudeSession) {
 
 async function closeClaude(session: ClaudeSession) {
   session.ended = true
+  if (session.compaction.pending !== undefined) {
+    const pendingCompaction = session.compaction.pending
+    session.compaction.pending = undefined
+    pendingCompaction.reject(
+      new Error("Claude's session closed while compacting."),
+    )
+  }
   session.input.close()
   session.query.close()
   await session.drained
@@ -2343,6 +2319,7 @@ export function makeClaudeExecutor(
         ).pipe(Effect.provide(claudeExecutorLayer)),
       )
   return Executor.make<ClaudeSession, ClaudeHost>({
+    messageMediaTypes: [...Executor.imageMediaTypes, "application/pdf"],
     modelEndpointAdapters: [anthropicModelEndpointAdapter],
     id: CLAUDE_PROCESSOR_ID,
     name: "Claude",
@@ -2382,7 +2359,7 @@ export function makeClaudeExecutor(
           const completed = new Promise<string>((resolve, reject) => {
             session.compaction.pending = { resolve, reject }
           })
-          yield* Effect.promise(() =>
+          const pushed = yield* Effect.promise(() =>
             session.input.push({
               type: "user",
               session_id: session.claudeSessionId,
@@ -2390,6 +2367,7 @@ export function makeClaudeExecutor(
               message: { role: "user", content: "/compact" },
             }),
           )
+          if (!pushed) return yield* claudeSessionEnded()
           const summary = yield* Effect.tryPromise({
             try: () => completed,
             catch: (cause) =>
@@ -2427,6 +2405,7 @@ export function makeClaudeExecutor(
         runClaudeTurn(session, input, emit).pipe(
           Effect.provide(claudeExecutorLayer),
           Effect.catchCause((cause) => {
+            if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
             const failure = Cause.squash(cause)
             return failure instanceof ExecutorRefusal
               ? Effect.fail(failure)

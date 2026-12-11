@@ -211,7 +211,11 @@ function captureNativeDefinitions(input: ClaudeNativeDefinitionsInput) {
         new ClaudeNativeDefinitionsFailure({
           message: `Claude Code did not start to show its tool definitions: ${cause instanceof Error ? cause.message : String(cause)}`,
         }),
-    })
+    }).pipe(
+      Effect.onError(() =>
+        Effect.promise(() => endpoint.close()).pipe(Effect.ignore),
+      ),
+    )
     const drained = Effect.promise(async () => {
       try {
         for await (const _frame of session)

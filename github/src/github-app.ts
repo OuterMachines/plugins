@@ -402,6 +402,7 @@ export function refreshGitHubApp(input: CredentialProviderOAuthRefreshInput) {
       refresh: input.credentials.refresh,
       expires: minted.expires,
       accountId: `${key.slug}[bot]`,
+      scopes: minted.permissions.contents === "write" ? ["repo"] : [],
       ...appCommitIdentity(key),
     }
   })

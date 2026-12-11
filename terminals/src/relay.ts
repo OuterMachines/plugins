@@ -839,10 +839,18 @@ export function runRelay(entry: string, stateFolder: string) {
       )
     })
 
-    const findFrozen = (id: string) => {
+    const findFrozen = (
+      id: string,
+      caller: {
+        readonly task: string | undefined
+        readonly person: boolean
+      },
+    ) => {
       for (const found of frozen.values()) {
         const terminal = found.terminals.find(
-          (candidate) => candidate.id === id,
+          (candidate) =>
+            candidate.id === id &&
+            (caller.person || candidate.task === caller.task),
         )
         if (terminal !== undefined) {
           const hit: FrozenFound = { host: found, terminal }
@@ -1248,7 +1256,28 @@ export function runRelay(entry: string, stateFolder: string) {
           : undefined
         const name = call?.name ?? ""
         const named = call?.arguments?.terminal
-        const hit = named === undefined ? undefined : findFrozen(named)
+        const caller =
+          message.method === DESCRIBE_CALL_MCP_METHOD
+            ? (() => {
+                const asked = Option.getOrUndefined(
+                  decodeDescribe(message.params),
+                )
+                return {
+                  task: asked?.task,
+                  person: asked?.person !== undefined,
+                }
+              })()
+            : (() => {
+                const toolCall = Option.getOrUndefined(
+                  decodeCall(message.params),
+                )
+                return {
+                  task: toolCall?._meta?.["outer/task"],
+                  person:
+                    toolCall?._meta?.[PLACE_CALL_META]?.person !== undefined,
+                }
+              })()
+        const hit = named === undefined ? undefined : findFrozen(named, caller)
         if (hit !== undefined && message.method === DESCRIBE_CALL_MCP_METHOD)
           return message.id === undefined
             ? yield* Effect.void
@@ -1343,7 +1372,10 @@ export function runRelay(entry: string, stateFolder: string) {
           }
           case PLACE_JOB_STOP_MCP_METHOD: {
             const stop = Option.getOrUndefined(decodeJobStop(message.params))
-            const hit = stop === undefined ? undefined : findFrozen(stop.job)
+            const hit =
+              stop === undefined
+                ? undefined
+                : findFrozen(stop.job, { task: stop.task, person: false })
             if (hit !== undefined && hit.terminal.task === stop?.task)
               yield* closeFrozen(hit)
             break

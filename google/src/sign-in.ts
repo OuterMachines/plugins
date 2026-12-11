@@ -32,6 +32,9 @@ const TokenErrorSchema = Schema.Struct({
 
 const IdentitySchema = Schema.Struct({
   email: Schema.NonEmptyString,
+  email_verified: Schema.Literal(true),
+  iss: Schema.Literals(["https://accounts.google.com", "accounts.google.com"]),
+  aud: Schema.String,
 })
 
 const decodeToken = Schema.decodeUnknownOption(
@@ -68,11 +71,14 @@ const grantedScopes = (scope: string | undefined) =>
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0)
 
-const emailOf = (idToken: string | undefined) =>
+const emailOf = (idToken: string | undefined, expectedAud: string) =>
   Option.flatMap(Option.fromNullishOr(idToken?.split(".")[1]), (payload) =>
-    Option.map(
+    Option.flatMap(
       decodeIdentity(Buffer.from(payload, "base64url").toString("utf8")),
-      (identity) => identity.email.toLowerCase(),
+      (identity) =>
+        identity.aud === expectedAud
+          ? Option.some(identity.email.trim().toLowerCase())
+          : Option.none(),
     ),
   )
 
@@ -178,12 +184,15 @@ export function loginGoogle(input: CredentialProviderOAuthLoginInput) {
     page.searchParams.set("include_granted_scopes", "true")
     if (input.loginHint !== undefined)
       page.searchParams.set("login_hint", input.loginHint)
-    callbacks.onAuth({
-      url: page.toString(),
-      instructions:
-        "Leave ticked every permission you want your agents to have; a plugin whose permission you untick asks again in its Space.",
-    })
-    const back = yield* browserBack(onReturn)
+    const returning = onReturn()
+    void Promise.resolve(
+      callbacks.onAuth({
+        url: page.toString(),
+        instructions:
+          "Leave ticked every permission you want your agents to have; a plugin whose permission you untick asks again in its Space.",
+      }),
+    ).catch(() => undefined)
+    const back = yield* browserBack(() => returning)
     if (back.get("state") !== state)
       return yield* refuse(
         "authorization_denied",
@@ -214,7 +223,7 @@ export function loginGoogle(input: CredentialProviderOAuthLoginInput) {
         code_verifier: verifier,
       },
     })
-    const email = emailOf(token.id_token)
+    const email = emailOf(token.id_token, client.id)
     if (Option.isNone(email))
       return yield* refuse(
         "authorization_denied",

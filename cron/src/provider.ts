@@ -98,7 +98,14 @@ function nextOccurrence(request: SchedulerNextOccurrenceRequest) {
         request.schedule.expression,
         { currentDate: new Date(afterMs), tz: request.timezone },
       )
-      return expression.hasNext() ? expression.next().toISOString() : null
+      try {
+        const candidate = expression.next()
+        return expression.includesDate(candidate)
+          ? candidate.toISOString()
+          : null
+      } catch {
+        return null
+      }
     }
   }
   return null
@@ -132,7 +139,14 @@ function latestOccurrence(request: SchedulerLatestOccurrenceRequest) {
           tz: request.timezone,
         },
       )
-      return expression.hasPrev() ? within(expression.prev().getTime()) : null
+      try {
+        const candidate = expression.prev()
+        return expression.includesDate(candidate)
+          ? within(candidate.getTime())
+          : null
+      } catch {
+        return null
+      }
     }
   }
   return null
@@ -140,10 +154,15 @@ function latestOccurrence(request: SchedulerLatestOccurrenceRequest) {
 
 function validateSchedule(input: SchedulerValidateRequest) {
   if (input.schedule.kind === "cron") {
-    CronExpressionParser.parse(input.schedule.expression, {
+    const expression = CronExpressionParser.parse(input.schedule.expression, {
       currentDate: "2026-01-01T00:00:00.000Z",
       tz: input.timezone,
     })
+    const first = expression.next()
+    if (!expression.includesDate(first))
+      throw new Error(
+        `Cron schedule "${input.schedule.expression}" never matches a valid calendar date.`,
+      )
   }
 }
 

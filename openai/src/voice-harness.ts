@@ -37,6 +37,7 @@ import {
   Queue,
   Schema,
   Scope,
+  Semaphore,
 } from "effect"
 import {
   LIVE_SESSION_CLOSE,
@@ -56,6 +57,14 @@ const SIDEBAND_OPEN_WAIT = "15 seconds"
 const HANG_UP_WAIT = "3 seconds"
 const GREETING_WAIT = "3 seconds"
 const ROLLOVER_MARGIN_SECONDS = 60
+const MIN_ROLLOVER_DELAY_SECONDS = 30
+const PLACE_CALL_WAIT = "30 seconds"
+const ANSWER_CALL_WAIT = "30 seconds"
+const MAX_VOICE_LEGS = 32
+const MAX_SIDEBAND_FRAME_CHARS = 512 * 1024
+const MAX_TRANSCRIPT_BUFFER_CHARS = 32_768
+const MAX_CONCURRENT_DELEGATIONS = 4
+const MAX_QUEUED_SIGNALS = 512
 const RECENT_TURNS = 12
 const CREATE_TASK_TOOL = "create_task"
 const DELEGATED_COMPUTER_KEY = "request"
@@ -176,7 +185,7 @@ function placeCall(session: VoiceSession, offer: string, opening: string) {
       beginAuthorizedModelTransportTurn(session.transport, "voice-call"),
     )
     const response = yield* Effect.tryPromise({
-      try: () =>
+      try: (signal) =>
         createAuthorizedModelTransportFetch(session.transport)(
           session.dialect.callUrl,
           {
@@ -192,10 +201,21 @@ function placeCall(session: VoiceSession, offer: string, opening: string) {
               instructions: session.instructions,
               opening,
             }),
+            signal,
           },
         ),
       catch: failure("The provider could not be reached to place the call"),
-    })
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: PLACE_CALL_WAIT,
+        orElse: () =>
+          Effect.fail(
+            new VoiceCallFailure({
+              message: "The provider timed out while placing the call.",
+            }),
+          ),
+      }),
+    )
     const answer = yield* Effect.tryPromise({
       try: () => response.text(),
       catch: failure("The provider's answer could not be read"),
@@ -221,13 +241,13 @@ function hangUpProviderCall(session: VoiceSession, callId: string) {
   const url = session.dialect.hangUpUrl?.(callId)
   return url === undefined
     ? Effect.void
-    : Effect.tryPromise(() =>
+    : Effect.tryPromise((signal) =>
         createAuthorizedModelTransportFetch(session.transport, {
           callIdentity: {
             kind: "per_call",
             semanticRequestNamespace: "voice-call-hangup",
           },
-        })(url, { method: "POST", headers: authHeaders(session) }).then(
+        })(url, { method: "POST", headers: authHeaders(session), signal }).then(
           (response) => response.arrayBuffer(),
         ),
       ).pipe(Effect.timeoutOption(HANG_UP_WAIT), Effect.ignore)
@@ -257,7 +277,10 @@ function openSideband(input: {
     )
     socket.onopen = () => Deferred.doneUnsafe(opened, Exit.void)
     socket.onmessage = (event) => {
-      if (Predicate.isString(event.data))
+      if (
+        Predicate.isString(event.data) &&
+        event.data.length <= MAX_SIDEBAND_FRAME_CHARS
+      )
         Queue.offerUnsafe(signals, { kind: "frame", leg, data: event.data })
     }
     socket.onclose = () => {
@@ -392,21 +415,27 @@ function runLeg(input: {
     yield* Effect.addFinalizer(() =>
       providerEnded ? Effect.void : hangUpProviderCall(session, placed.callId),
     )
-    const [answered, opened] = yield* Effect.all(
+    const [, send] = yield* Effect.all(
       [
         Effect.tryPromise({
           try: () => session.call.answer(placed.answer),
           catch: failure("The provider's answer could not reach the device"),
-        }).pipe(Effect.exit),
-        openSideband({ session, callId: placed.callId, signals, leg }).pipe(
-          Effect.exit,
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: ANSWER_CALL_WAIT,
+            orElse: () =>
+              Effect.fail(
+                new VoiceCallFailure({
+                  message:
+                    "Timed out delivering the provider's answer to the device.",
+                }),
+              ),
+          }),
         ),
+        openSideband({ session, callId: placed.callId, signals, leg }),
       ],
       { concurrency: "unbounded" },
     )
-    if (Exit.isFailure(answered)) return yield* Effect.failCause(answered.cause)
-    if (Exit.isFailure(opened)) return yield* Effect.failCause(opened.cause)
-    const send = opened.value
     yield* Effect.addFinalizer(() =>
       providerEnded
         ? Effect.void
@@ -436,6 +465,9 @@ function runLeg(input: {
     let heard = 0
     let hearing: { role: "user" | "assistant"; text: string } | undefined
     let unasked = ""
+    let rolloverScheduled = false
+    const seenDelegations = new Set<string>()
+    const delegationGate = yield* Semaphore.make(MAX_CONCURRENT_DELEGATIONS)
     const remember = (turn: Turn) =>
       Effect.tryPromise({
         try: () => session.call.turn(turn),
@@ -546,7 +578,7 @@ function runLeg(input: {
               "commentary",
               "A Task is working on this. Its result will be handed into this call when it finishes; tell the person you will report back.",
             )
-      }).pipe(Effect.ignore, Effect.forkScoped)
+      }).pipe(delegationGate.withPermits(1), Effect.ignore, Effect.forkScoped)
     const renew = Effect.gen(function* () {
       yield* finishHearing
       const continuation = continuationText(recent)
@@ -594,13 +626,22 @@ function runLeg(input: {
         switch (received.kind) {
           case "started": {
             const now = yield* Clock.currentTimeMillis
-            if (received.expiresAt !== undefined)
-              yield* Effect.sleep(
-                `${Math.max(0, received.expiresAt - ROLLOVER_MARGIN_SECONDS - now / 1000)} seconds`,
-              ).pipe(
+            if (
+              !rolloverScheduled &&
+              received.expiresAt !== undefined &&
+              Number.isFinite(received.expiresAt) &&
+              received.expiresAt > now / 1000
+            ) {
+              rolloverScheduled = true
+              const delaySeconds = Math.max(
+                MIN_ROLLOVER_DELAY_SECONDS,
+                received.expiresAt - ROLLOVER_MARGIN_SECONDS - now / 1000,
+              )
+              yield* Effect.sleep(`${delaySeconds} seconds`).pipe(
                 Effect.andThen(Queue.offer(signals, { kind: "rollover", leg })),
                 Effect.forkScoped,
               )
+            }
             break
           }
           case "speaking":
@@ -608,9 +649,13 @@ function runLeg(input: {
             break
           case "heard": {
             spoken = true
-            if (received.role === "user") unasked += received.text
+            if (received.role === "user")
+              unasked = (unasked + received.text).slice(
+                -MAX_TRANSCRIPT_BUFFER_CHARS,
+              )
             if (received.whole) {
-              if (received.role === "user") unasked += " "
+              if (received.role === "user")
+                unasked = `${unasked} `.slice(-MAX_TRANSCRIPT_BUFFER_CHARS)
               yield* record(received.role, received.text, received.itemId)
               break
             }
@@ -618,11 +663,15 @@ function runLeg(input: {
               yield* finishHearing
             hearing = {
               role: received.role,
-              text: (hearing?.text ?? "") + received.text,
+              text: ((hearing?.text ?? "") + received.text).slice(
+                -MAX_TRANSCRIPT_BUFFER_CHARS,
+              ),
             }
             break
           }
           case "delegation": {
+            if (seenDelegations.has(received.id)) break
+            seenDelegations.add(received.id)
             yield* finishHearing
             const request =
               received.request?.trim() || unasked.trim() || UNHEARD_REQUEST
@@ -716,33 +765,40 @@ export const openaiVoiceExecutor = Executor.make<VoiceSession>({
   turn: (session, input, emit) =>
     Effect.runPromise(
       Effect.gen(function* () {
-        const signals = yield* Queue.unbounded<CallSignal>()
+        const signals = yield* Queue.bounded<CallSignal>(MAX_QUEUED_SIGNALS)
         const recent: Array<Turn> = []
         const call = (
           leg: number,
           opening: string,
         ): Effect.Effect<string | undefined, VoiceCallFailure> =>
-          runLeg({
-            session,
-            turn: input,
-            emit,
-            signals,
-            recent,
-            leg,
-            opening,
-          }).pipe(
-            Effect.flatMap((ended) =>
-              ended.kind === "hung_up"
-                ? Effect.succeed(ended.lastLine)
-                : call(
-                    leg + 1,
-                    within(
-                      paragraphs([input.text, ended.continuation]),
-                      OPENING_BYTES,
-                    ),
-                  ),
-            ),
-          )
+          leg > MAX_VOICE_LEGS
+            ? Effect.fail(
+                new VoiceCallFailure({
+                  message:
+                    "The voice call reached its maximum session rollovers.",
+                }),
+              )
+            : runLeg({
+                session,
+                turn: input,
+                emit,
+                signals,
+                recent,
+                leg,
+                opening,
+              }).pipe(
+                Effect.flatMap((ended) =>
+                  ended.kind === "hung_up"
+                    ? Effect.succeed(ended.lastLine)
+                    : call(
+                        leg + 1,
+                        within(
+                          paragraphs([input.text, ended.continuation]),
+                          OPENING_BYTES,
+                        ),
+                      ),
+                ),
+              )
         const fiber = yield* Effect.forkChild(
           call(FIRST_LEG, within(input.text, OPENING_BYTES)),
         )

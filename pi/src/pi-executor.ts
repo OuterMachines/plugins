@@ -1,6 +1,10 @@
 import { OPENAI_OAUTH_JWT_PLACEHOLDER } from "@outer/plugin-helpers/model-endpoint"
 import { outerGovernanceExtension } from "#pi/outer-extension"
-import { makePiPlaces, piPlaceToolsExtension } from "#pi/pi-places"
+import {
+  makePiPlaces,
+  type PiPlaces,
+  piPlaceToolsExtension,
+} from "#pi/pi-places"
 import { piOuterMcp, piOuterToolExposure, piOuterToolName } from "#pi/outer-mcp"
 import {
   beginPiModelTransportTurn,
@@ -63,7 +67,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent"
 import { NodeFileSystem, NodePath } from "@effect/platform-node"
-import { Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect"
+import { Effect, Layer, Option, Result, Schema } from "effect"
 import * as Base64 from "effect/encoding/Base64"
 import * as NodeCrypto from "@outer/utils/node-crypto"
 
@@ -134,6 +138,7 @@ type PiSession = {
   readonly native: SessionManager
   readonly primaryDir: string
   readonly ports: ExecutorPorts
+  readonly places: PiPlaces
   live: PiTurn | undefined
   interrupted: boolean
 }
@@ -300,45 +305,26 @@ function selectedPayload(
   return selected
 }
 
-const PI_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-])
-const PI_IMAGE_MAXIMUM_BYTES = 5 * 1024 * 1024
-
 function piMessageImages(
   files: ReadonlyArray<ProcessorMessageFile>,
   primaryDir: string,
   log: (message: string) => void,
 ) {
   return Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
     const images: Array<ImageContent> = []
-    for (const file of files) {
-      if (!PI_IMAGE_MEDIA_TYPES.has(file.mediaType)) continue
-      const located = path.resolve(primaryDir, file.path)
-      const info = yield* fileSystem.stat(located).pipe(Effect.option)
-      if (Option.isNone(info) || info.value.type !== "File") {
-        log(`Pi was not given ${file.path}: it is not in the folder.`)
-        continue
-      }
-      if (Number(info.value.size) > PI_IMAGE_MAXIMUM_BYTES) {
-        log(
-          `Pi was only told the path of ${file.path}: it is larger than an image Pi sends.`,
-        )
-        continue
-      }
-      const bytes = yield* fileSystem.readFile(located).pipe(Effect.option)
+    for (const { file, read } of yield* Executor.messageMedia(
+      files,
+      primaryDir,
+      log,
+    )) {
+      if (!file.mediaType.startsWith("image/")) continue
+      const bytes = yield* read
       if (Option.isSome(bytes))
         images.push({
           type: "image",
           data: Base64.encode(bytes.value),
           mimeType: file.mediaType,
         })
-      else log(`Pi was not given ${file.path}: it is not in the folder.`)
     }
     return images
   })
@@ -547,6 +533,7 @@ function openPi(
       native,
       primaryDir: cwd,
       ports,
+      places,
       live: undefined,
       interrupted: false,
     }
@@ -627,6 +614,7 @@ function piTurn(
     }
     session.live = turn
     session.interrupted = false
+    session.places.clearFolders()
     const images = yield* piMessageImages(
       input.files ?? [],
       session.primaryDir,
@@ -782,6 +770,7 @@ function makePiExecutor(
         ),
       )
   return Executor.make<PiSession>({
+    messageMediaTypes: Executor.imageMediaTypes,
     id: "pi",
     name: "Pi Coding Agent",
     description: "Runs the pi-coding-agent harness inside the worker.",

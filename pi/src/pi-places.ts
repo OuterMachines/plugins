@@ -175,6 +175,53 @@ export function makePiPlaces(places: ExecutorPlaces | undefined) {
       : folderIn(placeId, toolCallId)
   }
 
+  const verifyTmpRegularFile = (local: string) =>
+    Effect.tryPromise({
+      try: async () => {
+        const os = await import("node:os")
+        const fsp = await import("node:fs/promises")
+        const nodePath = await import("node:path")
+        const tmpReal = await fsp.realpath(os.tmpdir())
+        const stat = await fsp.lstat(local)
+        if (!stat.isFile() || stat.isSymbolicLink()) return undefined
+        const fileReal = await fsp.realpath(local)
+        if (nodePath.dirname(fileReal) !== tmpReal) return undefined
+        return { path: fileReal, size: stat.size }
+      },
+      catch: () => new Error("invalid temp file"),
+    }).pipe(Effect.orElseSucceed(() => undefined))
+
+  const readBoundedTmpFile = (
+    filePath: string,
+    size: number,
+    maxBytes: number,
+  ) =>
+    Effect.tryPromise({
+      try: async () => {
+        const fsp = await import("node:fs/promises")
+        const fsConstants = (await import("node:fs")).constants
+        const handle = await fsp.open(
+          filePath,
+          fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
+        )
+        try {
+          const readLen = Math.min(size, maxBytes)
+          const start = Math.max(0, size - readLen)
+          const buf = Buffer.alloc(readLen)
+          let got = 0
+          while (got < readLen) {
+            const res = await handle.read(buf, got, readLen - got, start + got)
+            if (res.bytesRead <= 0) break
+            got += res.bytesRead
+          }
+          return new Uint8Array(buf.buffer, buf.byteOffset, got)
+        } finally {
+          await handle.close()
+        }
+      },
+      catch: () => new Error("failed to read bounded temp file"),
+    })
+
   const keptInPlace = (input: {
     readonly toolCallId: string
     readonly local: string
@@ -184,10 +231,16 @@ export function makePiPlaces(places: ExecutorPlaces | undefined) {
       if (placeId === undefined) return undefined
       const placeFolder = yield* folder(input.toolCallId)
       if (placeFolder === undefined) return undefined
+      const verified = yield* verifyTmpRegularFile(input.local)
+      if (verified === undefined) return undefined
       const fileSystem = yield* FileSystem.FileSystem
-      const bytes = yield* fileSystem.readFile(input.local)
+      const bytes = yield* readBoundedTmpFile(
+        verified.path,
+        verified.size,
+        PLACE_FULL_OUTPUT_MAX_BYTES,
+      )
       const digest = yield* (yield* Crypto.Crypto).digest("SHA-256", bytes)
-      const extension = input.local.match(/\.[a-z0-9]{1,8}$/u)?.[0] ?? ""
+      const extension = verified.path.match(/\.[a-z0-9]{1,8}$/u)?.[0] ?? ""
       const placed = `${placeFolder}/${PLACE_TOOL_FILES_FOLDER}/${Hex.encode(digest)}${extension}`
       yield* call({
         placeId,
@@ -199,7 +252,7 @@ export function makePiPlaces(places: ExecutorPlaces | undefined) {
           content: Base64.encode(bytes),
         },
       })
-      yield* fileSystem.remove(input.local, { force: true })
+      yield* fileSystem.remove(verified.path, { force: true })
       return placed
     }).pipe(
       Effect.provide(NodeFileSystem.layer),
@@ -251,6 +304,12 @@ export function makePiPlaces(places: ExecutorPlaces | undefined) {
     folder,
     folderIn,
     knownFolder: (placeId: string) => folders.get(placeId),
+    forgetFolder: (placeId: string) => {
+      folders.delete(placeId)
+    },
+    clearFolders: () => {
+      folders.clear()
+    },
     contentInPlace,
   }
 }
@@ -675,6 +734,9 @@ function countNewlines(bytes: Uint8Array) {
   return count
 }
 
+const KEPT_OUTPUT_OUTSIDE_FOLDER =
+  "Process output can only be kept inside the Task's own folder."
+
 function placeBashOperations(
   call: PlaceCall,
   kept: KeptOutput,
@@ -685,6 +747,35 @@ function placeBashOperations(
     exec: (command, _cwd, options) =>
       runForPi(
         Effect.gen(function* () {
+          const startWithFolder = (placeFolder: string | undefined) => {
+            kept.path =
+              placeFolder === undefined
+                ? undefined
+                : `${placeFolder}/${PLACE_TOOL_FILES_FOLDER}/${keptOutputFileOf(call.toolCallId)}`
+            return operate(
+              call,
+              {
+                kind: "process.start",
+                command,
+                shell: "bash",
+                stderr: "stdout",
+                environment: placeEnvironment(options.env),
+                ...(kept.path === undefined
+                  ? {}
+                  : {
+                      keep: {
+                        path: kept.path,
+                        tailBytes: PLACE_FULL_OUTPUT_MAX_BYTES,
+                        overBytes: DEFAULT_MAX_BYTES,
+                        overNewlines: DEFAULT_MAX_LINES,
+                      },
+                    }),
+              },
+              options.signal,
+            )
+          }
+          const hadCachedFolder =
+            call.places.knownFolder(call.placeId) !== undefined
           const placeFolder = yield* call.places
             .folderIn(
               call.placeId,
@@ -692,30 +783,26 @@ function placeBashOperations(
               options.signal,
             )
             .pipe(Effect.orElseSucceed(() => undefined))
-          kept.path =
-            placeFolder === undefined
-              ? undefined
-              : `${placeFolder}/${PLACE_TOOL_FILES_FOLDER}/${keptOutputFileOf(call.toolCallId)}`
-          const started = yield* operate(
-            call,
-            {
-              kind: "process.start",
-              command,
-              shell: "bash",
-              stderr: "stdout",
-              environment: placeEnvironment(options.env),
-              ...(kept.path === undefined
-                ? {}
-                : {
-                    keep: {
-                      path: kept.path,
-                      tailBytes: PLACE_FULL_OUTPUT_MAX_BYTES,
-                      overBytes: DEFAULT_MAX_BYTES,
-                      overNewlines: DEFAULT_MAX_LINES,
-                    },
-                  }),
-            },
-            options.signal,
+          const started = yield* startWithFolder(placeFolder).pipe(
+            Effect.catch((refusal) =>
+              hadCachedFolder &&
+              refusal.aborted !== true &&
+              refusal.message === KEPT_OUTPUT_OUTSIDE_FOLDER
+                ? Effect.gen(function* () {
+                    call.places.forgetFolder(call.placeId)
+                    const refreshedFolder = yield* call.places
+                      .folderIn(
+                        call.placeId,
+                        `${call.toolCallId}:full-output-folder`,
+                        options.signal,
+                      )
+                      .pipe(Effect.orElseSucceed(() => undefined))
+                    if (refreshedFolder === placeFolder)
+                      return yield* Effect.fail(refusal)
+                    return yield* startWithFolder(refreshedFolder)
+                  })
+                : Effect.fail(refusal),
+            ),
           )
           const processId = started.processId
           const deadline =
@@ -940,23 +1027,59 @@ function fullOutputInPlace(call: PlaceCall, local: string, kept: KeptOutput) {
     ...(call.signal === undefined ? [] : [call.signal]),
   ])
   return Effect.gen(function* () {
+    const verified = yield* Effect.tryPromise({
+      try: async () => {
+        const os = await import("node:os")
+        const fsp = await import("node:fs/promises")
+        const nodePath = await import("node:path")
+        const tmpReal = await fsp.realpath(os.tmpdir())
+        const stat = await fsp.lstat(local)
+        if (!stat.isFile() || stat.isSymbolicLink()) return undefined
+        const fileReal = await fsp.realpath(local)
+        if (nodePath.dirname(fileReal) !== tmpReal) return undefined
+        return { path: fileReal, size: stat.size }
+      },
+      catch: () => new Error("invalid temp output file"),
+    }).pipe(Effect.orElseSucceed(() => undefined))
+    if (verified === undefined) return Option.none<string>()
     const fileSystem = yield* FileSystem.FileSystem
     const inPlace = yield* keptOutputInPlace(call, kept, bounded)
     if (Option.isSome(inPlace)) {
-      yield* fileSystem.remove(local, { force: true })
+      yield* fileSystem.remove(verified.path, { force: true })
       return inPlace
     }
-    const bytes = yield* fileSystem.readFile(local)
-    const tail = bytes.subarray(
-      Math.max(0, bytes.byteLength - PLACE_FULL_OUTPUT_MAX_BYTES),
-    )
+    const tail = yield* Effect.tryPromise({
+      try: async () => {
+        const fsp = await import("node:fs/promises")
+        const fsConstants = (await import("node:fs")).constants
+        const handle = await fsp.open(
+          verified.path,
+          fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
+        )
+        try {
+          const readLen = Math.min(verified.size, PLACE_FULL_OUTPUT_MAX_BYTES)
+          const start = Math.max(0, verified.size - readLen)
+          const buf = Buffer.alloc(readLen)
+          let got = 0
+          while (got < readLen) {
+            const res = await handle.read(buf, got, readLen - got, start + got)
+            if (res.bytesRead <= 0) break
+            got += res.bytesRead
+          }
+          return new Uint8Array(buf.buffer, buf.byteOffset, got)
+        } finally {
+          await handle.close()
+        }
+      },
+      catch: () => new Error("failed to read bounded temp output file"),
+    })
     const placeFolder = yield* call.places.folderIn(
       call.placeId,
       `${call.toolCallId}:full-output-folder`,
       bounded,
     )
     if (placeFolder === undefined) return Option.none<string>()
-    const placed = `${placeFolder}/${PLACE_TOOL_FILES_FOLDER}/${local.slice(local.lastIndexOf("/") + 1)}`
+    const placed = `${placeFolder}/${PLACE_TOOL_FILES_FOLDER}/${verified.path.slice(verified.path.lastIndexOf("/") + 1)}`
     yield* operate(
       { ...call, toolCallId: `${call.toolCallId}:full-output` },
       {
@@ -965,19 +1088,14 @@ function fullOutputInPlace(call: PlaceCall, local: string, kept: KeptOutput) {
         content: Base64.encode(tail),
       },
       bounded,
+    ).pipe(
+      Effect.ensuring(
+        fileSystem.remove(verified.path, { force: true }).pipe(Effect.ignore),
+      ),
     )
-    yield* fileSystem.remove(local, { force: true })
     return Option.some(placed)
   }).pipe(
     Effect.timeout(Duration.millis(PLACE_FULL_OUTPUT_WAIT_MS)),
-    Effect.tapError(() =>
-      FileSystem.FileSystem.pipe(
-        Effect.flatMap((fileSystem) =>
-          fileSystem.remove(local, { force: true }),
-        ),
-        Effect.ignore,
-      ),
-    ),
     Effect.provide(NodeFileSystem.layer),
     Effect.orElseSucceed(() => Option.none<string>()),
     Effect.map(Option.getOrUndefined),

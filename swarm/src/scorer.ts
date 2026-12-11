@@ -7,6 +7,7 @@ import type {
   HandleNotifyMode,
 } from "@outer/gate/contracts/handles"
 import {
+  Cause,
   Clock,
   Deferred,
   Duration,
@@ -616,7 +617,11 @@ export function makeSwarmScorer(input: {
         subscriber,
         generation,
       ).pipe(
-        Effect.catchCause(() => Effect.succeed<string | undefined>(undefined)),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.succeed<string | undefined>(undefined),
+        ),
         Effect.flatMap((digest) => Deferred.succeed(deferred, digest)),
         Effect.asVoid,
         Effect.ensuring(

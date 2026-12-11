@@ -169,6 +169,10 @@ func (s *session) setForwards(forwards []forward) []forwardAnswer {
 	}
 	held := s.deviceAddresses()
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
 	if s.forwards == nil {
 		s.forwards = make(map[forwardKey]*forwardListener)
 	}
@@ -196,6 +200,12 @@ func (s *session) setForwards(forwards []forward) []forwardAnswer {
 			continue
 		}
 		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			answer.Reason = "This tailnet session is closing."
+			answers = append(answers, answer)
+			continue
+		}
 		_, open := s.forwards[key]
 		s.mu.Unlock()
 		if !open {
@@ -207,14 +217,29 @@ func (s *session) setForwards(forwards []forward) []forwardAnswer {
 			}
 			opened := &forwardListener{spec: each, listener: listener, conns: make(map[net.Conn]struct{})}
 			s.mu.Lock()
-			s.forwards[key] = opened
-			s.mu.Unlock()
-			go opened.accept()
+			if s.closed || s.forwards == nil {
+				s.mu.Unlock()
+				opened.close()
+				answer.Reason = "This tailnet session is closing."
+				answers = append(answers, answer)
+				continue
+			}
+			if _, exists := s.forwards[key]; exists {
+				s.mu.Unlock()
+				opened.close()
+			} else {
+				s.forwards[key] = opened
+				s.mu.Unlock()
+				go opened.accept()
+			}
 		}
 		answer.Listening = true
 		answers = append(answers, answer)
 	}
-	logger.Printf("forwarding %d addresses on the tailnet to this computer's loopback", len(s.forwards))
+	s.mu.Lock()
+	forwardCount := len(s.forwards)
+	s.mu.Unlock()
+	logger.Printf("forwarding %d addresses on the tailnet to this computer's loopback", forwardCount)
 	return answers
 }
 

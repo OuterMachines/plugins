@@ -189,6 +189,7 @@ type Status =
       readonly kind: "up"
       readonly binary: string
       readonly endpoint: string
+      readonly rexVersion: string
     }
 
 type Up = Extract<Status, { readonly kind: "up" }>
@@ -240,10 +241,75 @@ const textResult = (text: string, isError = false): JsonObject => ({
   ...(isError ? { isError: true } : {}),
 })
 
+const MAX_CAPTURED_STREAM_BYTES = OUTPUT_KEPT * 4
+const MAX_SPECS_CACHE_ENTRIES = 256
+
+const trimLeadingUtf8Continuations = (bytes: Uint8Array): Uint8Array => {
+  let start = 0
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start += 1
+  return start === 0 ? bytes : bytes.subarray(start)
+}
+
+type TailBuffer = {
+  chunks: Array<Uint8Array>
+  keptBytes: number
+  totalBytes: number
+}
+
+const collectBoundedTail = <E, R>(
+  stream: Stream.Stream<Uint8Array, E, R>,
+  maxBytes: number,
+) =>
+  Stream.runFold(
+    stream,
+    (): TailBuffer => ({
+      chunks: [],
+      keptBytes: 0,
+      totalBytes: 0,
+    }),
+    (acc, chunk) => {
+      acc.totalBytes += chunk.byteLength
+      if (chunk.byteLength >= maxBytes) {
+        const tail = chunk.slice(chunk.byteLength - maxBytes)
+        acc.chunks = [tail]
+        acc.keptBytes = tail.byteLength
+        return acc
+      }
+      acc.chunks.push(chunk)
+      acc.keptBytes += chunk.byteLength
+      while (acc.keptBytes > maxBytes && acc.chunks.length > 0) {
+        const first = acc.chunks[0]!
+        const overflow = acc.keptBytes - maxBytes
+        if (first.byteLength <= overflow) {
+          acc.chunks.shift()
+          acc.keptBytes -= first.byteLength
+        } else {
+          acc.chunks[0] = first.subarray(overflow)
+          acc.keptBytes -= overflow
+        }
+      }
+      return acc
+    },
+  ).pipe(
+    Effect.map(({ chunks, keptBytes, totalBytes }) => {
+      const joined = new Uint8Array(keptBytes)
+      let offset = 0
+      for (const chunk of chunks) {
+        joined.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      const valid =
+        totalBytes > keptBytes ? trimLeadingUtf8Continuations(joined) : joined
+      return new TextDecoder().decode(valid)
+    }),
+  )
+
 const keptEnd = (text: string) => {
   const bytes = new TextEncoder().encode(text)
   if (bytes.length <= OUTPUT_KEPT) return text
-  const kept = new TextDecoder().decode(bytes.slice(bytes.length - OUTPUT_KEPT))
+  const kept = new TextDecoder().decode(
+    trimLeadingUtf8Continuations(bytes.slice(bytes.length - OUTPUT_KEPT)),
+  )
   return `[The first ${String(bytes.length - OUTPUT_KEPT)} bytes are left out; ${String(OUTPUT_KEPT)} remain. Read less, such as with trim and a narrower target.]\n${kept}`
 }
 
@@ -335,8 +401,8 @@ const program = Effect.gen(function* () {
         )
         const [stdout, stderr] = yield* Effect.all(
           [
-            Stream.mkString(Stream.decodeText(handle.stdout)),
-            Stream.mkString(Stream.decodeText(handle.stderr)),
+            collectBoundedTail(handle.stdout, MAX_CAPTURED_STREAM_BYTES),
+            collectBoundedTail(handle.stderr, MAX_CAPTURED_STREAM_BYTES),
           ],
           { concurrency: "unbounded" },
         )
@@ -432,6 +498,7 @@ const program = Effect.gen(function* () {
       kind: "up",
       binary: binary.value,
       endpoint: status.value.endpoint,
+      rexVersion: status.value.rex_version,
     } satisfies Status
   })
 
@@ -460,14 +527,30 @@ const program = Effect.gen(function* () {
     })
 
   const specs = new Map<string, CommandSpec>()
+  let specsVersion = ""
   const specOf = (up: Up) => (words: ReadonlyArray<string>) =>
     Effect.gen(function* () {
-      const key = `${up.binary}\u0000${words.join(" ")}`
+      const versionKey = `${up.binary}\u0000${up.rexVersion}`
+      if (specsVersion !== versionKey) {
+        specs.clear()
+        specsVersion = versionKey
+      }
+      const key = `${versionKey}\u0000${words.join(" ")}`
       const kept = specs.get(key)
       if (kept !== undefined) return kept
-      const ran = yield* run(up.binary, [...words, "--help"], {})
+      const ran = yield* run(up.binary, [...words, "--help"], {}).pipe(
+        Effect.timeoutOrElse({
+          duration: Duration.seconds(5),
+          orElse: () =>
+            Effect.succeed({ stdout: "", stderr: "", exitCode: -1 }),
+        }),
+      )
       if (ran.exitCode !== 0) return undefined
       const spec = parseHelp(ran.stdout)
+      if (specs.size >= MAX_SPECS_CACHE_ENTRIES) {
+        const oldest = specs.keys().next().value
+        if (oldest !== undefined) specs.delete(oldest)
+      }
       specs.set(key, spec)
       return spec
     })
@@ -485,9 +568,11 @@ const program = Effect.gen(function* () {
   const keepHeld = (next: Record<string, HeldSession>) =>
     Ref.set(held, next).pipe(
       Effect.andThen(
-        fs
-          .writeFileString(sessionsFile, JSON.stringify(next))
-          .pipe(Effect.ignore),
+        Effect.gen(function* () {
+          const tmp = `${sessionsFile}.tmp.${String(process.pid)}.${String(Date.now())}`
+          yield* fs.writeFileString(tmp, JSON.stringify(next))
+          yield* fs.rename(tmp, sessionsFile)
+        }).pipe(Effect.ignore),
       ),
     )
   const ownLock = yield* Semaphore.make(1)
@@ -595,34 +680,43 @@ const program = Effect.gen(function* () {
     }).pipe(Effect.orElseSucceed(() => undefined))
 
   const inspectIn = (up: Up, own: Option.Option<Own>, target: Target) =>
-    rexAt(
-      up,
-      [
-        "block",
-        "inspect",
-        ...(target.session === undefined
-          ? []
-          : [`--session=${target.session}`]),
-        ...(target.window === undefined ? [] : [`--window=${target.window}`]),
-        "--json",
-        ...(target.block === undefined ? [] : ["--", target.block]),
-      ],
-      anchorOf(own),
-    ).pipe(
-      Effect.map((ran) => {
-        const found =
-          ran.exitCode === 0 ? decodeBlockInspect(ran.stdout) : Option.none()
-        return Option.isSome(found)
-          ? { found: found.value, why: "" }
-          : { found: undefined, why: why(ran) }
-      }),
-      Effect.orElseSucceed(
-        (): Inspection => ({
+    Option.isNone(own) && target.session === undefined
+      ? Effect.succeed<Inspection>({
           found: undefined,
-          why: "rex could not run",
-        }),
-      ),
-    )
+          why: "this Task has no Rex session yet",
+        })
+      : rexAt(
+          up,
+          [
+            "block",
+            "inspect",
+            ...(target.session === undefined
+              ? []
+              : [`--session=${target.session}`]),
+            ...(target.window === undefined
+              ? []
+              : [`--window=${target.window}`]),
+            "--json",
+            ...(target.block === undefined ? [] : ["--", target.block]),
+          ],
+          anchorOf(own),
+        ).pipe(
+          Effect.map((ran) => {
+            const found =
+              ran.exitCode === 0
+                ? decodeBlockInspect(ran.stdout)
+                : Option.none()
+            return Option.isSome(found)
+              ? { found: found.value, why: "" }
+              : { found: undefined, why: why(ran) }
+          }),
+          Effect.orElseSucceed(
+            (): Inspection => ({
+              found: undefined,
+              why: "rex could not run",
+            }),
+          ),
+        )
 
   const labelOf = (up: Up, args: ReadonlyArray<string>) =>
     rexAt(up, args, undefined).pipe(
@@ -726,30 +820,36 @@ const program = Effect.gen(function* () {
     window: string,
     session: string | undefined,
   ) =>
-    rexAt(
-      up,
-      [
-        "window",
-        "inspect",
-        ...(session === undefined ? [] : [`--session=${session}`]),
-        "--json",
-        "--",
-        window,
-      ],
-      anchorOf(own),
-    ).pipe(
-      Effect.flatMap((ran) => {
-        const found =
-          ran.exitCode === 0 ? decodeWindow(ran.stdout) : Option.none()
-        if (Option.isNone(found))
-          return Effect.succeed(unfound("tab", window, why(ran)))
-        const label = found.value.label ?? window
-        return sessionWords(up, own, found.value.session_id).pipe(
-          Effect.map((whose) => `the ${shown(label)} tab of ${whose}`),
+    Option.isNone(own) && session === undefined
+      ? Effect.succeed(
+          unfound("tab", window, "this Task has no Rex session yet"),
         )
-      }),
-      Effect.orElseSucceed(() => unfound("tab", window, "rex could not run")),
-    )
+      : rexAt(
+          up,
+          [
+            "window",
+            "inspect",
+            ...(session === undefined ? [] : [`--session=${session}`]),
+            "--json",
+            "--",
+            window,
+          ],
+          anchorOf(own),
+        ).pipe(
+          Effect.flatMap((ran) => {
+            const found =
+              ran.exitCode === 0 ? decodeWindow(ran.stdout) : Option.none()
+            if (Option.isNone(found))
+              return Effect.succeed(unfound("tab", window, why(ran)))
+            const label = found.value.label ?? window
+            return sessionWords(up, own, found.value.session_id).pipe(
+              Effect.map((whose) => `the ${shown(label)} tab of ${whose}`),
+            )
+          }),
+          Effect.orElseSucceed(() =>
+            unfound("tab", window, "rex could not run"),
+          ),
+        )
 
   const placeWords = (up: Up, own: Option.Option<Own>, target: Target) =>
     target.block !== undefined
@@ -1005,7 +1105,7 @@ const program = Effect.gen(function* () {
     const text = [
       ...notes,
       keptEnd(ran.stdout.trimEnd()),
-      ran.stderr.trim(),
+      keptEnd(ran.stderr.trim()),
       ran.exitCode === 0 ? "" : `rex exited ${String(ran.exitCode)}.`,
     ]
       .filter((part) => part.length > 0)

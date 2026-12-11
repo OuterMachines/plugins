@@ -37,7 +37,6 @@ function placeCall(
       toolCallId: `codex-place-files:${crypto.randomUUID()}`,
       toolName: CODEX_PLACE_FILES_TOOL,
       operation,
-      context: true,
     }),
   ).pipe(
     Effect.map((result) => (result.ok ? result.answer : undefined)),

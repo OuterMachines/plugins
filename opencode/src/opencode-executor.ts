@@ -64,7 +64,6 @@ import {
   Schema,
   Scope,
 } from "effect"
-import { FileSystem } from "effect/FileSystem"
 import { Path } from "effect/Path"
 
 const OPENCODE_PROCESSOR_VERSION = "0.10.0"
@@ -313,7 +312,7 @@ function promptFiles(
 ): ReadonlyArray<OpenCodePromptFile> {
   return (parts ?? []).flatMap((part) => {
     if (part.type === "input_image") return [{ uri: part.imageUrl }]
-    if (part.type === "file" && part.mime.startsWith("image/")) {
+    if (part.type === "file") {
       const location = (part.hostUrl ?? part.url).trim()
       if (!location) return []
       return [
@@ -326,41 +325,19 @@ function promptFiles(
   })
 }
 
-const OPENCODE_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-])
-const OPENCODE_IMAGE_MAXIMUM_BYTES = 5 * 1024 * 1024
-
-function openCodeMessageImages(
+function openCodeMessageMedia(
   files: ReadonlyArray<ProcessorMessageFile>,
   primaryDir: string,
   log: (message: string) => void,
 ) {
   return Effect.gen(function* () {
-    const fileSystem = yield* FileSystem
     const path = yield* Path
-    const images: Array<OpenCodePromptFile> = []
-    for (const file of files) {
-      if (!OPENCODE_IMAGE_MEDIA_TYPES.has(file.mediaType)) continue
-      const location = path.resolve(primaryDir, file.path)
-      const uri = yield* path.toFileUrl(location).pipe(Effect.option)
-      const info = yield* fileSystem.stat(location).pipe(Effect.option)
-      if (
-        Option.isNone(uri) ||
-        Option.isNone(info) ||
-        info.value.type !== "File"
-      )
-        log(`OpenCode was not given ${file.path}: it is not in the folder.`)
-      else if (Number(info.value.size) > OPENCODE_IMAGE_MAXIMUM_BYTES)
-        log(
-          `OpenCode was only told the path of ${file.path}: it is larger than an image OpenCode sends.`,
-        )
-      else images.push({ uri: uri.value.href })
+    const media: Array<OpenCodePromptFile> = []
+    for (const item of yield* Executor.messageMedia(files, primaryDir, log)) {
+      const uri = yield* path.toFileUrl(item.path).pipe(Effect.option)
+      if (Option.isSome(uri)) media.push({ uri: uri.value.href })
     }
-    return images
+    return media
   })
 }
 
@@ -381,6 +358,16 @@ function lose(session: OpenCodeSession, message: string) {
     Deferred.doneUnsafe(
       session.turn.ended,
       Effect.succeed({ kind: "failed", message }),
+    )
+  if (session.compacting !== undefined)
+    Deferred.doneUnsafe(
+      session.compacting,
+      Effect.fail(
+        new ExecutorRefusal({
+          code: EXECUTOR_HOST_LOST,
+          message: `OpenCode's server this session ran in was lost, so the session resumes in a new one: ${session.lost}`,
+        }),
+      ),
     )
 }
 
@@ -1041,7 +1028,7 @@ function runTurn(
       const sent = yield* Effect.gen(function* () {
         const files = [
           ...promptFiles(input.parts),
-          ...(yield* openCodeMessageImages(
+          ...(yield* openCodeMessageMedia(
             input.files ?? [],
             session.primaryDir,
             session.ports.log,
@@ -1081,7 +1068,7 @@ function steerTurn(session: OpenCodeSession, steer: ExecutorSteer) {
   return Effect.gen(function* () {
     const turn = session.turn
     if (turn === undefined || turn.canceled) return false
-    const files = yield* openCodeMessageImages(
+    const files = yield* openCodeMessageMedia(
       steer.files ?? [],
       session.primaryDir,
       session.ports.log,
@@ -1183,6 +1170,12 @@ export function makeOpenCodeExecutor() {
         (message) => Effect.sync(() => ports.log(message)),
       ).pipe(Effect.provide(openCodeLayer), Effect.runPromise)
   return Executor.make<OpenCodeSession>({
+    messageMediaTypes: [
+      ...Executor.imageMediaTypes,
+      "audio/*",
+      "video/*",
+      "application/pdf",
+    ],
     modelEndpointAdapters: [
       anthropicModelEndpointAdapter,
       openAiModelEndpointAdapter,
@@ -1220,6 +1213,7 @@ export function makeOpenCodeExecutor() {
           )?.data.id
           return yield* Deferred.await(pending)
         }).pipe(
+          Effect.onInterrupt(() => stopCompacting(session).pipe(Effect.ignore)),
           Effect.timeout("120 seconds"),
           Effect.ensuring(
             Effect.sync(() => {
@@ -1232,6 +1226,7 @@ export function makeOpenCodeExecutor() {
     turn: (session, input, emit) =>
       runTurn(session, input, emit).pipe(
         Effect.catchCause((cause) => {
+          if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
           const failure = Cause.squash(cause)
           return failure instanceof ExecutorRefusal
             ? Effect.fail(failure)

@@ -103,9 +103,13 @@ function readJsonFile<S extends Schema.Decoder<unknown>>(
   }
 }
 
+const MAX_PENDING_PAIRINGS = 32
+
 function writeJsonFile(filePath: string, value: Schema.Json): void {
   ensureDirectory(path.dirname(filePath))
-  fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8")
+  const tempPath = `${filePath}.tmp.${process.pid}.${Date.now()}`
+  fs.writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8")
+  fs.renameSync(tempPath, filePath)
 }
 
 export function getTelegramPluginFiles(userDataDir: string) {
@@ -205,7 +209,11 @@ export function upsertPendingTelegramPairing(input: {
     expiresAt: new Date(now.getTime() + PAIRING_TTL_MS).toISOString(),
   }
   pairings.push(nextPairing)
-  writePendingTelegramPairings(input.userDataDir, pairings)
+  const bounded =
+    pairings.length > MAX_PENDING_PAIRINGS
+      ? pairings.slice(-MAX_PENDING_PAIRINGS)
+      : pairings
+  writePendingTelegramPairings(input.userDataDir, bounded)
   return nextPairing
 }
 

@@ -525,7 +525,7 @@ export function makeCursorAgentHost(input: {
           apiKey: command.apiKey,
         }
       }
-      const compressing = command.text.trim() === "/compress"
+      const compressing = command.compress === true
       const unheld = unheldPrompt ?? configured.systemPrompt
       const text = compressing
         ? "/compress"

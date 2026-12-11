@@ -246,19 +246,12 @@ const UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 const mimeTypeOf = (name: string) =>
   Bun.file(name).type.split(";")[0] || "application/octet-stream"
 
-const readHere = async (path: string) => {
-  const file = Bun.file(path)
-  if (file.size > UPLOAD_MAX_BYTES) return file.size
-  return Buffer.from(await file.bytes())
-}
-
 const uploadFiles = (call: BrowserCall, paths: ReadonlyArray<string>) =>
   attempt(async () => {
     const files = await Promise.all(
       paths.map(async (path) => {
-        const here = await readHere(path).catch(() => undefined)
-        const buffer = here === undefined ? await call.readTaskFile(path) : here
-        if (typeof buffer === "number" || buffer.byteLength > UPLOAD_MAX_BYTES)
+        const buffer = await call.readTaskFile(path)
+        if (buffer.byteLength > UPLOAD_MAX_BYTES)
           throw new BrowserToolError({
             message: `${path} is over ${UPLOAD_MAX_BYTES / 1024 / 1024} MiB, so nothing was uploaded.`,
           })
@@ -556,21 +549,29 @@ export const browserTools: ReadonlyArray<BrowserTool> = [
           })
         if (tab.dialog !== undefined)
           return yield* new BrowserToolError({ message: dialogLine(tab) ?? "" })
-        const recording = yield* attempt(() =>
-          startRecording(tab.page, browsers.recordingContext(call)),
+        const recording = yield* Effect.uninterruptibleMask((restore) =>
+          Effect.gen(function* () {
+            const started = yield* restore(
+              attempt(() =>
+                startRecording(tab.page, browsers.recordingContext(call)),
+              ),
+            ).pipe(Effect.onInterrupt(() => Effect.void))
+            if (
+              tab.recording !== undefined ||
+              !browsers.tabsOf(call.taskId).includes(tab)
+            ) {
+              yield* attempt(() => stopRecording(started, false)).pipe(
+                Effect.ignore,
+              )
+              return yield* new BrowserToolError({
+                message: `${tab.id} changed while the recording started, so it was not started.`,
+              })
+            }
+            tab.recording = started
+            return started
+          }),
         )
-        if (
-          tab.recording !== undefined ||
-          !browsers.tabsOf(call.taskId).includes(tab)
-        ) {
-          yield* attempt(() => stopRecording(recording, false)).pipe(
-            Effect.ignore,
-          )
-          return yield* new BrowserToolError({
-            message: `${tab.id} changed while the recording started, so it was not started.`,
-          })
-        }
-        tab.recording = recording
+        void recording
         return text(
           `Recording ${tab.id} (${tab.page.url()}). Stop it with browser_recording_stop to keep the video.`,
         )

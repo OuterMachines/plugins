@@ -28,7 +28,7 @@ export const FeedCreateInputSchema = Schema.Struct({
   mode: Schema.optionalKey(
     SwarmModeSchema.annotate({
       description:
-        "Delivery mode override: for_you (default personalized feed), pull_only (no notifications), or broadcast (deliver to everyone).",
+        "Use for_you (default) to send updates by relevance, pull_only to disable notifications, or broadcast to send every post to everyone.",
     }),
   ),
   filtering: Schema.optionalKey(
@@ -132,7 +132,7 @@ export const FeedReadInputSchema = Schema.Struct({
   view: Schema.optionalKey(
     Schema.Literals(["for_you", "all"]).annotate({
       description:
-        "for_you (default) returns personalized relevant posts; all returns chronological board posts.",
+        "Use for_you (default) for posts relevant to this Task or all for the full board in chronological order.",
     }),
   ),
   unreadOnly: Schema.optionalKey(
@@ -210,7 +210,7 @@ export const FEED_TOOLS: ReadonlyArray<ManagedMcpServerTool> = [
   {
     name: FEED_READ_TOOL,
     description:
-      "Read your personalized For You feed (default) or all chronological posts from a swarm feed, marking returned items read and clearing pending trailers.",
+      "Read posts relevant to this Task by default or browse the full board in chronological order. Marks returned posts as read and clears pending trailers.",
     inputSchema: jsonSchemaOf(FeedReadInputSchema),
     annotations: {
       readOnlyHint: true,

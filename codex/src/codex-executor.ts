@@ -432,60 +432,49 @@ type CodexSavedThread = {
 
 const codexLayer = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer)
 
-const CODEX_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-])
-const CODEX_IMAGE_MAXIMUM_BYTES = 5 * 1024 * 1024
+const codexAudioTypes = [
+  "audio/wav",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/webm",
+  "audio/ogg",
+]
 
-function codexMessageImages(
+function codexLocalMedia(mediaType: string, path: string): JsonRecord[] {
+  if (!path) return []
+  if (codexAudioTypes.includes(mediaType)) return [{ type: "localAudio", path }]
+  return Executor.imageMediaTypes.some((type) => type === mediaType)
+    ? [{ type: "localImage", path }]
+    : []
+}
+
+function codexMessageMedia(
   files: ReadonlyArray<ProcessorMessageFile>,
   primaryDir: string,
   log: (message: string) => void,
-): Effect.Effect<ReadonlyArray<JsonRecord>, never, FileSystem | Path> {
-  return Effect.gen(function* () {
-    const fileSystem = yield* FileSystem
-    const pathApi = yield* Path
-    const images: Array<JsonRecord> = []
-    for (const file of files) {
-      if (!CODEX_IMAGE_MEDIA_TYPES.has(file.mediaType)) continue
-      const path = pathApi.resolve(primaryDir, file.path)
-      const info = yield* fileSystem.stat(path).pipe(Effect.option)
-      if (Option.isNone(info) || info.value.type !== "File")
-        log(`Codex was not given ${file.path}: it is not in the folder.`)
-      else if (Number(info.value.size) > CODEX_IMAGE_MAXIMUM_BYTES)
-        log(
-          `Codex was only told the path of ${file.path}: it is larger than an image Codex sends.`,
-        )
-      else images.push({ type: "localImage", path })
-    }
-    return images
-  })
+) {
+  return Executor.messageMedia(files, primaryDir, log).pipe(
+    Effect.map((media) =>
+      media.flatMap(({ file, path }) => codexLocalMedia(file.mediaType, path)),
+    ),
+  )
 }
 
 function codexTurnInput(
   prompt: string,
   promptParts: ReadonlyArray<ProcessorUserMessagePart> | undefined,
-  messageImages: ReadonlyArray<JsonRecord> = [],
+  media: ReadonlyArray<JsonRecord>,
 ): ReadonlyArray<JsonRecord> {
-  const images = (promptParts ?? []).flatMap((part): JsonRecord[] => {
+  const parts = (promptParts ?? []).flatMap((part): JsonRecord[] => {
     if (part.type === "input_image")
       return [{ type: "image", url: part.imageUrl }]
-    if (part.type === "file" && part.mime.startsWith("image/")) {
-      const path = (part.hostUrl ?? part.url).trim()
-      return path ? [{ type: "localImage", path }] : []
-    }
+    if (part.type === "file")
+      return codexLocalMedia(part.mime, (part.hostUrl ?? part.url).trim())
     if (part.type === "mention")
       return [{ type: "mention", name: part.name, path: part.path }]
     return []
   })
-  return [
-    { type: "text", text: prompt, text_elements: [] },
-    ...images,
-    ...messageImages,
-  ]
+  return [{ type: "text", text: prompt, text_elements: [] }, ...parts, ...media]
 }
 
 const CODEX_NATIVE_ITEM_TYPES = new Set([
@@ -899,6 +888,23 @@ function routeRequest(
     : route.answer(request)
 }
 
+function codexAudioModel(configuration: ExecutorHostConfiguration) {
+  const model = configuration.model
+  if (
+    !model ||
+    !codexAudioTypes.some((mime) =>
+      Executor.acceptsMediaType(model.input, mime),
+    )
+  )
+    return undefined
+  return {
+    slug: model.id,
+    images: Executor.imageMediaTypes.some((mime) =>
+      Executor.acceptsMediaType(model.input, mime),
+    ),
+  }
+}
+
 function codexHostKey(
   configuration: ExecutorHostConfiguration,
   runtimePacks: ProcessorHarnessRuntimePacks,
@@ -917,6 +923,7 @@ function codexHostKey(
       source: resolution.source,
       executorClass: configuration.executorClass,
       offersTools: configuration.offersTools,
+      audioModel: codexAudioModel(configuration) ?? null,
       authMode:
         route === undefined
           ? null
@@ -1033,6 +1040,7 @@ function startCodexHost(
         runtimePacks: ports.runtimePacks,
         spawn,
         folder: ports.folder,
+        audioModel: codexAudioModel(configuration),
         offersTools: configuration.offersTools,
       }).pipe(
         Effect.mapError((cause) =>
@@ -1287,6 +1295,7 @@ function openSessionPlaces(input: {
   readonly host: CodexHost
   readonly ports: ExecutorPorts
   readonly thread: () => string | undefined
+  readonly ownsThread: (threadId: string) => boolean
   readonly placed: CodexSessionPlaces
   readonly scope: Scope.Closeable
   readonly hostingPlaces: ReadonlyArray<string> | undefined
@@ -1297,6 +1306,7 @@ function openSessionPlaces(input: {
       folderNames: input.folderNames,
       ports: input.ports,
       thread: input.thread,
+      ownsThread: input.ownsThread,
       judge: codexPlaceJudge(input.ports),
       directory: input.host.placeDirectory,
       ...(input.hostingPlaces === undefined
@@ -1716,14 +1726,14 @@ function codexThreadSettings(
 function codexTurnStart(
   session: CodexSession,
   input: ExecutorTurnInput,
-  images: ReadonlyArray<JsonRecord>,
+  media: ReadonlyArray<JsonRecord>,
   environments: ReadonlyArray<CodexThreadEnvironment> | undefined,
 ): CodexTurnStart {
   const threadSettings = codexThreadSettings(session, input)
   const settings = JSON.stringify(threadSettings)
   const turn = {
     threadId: session.threadId,
-    input: codexTurnInput(input.text, input.parts, images),
+    input: codexTurnInput(input.text, input.parts, media),
     clientUserMessageId: codexTurnMessageId(input.turnId),
     ...(environments === undefined ? {} : { environments }),
   }
@@ -1942,6 +1952,14 @@ function runCodexTurn(
           host,
           ports: session.ports,
           thread: () => session.threadId,
+          ownsThread: (threadId) => {
+            if (session.threadId === undefined) return false
+            if (threadId === session.threadId) return true
+            const ownRoute = host.routes.get(session.threadId)
+            return (
+              ownRoute !== undefined && host.routes.get(threadId) === ownRoute
+            )
+          },
           placed: session.places,
           scope: session.scope,
           hostingPlaces: configuration.hostingPlaces,
@@ -1958,7 +1976,7 @@ function runCodexTurn(
       if (primary !== undefined) taskPlaces?.listAhead(primary)
       if (openedBefore && primary !== undefined && taskPlaces !== undefined)
         yield* taskPlaces.reach(primary)
-      const images = yield* codexMessageImages(
+      const media = yield* codexMessageMedia(
         input.files ?? [],
         configuration.workspace.primaryDir,
         session.ports.log,
@@ -1968,7 +1986,7 @@ function runCodexTurn(
           environmentId: place.id,
           cwd: place.cwd,
         })) ?? []
-      const start = codexTurnStart(session, input, images, environments)
+      const start = codexTurnStart(session, input, media, environments)
       const starting = holdSessionPlaces(host, session.places).pipe(
         Effect.andThen(host.connection.request("turn/start", start.params)),
       )
@@ -2035,7 +2053,7 @@ function steerCodexTurn(session: CodexSession, steer: ExecutorSteer) {
     if (!turn || turn.canceled) return false
     const turnId = yield* Deferred.await(turn.started)
     if (!turnId) return false
-    const images = yield* codexMessageImages(
+    const media = yield* codexMessageMedia(
       steer.files ?? [],
       session.configuration.workspace.primaryDir,
       session.ports.log,
@@ -2052,7 +2070,7 @@ function steerCodexTurn(session: CodexSession, steer: ExecutorSteer) {
         expectedTurnId: turnId,
         input: [
           { type: "text", text: steer.text, text_elements: [] },
-          ...images,
+          ...media,
         ],
       })
       .pipe(
@@ -2126,6 +2144,7 @@ export function makeCodexExecutor(
         ),
       )
   return Executor.make<CodexSession, CodexHost>({
+    messageMediaTypes: [...Executor.imageMediaTypes, ...codexAudioTypes],
     modelEndpointAdapters: [openAiModelEndpointAdapter],
     id: CODEX_PROCESSOR_ID,
     name: "Codex",
@@ -2187,7 +2206,22 @@ export function makeCodexExecutor(
           return yield* session.host.connection
             .request("thread/compact/start", { threadId: session.threadId })
             .pipe(
-              Effect.andThen(Deferred.await(pending)),
+              Effect.andThen(
+                Effect.raceFirst(
+                  Deferred.await(pending),
+                  Effect.promise(() => session.host.connection.exited).pipe(
+                    Effect.flatMap(() =>
+                      Effect.fail(
+                        new ExecutorRefusal({
+                          code: EXECUTOR_HOST_LOST,
+                          message:
+                            "The Codex process this session ran in ended, so the session resumes in a new one.",
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Effect.timeout("120 seconds"),
               Effect.ensuring(
                 Effect.sync(() => {

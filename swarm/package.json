@@ -3,7 +3,7 @@
   "version": "0.10.0",
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Personalized For You coordination feeds for multi-agent swarms: automatic child handle inheritance, async relevance scoring, passive file awareness, catch-up context, and coalesced trailers.",
+  "description": "Agents post findings, decisions, and blockers to a shared board. New agents automatically catch up on updates relevant to their work.",
   "imports": {
     "#swarm/*": "./src/*.ts"
   },

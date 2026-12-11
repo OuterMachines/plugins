@@ -41,7 +41,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.337"
+    "@anthropic-ai/claude-agent-sdk": "0.3.341"
   },
   "outerPlugin": true
 }

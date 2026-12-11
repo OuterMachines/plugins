@@ -194,6 +194,8 @@ export async function outerOpenCodeSetup(
     if (!response.ok) throw new Error(await response.text())
     return response.json()
   }
+  const { AsyncLocalStorage } = await import("node:async_hooks")
+  const scriptContext = new AsyncLocalStorage<string>()
   const scripts = new Map<string, number>()
   const assigned = new WeakMap<object, string>()
   const callId = (tool: string, id: string) => {
@@ -202,31 +204,63 @@ export async function outerOpenCodeSetup(
     scripts.set(id, nested + 1)
     return id + ":" + String(nested + 1)
   }
-  const ownOrigins = new Set([
-    new URL(options.bridge).origin,
-    new URL(options.modelEndpoint).origin,
-  ])
+  const bridgeOrigin = new URL(options.bridge).origin
+  const ownOrigins = new Set([new URL(options.modelEndpoint).origin])
+  const MAX_SCRIPT_REDIRECTS = 5
   const scriptFetch = async (
     input: string | URL | Request,
     init?: RequestInit,
   ): Promise<Response> => {
-    const script = scripts.keys().next().value
-    const request = new Request(input, init)
-    if (script === undefined || ownOrigins.has(new URL(request.url).origin))
+    const script = scriptContext.getStore() ?? scripts.keys().next().value
+    let request = new Request(input, init)
+    const initialOrigin = new URL(request.url).origin
+    if (script === undefined) {
+      if (ownOrigins.has(initialOrigin)) return rawFetch(request)
       return rawFetch(request)
-    const id = callId("webfetch", script)
-    const answer = await post("/before", {
-      tool: "webfetch",
-      callId: id,
-      input: { url: request.url, method: request.method },
-    })
-    if (answer.allowed !== true)
-      throw new Error(answer.message ?? "Outer refused this request.")
-    try {
-      return await rawFetch(request)
-    } finally {
-      await post("/after", { callId: id })
     }
+    if (initialOrigin === bridgeOrigin || ownOrigins.has(initialOrigin)) {
+      throw new Error("Outer refused a script request to an internal origin.")
+    }
+    for (let hop = 0; hop <= MAX_SCRIPT_REDIRECTS; hop += 1) {
+      const targetUrl = new URL(request.url)
+      if (
+        (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:") ||
+        targetUrl.origin === bridgeOrigin ||
+        ownOrigins.has(targetUrl.origin)
+      ) {
+        throw new Error("Outer refused a script request to a disallowed URL.")
+      }
+      const id = callId("webfetch", script)
+      const answer = await post("/before", {
+        tool: "webfetch",
+        callId: id,
+        input: { url: request.url, method: request.method },
+      })
+      if (answer.allowed !== true)
+        throw new Error(answer.message ?? "Outer refused this request.")
+      let response: Response
+      try {
+        response = await rawFetch(new Request(request, { redirect: "manual" }))
+      } finally {
+        await post("/after", { callId: id })
+      }
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location")
+        if (location === null || hop === MAX_SCRIPT_REDIRECTS) {
+          throw new Error("Outer refused an unfollowable redirect.")
+        }
+        const nextUrl = new URL(location, request.url)
+        request = new Request(nextUrl.toString(), {
+          method:
+            response.status === 307 || response.status === 308
+              ? request.method
+              : "GET",
+        })
+        continue
+      }
+      return response
+    }
+    throw new Error("Outer refused too many redirects.")
   }
   globalThis.fetch = Object.assign(scriptFetch, rawFetch)
   const outer = new Set(options.outerTools)
@@ -250,6 +284,12 @@ export async function outerOpenCodeSetup(
     const borrowed = tools.get("shell")?.input?.fields?.workdir
     for (const tool of tools.list())
       if (!keep.has(tool.id)) tools.remove(tool.id)
+    tools.update("execute", (tool) => {
+      const native = tool.execute
+      if (native === undefined) return
+      tool.execute = async (given, context) =>
+        await scriptContext.run(context.id, () => native(given, context))
+    })
     if (borrowed === undefined) return
     const place = borrowed.annotate({
       description: options.placeDescription,

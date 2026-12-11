@@ -360,6 +360,7 @@ export class SlackServerApp extends EffectContext.Service<
       const pendingElicitations = new Map<string, PendingSlackElicitation>()
       const permissionBots = new Map<string, string>()
       const disabledDraftRunIds = new Set<string>()
+      const activeIntervals = new Set<ReturnType<typeof setInterval>>()
 
       const readAccessState = () => readSlackAccessState(config.accessFilePath)
 
@@ -375,7 +376,13 @@ export class SlackServerApp extends EffectContext.Service<
 
         const rememberThread = (ref: SlackThreadRef) =>
           Effect.sync(() => {
-            if (ref.threadTs) knownThreads.set(threadKey(ref), true)
+            if (ref.threadTs) {
+              knownThreads.set(threadKey(ref), true)
+              if (knownThreads.size > 1024) {
+                const oldest = knownThreads.keys().next().value
+                if (oldest !== undefined) knownThreads.delete(oldest)
+              }
+            }
           })
 
         const appIsInThread = (ref: Required<SlackThreadRef>) =>
@@ -636,7 +643,8 @@ export class SlackServerApp extends EffectContext.Service<
             if (!match) return false
             const [, requestId = "", optionIndexRaw = ""] = match
             const pending = pendingPermissions.get(requestId)
-            if (!pending) return false
+            if (!pending || permissionBots.get(requestId) !== client.botUserId)
+              return false
             if (pending.channelId !== input.ref.channelId) {
               yield* replyInThread(
                 input.ref,
@@ -687,7 +695,11 @@ export class SlackServerApp extends EffectContext.Service<
               const [, decisionRaw = "", token = ""] = decisionMatch
               const decision = decisionRaw.toLowerCase()
               const pending = pendingElicitations.get(token)
-              if (!pending) return false
+              if (
+                !pending ||
+                permissionBots.get(pending.requestId) !== client.botUserId
+              )
+                return false
               if (pending.channelId !== input.ref.channelId) {
                 yield* replyInThread(
                   input.ref,
@@ -737,12 +749,20 @@ export class SlackServerApp extends EffectContext.Service<
             if (!valueMatch) return false
             const [, token = "", rawValue = ""] = valueMatch
             const pending = pendingElicitations.get(token)
-            if (!pending) return false
+            if (
+              !pending ||
+              permissionBots.get(pending.requestId) !== client.botUserId
+            )
+              return false
             if (pending.channelId !== input.ref.channelId) {
               yield* replyInThread(
                 input.ref,
                 "This channel cannot answer that request.",
               )
+              return true
+            }
+            if (!readAccessState().pairedDmUserIds.includes(input.user)) {
+              yield* replyInThread(input.ref, NOT_YOURS_TO_ANSWER)
               return true
             }
             const field = pending.fields[pending.fieldIndex]
@@ -831,6 +851,12 @@ export class SlackServerApp extends EffectContext.Service<
                 })
               const targetChannelId =
                 yield* state.getPermissionTargetChannelId(requestId)
+              if (
+                permissionBots.get(requestId) !== undefined &&
+                permissionBots.get(requestId) !== client.botUserId
+              ) {
+                continue
+              }
               if (targetChannelId && channelId !== targetChannelId) {
                 yield* reply("This channel cannot answer that request.")
                 continue
@@ -1017,14 +1043,14 @@ export class SlackServerApp extends EffectContext.Service<
             const text = yield* plainText(rawText)
 
             if (
-              (yield* handlePermissionMessage({ ref, user, text })) ||
-              (yield* handleElicitationMessage({ ref, user, text }))
+              chatType === "direct" &&
+              (yield* maybeSendPairingInstructions(event))
             )
               return
 
             if (
-              chatType === "direct" &&
-              (yield* maybeSendPairingInstructions(event))
+              (yield* handlePermissionMessage({ ref, user, text })) ||
+              (yield* handleElicitationMessage({ ref, user, text }))
             )
               return
 
@@ -1227,6 +1253,7 @@ export class SlackServerApp extends EffectContext.Service<
           void Effect.runPromise(retry.retryPending)
         }, CHANNEL_MESSAGE_RETRY_EVERY_MS)
         retrying.unref?.()
+        activeIntervals.add(retrying)
 
         const uploadAttachment = (input: {
           readonly ref: SlackThreadRef
@@ -1360,9 +1387,15 @@ export class SlackServerApp extends EffectContext.Service<
                 ),
               )
             const bytes = yield* api.download(url)
-            const fileName = path.basename(file.name || `${file.id}.bin`)
+            const fileName = buildSlackAttachmentStorageName({
+              messageId: args.attachmentId,
+              index: 0,
+              fileName: file.name || `${file.id}.bin`,
+              contentType: file.mimetype,
+            })
             const outputPath = path.join(config.downloadDir, fileName)
             yield* Effect.sync(() => {
+              fs.mkdirSync(path.dirname(outputPath), { recursive: true })
               fs.writeFileSync(outputPath, bytes)
             })
             return {
@@ -1654,11 +1687,8 @@ export class SlackServerApp extends EffectContext.Service<
             properties: {
               chatJid: { type: "string" },
               text: { type: "string" },
-              attachmentPath: { type: "string" },
-              attachmentMimeType: { type: "string" },
-              attachmentFileName: { type: "string" },
             },
-            required: ["chatJid"],
+            required: ["chatJid", "text"],
             additionalProperties: false,
           },
         },
@@ -1760,6 +1790,13 @@ export class SlackServerApp extends EffectContext.Service<
         chatJid: string,
         run: (runtime: ReturnType<typeof botRuntime>) => Effect.Effect<A, E>,
       ) => runtimeForJid(chatJid).pipe(Effect.flatMap(run))
+
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const timer of activeIntervals) clearInterval(timer)
+          activeIntervals.clear()
+        }),
+      )
 
       return SlackServerApp.of({
         start: () =>
@@ -1869,19 +1906,6 @@ export class SlackServerApp extends EffectContext.Service<
                         chatJid: toolArgumentText(args.chatJid),
                         text: Predicate.isString(args.text)
                           ? args.text
-                          : undefined,
-                        attachmentPath: Predicate.isString(args.attachmentPath)
-                          ? args.attachmentPath
-                          : undefined,
-                        attachmentMimeType: Predicate.isString(
-                          args.attachmentMimeType,
-                        )
-                          ? args.attachmentMimeType
-                          : undefined,
-                        attachmentFileName: Predicate.isString(
-                          args.attachmentFileName,
-                        )
-                          ? args.attachmentFileName
                           : undefined,
                       }),
                     ),

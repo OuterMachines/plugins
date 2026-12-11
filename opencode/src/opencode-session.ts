@@ -36,6 +36,11 @@ const ModelSchema = Schema.Struct({
   id: Schema.String,
   providerID: Schema.String,
   name: Schema.optional(Schema.String),
+  capabilities: Schema.optional(
+    Schema.Struct({
+      input: Schema.optional(Schema.Array(Schema.NonEmptyString)),
+    }),
+  ),
   variants: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String }))),
 })
 const DefaultModelSchema = Schema.Struct({ data: Schema.NullOr(ModelSchema) })
@@ -45,6 +50,7 @@ export type OpenCodeModel = {
   readonly providerID: string
   readonly id: string
   readonly variants: ReadonlyArray<string>
+  readonly input?: ReadonlyArray<string>
   readonly name?: string
 }
 
@@ -62,6 +68,7 @@ function asModel(model: Schema.Schema.Type<typeof ModelSchema>): OpenCodeModel {
   return {
     providerID: model.providerID,
     id: model.id,
+    input: model.capabilities?.input,
     variants: (model.variants ?? []).map((variant) => variant.id),
     ...(model.name ? { name: model.name } : {}),
   }

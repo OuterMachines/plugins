@@ -118,6 +118,17 @@ function listenedStatus(
   }
 }
 
+function validatePorts(ports: Ports) {
+  return ports.encrypted !== null && ports.plain === ports.encrypted
+    ? Effect.fail(
+        new NetworkOptionError({
+          code: "configuration",
+          message: `Network plain port (${ports.plain}) and TLS port (${ports.encrypted}) must be different.`,
+        }),
+      )
+    : Effect.void
+}
+
 function statusOf(
   input: NetworkOptionOpen,
   ports: Ports,
@@ -127,21 +138,56 @@ function statusOf(
   const main = input.gateway.mainHost
   if (isLoopbackHost(main))
     return listenedStatus(found, ports, publishedOrigins(settings))
-  if (isWildcardHost(main))
+  if (isWildcardHost(main)) {
+    const published = publishedOrigins(settings)
+    const encrypted = input.gateway.tlsPort
+    const advertised = published.length === 0 ? {} : { advertised: false }
     return {
       state: "ready",
       listen: [],
-      addresses: found.map((entry) => ({
-        url: origin(entry.address, input.gateway.mainPort),
-        label: addressLabel(entry),
-        trust: "none",
-        routeKind: entry.routeKind,
-      })),
+      addresses: [
+        ...found
+          .flatMap((entry) => [
+            {
+              url: origin(entry.address, input.gateway.mainPort),
+              label: addressLabel(entry),
+              trust: "none" as const,
+              routeKind: entry.routeKind,
+              ...advertised,
+            },
+            ...(encrypted === null
+              ? []
+              : [
+                  {
+                    url: encryptedOrigin(entry.address, encrypted),
+                    label: `${addressLabel(entry)}, encrypted`,
+                    trust: "pinned-certificate" as const,
+                    routeKind: entry.routeKind,
+                    ...advertised,
+                  },
+                ]),
+          ])
+          .filter(
+            (entry) => !published.some((listed) => listed.url === entry.url),
+          ),
+        ...published
+          .filter((entry) => encrypted !== null || !entry.encrypted)
+          .map((entry) => ({
+            url: entry.url,
+            label: `Published ${entry.url}`,
+            trust: entry.encrypted
+              ? ("pinned-certificate" as const)
+              : ("none" as const),
+            routeKind: "public" as const,
+            advertised: true,
+          })),
+      ],
       dial: { kind: "direct" },
       notes: [
         "Outer already listens at every address of this computer, so Network opens no listeners of its own.",
       ],
     }
+  }
   return {
     state: "ready",
     listen: [],
@@ -161,6 +207,7 @@ export const networkOption: NetworkOption = {
   open: (input) =>
     Effect.gen(function* () {
       const ports = chosenPorts(input, input.settings)
+      yield* validatePorts(ports)
       const settings = yield* Ref.make(input.settings)
       return {
         status: Ref.get(settings).pipe(
@@ -173,10 +220,16 @@ export const networkOption: NetworkOption = {
               message: `Network has no action ${action}.`,
             }),
           ),
-        applySettings: (next) =>
-          samePorts(ports, chosenPorts(input, next))
-            ? Ref.set(settings, next).pipe(Effect.as("applied" as const))
-            : Effect.succeed("reopen" as const),
+        applySettings: (next) => {
+          const nextPorts = chosenPorts(input, next)
+          return validatePorts(nextPorts).pipe(
+            Effect.andThen(
+              samePorts(ports, nextPorts)
+                ? Ref.set(settings, next).pipe(Effect.as("applied" as const))
+                : Effect.succeed("reopen" as const),
+            ),
+          )
+        },
         close: Effect.void,
       }
     }),

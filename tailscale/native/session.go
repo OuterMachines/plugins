@@ -102,6 +102,7 @@ type session struct {
 	done       chan struct{}
 
 	mu                sync.Mutex
+	closed            bool
 	admit             string
 	self              identity
 	certDomains       []string
@@ -470,6 +471,9 @@ func (s *session) setAdmit(mode string) {
 }
 
 func (s *session) close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
 	s.cancel()
 	_ = s.proxy.Close()
 	s.closeServed()

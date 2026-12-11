@@ -225,7 +225,9 @@ function readJsonFile<S extends Schema.Decoder<unknown>>(
 
 function writeJsonFile(filePath: string, value: Schema.Json): void {
   ensureDirectory(path.dirname(filePath))
-  fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8")
+  const tempPath = `${filePath}.tmp.${process.pid}.${Date.now()}`
+  fs.writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8")
+  fs.renameSync(tempPath, filePath)
 }
 
 export function getIMessagePluginFiles(userDataDir: string) {

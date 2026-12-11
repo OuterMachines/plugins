@@ -78,7 +78,7 @@ export function runMemoryServer() {
     let nextHostRequest = 0
 
     const dataFor =
-      (callId: string): PluginDataCall =>
+      (callId: string, signal: AbortSignal): PluginDataCall =>
       (operation, input) =>
         Effect.runPromise(
           Effect.gen(function* () {
@@ -92,12 +92,20 @@ export function runMemoryServer() {
               params: { callId, operation, input },
             })
             const answered = yield* Deferred.await(reply).pipe(
+              Effect.timeoutOrElse({
+                duration: "60 seconds",
+                orElse: () =>
+                  Effect.fail(
+                    new Error("Timed out waiting for Gateway plugin data."),
+                  ),
+              }),
               Effect.ensuring(Effect.sync(() => pending.delete(id))),
             )
             if (answered.error !== undefined)
               return yield* Effect.fail(new Error(answered.error.message))
             return (yield* decodeResult(answered.result)).value
           }),
+          { signal },
         )
 
     const answerCall = (id: JsonRpcId, params: unknown) =>
@@ -127,9 +135,18 @@ export function runMemoryServer() {
               "Memory is reachable only from a Task's tool call.",
             ),
           })
+        const abortController = new AbortController()
         const result = yield* tool
-          .run(dataFor(callId), call.value.arguments ?? {})
+          .run(
+            dataFor(callId, abortController.signal),
+            call.value.arguments ?? {},
+          )
           .pipe(
+            Effect.onInterrupt(() =>
+              Effect.sync(() => {
+                abortController.abort()
+              }),
+            ),
             Effect.provide(services),
             Effect.map((text) => ({ content: [{ type: "text", text }] })),
             Effect.catch((cause) =>

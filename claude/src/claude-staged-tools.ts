@@ -43,6 +43,9 @@ export function makeClaudeStagedServer(input: {
 }): ClaudeStagedServer {
   let current: Started | undefined
 
+  const STAGED_RPC_TIMEOUT_MS = 60_000
+  const MAX_STAGED_LINE_CHARS = 32 * 1024 * 1024
+
   const send = (
     started: Started,
     message: Readonly<Record<string, Schema.Json>>,
@@ -54,17 +57,59 @@ export function makeClaudeStagedServer(input: {
     started: Started,
     method: string,
     params: Readonly<Record<string, Schema.Json>>,
+    signal?: AbortSignal,
   ) =>
     new Promise<Schema.Json>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(
+          new ClaudeStagedFailure({
+            message: "Claude's file tool call was canceled.",
+          }),
+        )
+        return
+      }
       const id = started.next
       started.next += 1
-      started.waiting.set(id, { resolve, reject })
+      const cleanup = () => {
+        clearTimeout(timer)
+        signal?.removeEventListener("abort", onAbort)
+      }
+      const onAbort = () => {
+        if (!started.waiting.delete(id)) return
+        cleanup()
+        reject(
+          new ClaudeStagedFailure({
+            message: "Claude's file tool call was canceled.",
+          }),
+        )
+      }
+      const timer = setTimeout(() => {
+        if (!started.waiting.delete(id)) return
+        cleanup()
+        reject(
+          new ClaudeStagedFailure({
+            message: `Claude's file tool timed out after ${STAGED_RPC_TIMEOUT_MS}ms.`,
+          }),
+        )
+      }, STAGED_RPC_TIMEOUT_MS)
+      signal?.addEventListener("abort", onAbort, { once: true })
+      started.waiting.set(id, {
+        resolve: (value) => {
+          cleanup()
+          resolve(value)
+        },
+        reject: (error) => {
+          cleanup()
+          reject(error)
+        },
+      })
       send(started, { jsonrpc: "2.0", id, method, params })
     })
 
   const start = (): Started => {
     const child = input.spawn()
     const waiting = new Map<number, Waiting>()
+    const decoder = new TextDecoder()
     let buffered = ""
     const ended = (message: string) => {
       if (current?.child === child) current = undefined
@@ -73,7 +118,13 @@ export function makeClaudeStagedServer(input: {
       waiting.clear()
     }
     child.stdout.on("data", (chunk: Buffer) => {
-      buffered += chunk.toString("utf8")
+      buffered += decoder.decode(chunk, { stream: true })
+      if (buffered.length > MAX_STAGED_LINE_CHARS) {
+        buffered = ""
+        child.kill("SIGKILL")
+        ended("Claude's file tools wrote an oversized response frame.")
+        return
+      }
       let line = buffered.indexOf("\n")
       while (line >= 0) {
         const text = buffered.slice(0, line)
@@ -119,14 +170,19 @@ export function makeClaudeStagedServer(input: {
 
   const call = (name: string, args: Readonly<Record<string, Schema.Json>>) =>
     Effect.tryPromise({
-      try: async () => {
+      try: async (signal) => {
         current ??= start()
         const started = current
         await started.ready
-        return await request(started, "tools/call", {
-          name,
-          arguments: args,
-        })
+        return await request(
+          started,
+          "tools/call",
+          {
+            name,
+            arguments: args,
+          },
+          signal,
+        )
       },
       catch: (cause) =>
         cause instanceof ClaudeStagedFailure
@@ -139,8 +195,21 @@ export function makeClaudeStagedServer(input: {
   return {
     call,
     close: () => {
-      current?.child.kill("SIGTERM")
+      const active = current
       current = undefined
+      if (active === undefined) return
+      for (const pending of active.waiting.values())
+        pending.reject(
+          new ClaudeStagedFailure({
+            message: "Claude's file tools were closed.",
+          }),
+        )
+      active.waiting.clear()
+      active.child.kill("SIGTERM")
+      const killTimer = setTimeout(() => {
+        if (active.child.exitCode === null) active.child.kill("SIGKILL")
+      }, 2_000)
+      killTimer.unref?.()
     },
   }
 }

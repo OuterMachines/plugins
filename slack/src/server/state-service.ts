@@ -124,6 +124,11 @@ export class SlackServerState extends EffectContext.Service<
             Effect.map((semaphore) => {
               const next = new Map(entries)
               next.set(runId, semaphore)
+              while (next.size > 256) {
+                const oldest = next.keys().next().value
+                if (oldest === undefined) break
+                next.delete(oldest)
+              }
               return [semaphore, next] as const
             }),
           )

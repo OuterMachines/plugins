@@ -113,6 +113,7 @@ import {
   makeAppleVirtualizationBrokerStartupConfiguration,
 } from "#apple-virtualization/provider"
 import {
+  appleShareOwnerKey,
   attachThroughAppleRelay,
   type AppleDialInHost,
   type AppleMachine,
@@ -585,12 +586,30 @@ export const makeAppleStandingVms = (input: {
                 : keptShares.devices.map((directories) => [...directories]),
             mounts: [],
             gate: yield* Semaphore.make(1),
-            owners: new Map<string, Set<string>>(
-              keptShares?.owners.map(([hostPath, owners]) => [
-                hostPath,
-                new Set(owners),
-              ]) ?? [],
-            ),
+            owners: (() => {
+              const map = new Map<string, Set<string>>()
+              const restoredDevices = keptShares?.devices.flat() ?? []
+              for (const [key, owners] of keptShares?.owners ?? []) {
+                if (key.endsWith("\0ro") || key.endsWith("\0rw")) {
+                  map.set(key, new Set(owners))
+                  continue
+                }
+                const matched = restoredDevices.filter(
+                  (directory) => directory.hostPath === key,
+                )
+                if (matched.length === 0) {
+                  map.set(`${key}\0ro`, new Set(owners))
+                } else {
+                  for (const directory of matched) {
+                    const ownerKey = appleShareOwnerKey(directory)
+                    const current = map.get(ownerKey) ?? new Set<string>()
+                    for (const owner of owners) current.add(owner)
+                    map.set(ownerKey, current)
+                  }
+                }
+              }
+              return map
+            })(),
             mountsOf: new Map<string, ReadonlyArray<AppleFolderMount>>(),
             evictions: new Map<string, Effect.Effect<void>>(),
             waits: new Map<string, string>(),
@@ -763,7 +782,7 @@ export const makeAppleStandingVms = (input: {
           bindings,
           startup: kept.startup,
           place,
-          release: place.release.pipe(Effect.asVoid, Effect.ignore),
+          release: Effect.void,
           submit: exchanges.submit,
           accepted: exchanges.accepted,
           exchange: exchanges.exchange,
@@ -1031,7 +1050,7 @@ export const makeAppleStandingVms = (input: {
           bindings,
           startup,
           place,
-          release: place.release.pipe(Effect.asVoid, Effect.ignore),
+          release: Effect.void,
           submit: exchanges.submit,
           accepted: exchanges.accepted,
           exchange: exchanges.exchange,
@@ -1938,12 +1957,18 @@ export const makeAppleStandingVms = (input: {
           running.shares.evictions.delete(processRef)
           vm.tasks = Math.max(0, vm.tasks - 1)
           return vm.draining && vm.tasks === 0
-            ? remove(vm).pipe(
-                Effect.ignore,
-                Effect.provide(services),
-                Effect.forkIn(ownerScope),
-                Effect.asVoid,
-              )
+            ? reconcile
+                .withPermits(1)(
+                  Effect.suspend(() =>
+                    vm.draining && vm.tasks === 0 ? remove(vm) : Effect.void,
+                  ),
+                )
+                .pipe(
+                  Effect.ignore,
+                  Effect.provide(services),
+                  Effect.forkIn(ownerScope),
+                  Effect.asVoid,
+                )
             : Effect.void
         })
         return yield* Effect.gen(function* () {

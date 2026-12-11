@@ -13,7 +13,7 @@ export default definePlugin({
   id: SWARM_PLUGIN_ID,
   displayName: "Swarm",
   description:
-    "Personalized For You coordination feeds for multi-agent swarms: shared feed handles inherited by child Tasks, async relevance scoring, passive active-file tracking, automatic Turn 1 catch-up, and non-interrupting tool-result trailers.",
+    "Agents post findings, decisions, and blockers to a shared board. New agents automatically catch up on updates relevant to their work.",
   image: "./assets/swarm.svg",
   tags: ["swarm", "coordination", "feed", "handles"],
   enabledByDefault: true,
@@ -50,9 +50,9 @@ export default definePlugin({
             key: "mode",
             label: "Feed delivery mode",
             description:
-              "For You scores posts per subscriber; Pull only disables notifications; Broadcast delivers every post to all active subscribers.",
+              "Choose whether agents get updates relevant to their work, check for posts themselves, or receive every post.",
             options: [
-              { label: "For You (personalized)", value: "for_you" },
+              { label: "By relevance", value: "for_you" },
               { label: "Pull only", value: "pull_only" },
               { label: "Broadcast", value: "broadcast" },
             ],
@@ -96,7 +96,7 @@ export default definePlugin({
       id: "swarm",
       displayName: "Swarm Feeds",
       description:
-        "Create, post to, edit, read, attach, and inspect personalized swarm coordination feeds.",
+        "Create and join shared boards where agents can post, edit, and read updates.",
       enabledByDefault: true,
       capabilities: [
         {

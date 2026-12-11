@@ -168,13 +168,14 @@ trusted=()
 } > $call/run
 
 /usr/bin/mkfifo -m 600 $call/out $call/err || fail "it could not make the call's pipes."
-/usr/sbin/chown -R $uid $call || fail "it could not give the call's folder to $user."
+/usr/sbin/chown $uid $call/out $call/err $call/run $call/environment || fail "it could not give the call's files to $user."
+/bin/chmod 711 $call || fail "it could not set the call folder mode."
 
 pending=()
 pid=
 forward() {
   if [[ -n $pid ]]; then
-    kill -s $1 -- -$pid 2>/dev/null
+    /usr/bin/sudo -n -u "#$uid" -- /bin/kill -s $1 -- -$pid 2>/dev/null
   else
     pending+=($1)
   fi
@@ -183,9 +184,9 @@ trap 'forward INT' INT
 trap 'forward TERM' TERM
 trap 'forward HUP' HUP
 
-( trap '' INT TERM HUP; exec /bin/cat -- $call/out ) &
+( trap '' INT TERM HUP; exec /usr/bin/sudo -n -u "#$uid" -- /bin/cat -- $call/out ) &
 readers+=($!)
-( trap '' INT TERM HUP; exec /bin/cat -- $call/err >&2 ) &
+( trap '' INT TERM HUP; exec /usr/bin/sudo -n -u "#$uid" -- /bin/cat -- $call/err >&2 ) &
 readers+=($!)
 
 answer=
@@ -219,7 +220,11 @@ while [[ ! -e $call/status ]]; do
     [[ -e $call/status ]] || fail "$name ended on the desktop without an exit status."
   fi
 done
-code=$(<$call/status)
+code=
+if [[ ! -L $call/status && -f $call/status ]]; then
+  code=$(/usr/bin/sudo -n -u "#$uid" -- /usr/bin/head -c 16 -- $call/status 2>/dev/null | /usr/bin/tr -d '\r\n')
+fi
+[[ $code == [0-9]## ]] || code=125
 
 alive() {
   local reader

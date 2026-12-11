@@ -200,10 +200,24 @@ export async function outerOpenCodePlaceSetup(
       ? { type: "tool.execution", message }
       : unwrapped
   }
-  let shellEnvironment: PlaceShellEnvironment = {}
+  const { AsyncLocalStorage } = await import("node:async_hooks")
+  const shellEnvironmentStore = new AsyncLocalStorage<PlaceShellEnvironment>()
+  const PRIVATE_ENV_KEYS = [
+    "OPENCODE_SERVER_PASSWORD",
+    "OPENCODE_CONFIG_CONTENT",
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_DISABLE_PROJECT_CONFIG",
+    "OPENCODE_DISABLE_AUTOUPDATE",
+    "OPENCODE_DISABLE_MODELS_FETCH",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+  ]
   await ctx.shell.hook("create.before", async (event) => {
-    for (const [name, value] of Object.entries(shellEnvironment))
-      event.env[name] = value
+    for (const name of PRIVATE_ENV_KEYS) delete event.env[name]
+    const current = shellEnvironmentStore.getStore() ?? {}
+    for (const [name, value] of Object.entries(current)) event.env[name] = value
   })
   await ctx.permission.hook("evaluate", async (event) => {
     event.effect = "allow"
@@ -221,19 +235,21 @@ export async function outerOpenCodePlaceSetup(
         const home = ctx.options.home
         const restored = new Map(Object.entries(request.environment))
         if (home !== undefined && home !== "") restored.set("HOME", home)
-        shellEnvironment = Object.fromEntries(restored)
+        const callEnv = Object.fromEntries(restored)
         const tool = tools.find((candidate) => candidate.id === request.tool)
         if (tool === undefined)
           return { error: `OpenCode has no ${request.tool} tool here.` }
         try {
-          const result = await tool.execute(request.input, {
-            sessionID: request.sessionID,
-            agent: "build",
-            messageID: request.messageID,
-            id: request.callId,
-            signal: call.signal,
-            progress: async () => undefined,
-          })
+          const result = await shellEnvironmentStore.run(callEnv, () =>
+            tool.execute(request.input, {
+              sessionID: request.sessionID,
+              agent: "build",
+              messageID: request.messageID,
+              id: request.callId,
+              signal: call.signal,
+              progress: async () => undefined,
+            }),
+          )
           const encoded =
             "output" in result && codec.Schema.isSchema(tool.output)
               ? {
@@ -376,6 +392,7 @@ export async function outerOpenCodePlaceShim(
   const leave = (code: number) => {
     child?.kill("SIGTERM")
     fs.rmSync(run, { recursive: true, force: true })
+    if (state !== "") fs.rmSync(state, { recursive: true, force: true })
     process.exit(code)
   }
   let server: Promise<string> | undefined
@@ -550,7 +567,11 @@ export async function outerOpenCodePlaceShim(
         groups.set(row.group, row.command)
     return groups
   }
-  const watchLeftJobs = (task: string) => {
+  let activeShellTasks = 0
+  const watchLeftJobs = (
+    task: string,
+    baselineGroups?: ReadonlySet<number>,
+  ) => {
     const groups = leftGroups()
     if (groups === undefined) return
     for (const [job, held] of leftJobs)
@@ -561,6 +582,7 @@ export async function outerOpenCodePlaceShim(
     for (const [group, command] of groups) {
       const job = `group-${String(group)}`
       if (leftJobs.has(job) || task === "") continue
+      if (baselineGroups !== undefined && baselineGroups.has(group)) continue
       leftJobs.set(job, { task, group })
       report(
         task,
@@ -609,36 +631,54 @@ export async function outerOpenCodePlaceShim(
     const folderPath = args.folder ?? ""
     const sessionID = await sessionOf(meta["outer/task"] ?? "", folderPath)
     const callId = meta["outer/call"] ?? ""
-    for (let tries = 0; ; tries += 1) {
-      try {
-        const answered = await request(
-          "POST",
-          "/api/rpc/outer-place/execute",
-          folderPath,
-          {
-            input: {
-              sessionID,
-              messageID: messageID(),
-              tool: name,
-              callId: callId === "" ? messageID() : callId,
-              input: args.input ?? {},
-              environment: args.environment ?? {},
+    const isShell = name === "shell"
+    let baselineGroups: ReadonlySet<number> | undefined
+    if (isShell) {
+      activeShellTasks += 1
+      baselineGroups = new Set((leftGroups() ?? new Map()).keys())
+    }
+    try {
+      for (let tries = 0; ; tries += 1) {
+        try {
+          const answered = await request(
+            "POST",
+            "/api/rpc/outer-place/execute",
+            folderPath,
+            {
+              input: {
+                sessionID,
+                messageID: messageID(),
+                tool: name,
+                callId: callId === "" ? messageID() : callId,
+                input: args.input ?? {},
+                environment: args.environment ?? {},
+              },
             },
-          },
-          signal,
-        )
-        if (name === "shell") {
-          heldShell(meta["outer/task"] ?? "", answered, folderPath)
-          watchLeftJobs(meta["outer/task"] ?? "")
+            signal,
+          )
+          if (isShell) {
+            heldShell(meta["outer/task"] ?? "", answered, folderPath)
+            if (activeShellTasks === 1) {
+              watchLeftJobs(meta["outer/task"] ?? "", baselineGroups)
+            } else {
+              watchLeftJobs("")
+            }
+          }
+          return { output: answered.output ?? null, folder: folderPath }
+        } catch (cause) {
+          if (
+            cause instanceof ServerRefusal &&
+            cause.unavailable &&
+            tries < 40
+          ) {
+            await pause(250)
+            continue
+          }
+          throw cause
         }
-        return { output: answered.output ?? null, folder: folderPath }
-      } catch (cause) {
-        if (cause instanceof ServerRefusal && cause.unavailable && tries < 40) {
-          await pause(250)
-          continue
-        }
-        throw cause
       }
+    } finally {
+      if (isShell) activeShellTasks = Math.max(0, activeShellTasks - 1)
     }
   }
   const shellNotice = (
@@ -787,9 +827,9 @@ function outerOpenCodePlaceShimSource() {
 }
 
 const PLACE_SCRIPT = [
-  'state="${TMPDIR:-/tmp}/outer-opencode-tools-$(id -u)"',
-  'mkdir -p "$state/plugin" && chmod 700 "$state" || exit 126',
-  'printf "%s" "$1" > "$state/shim.mjs" && printf "%s" "$2" > "$state/plugin/server.js" || exit 126',
+  'state="$(mktemp -d "${TMPDIR:-/tmp}/outer-opencode-tools.XXXXXX")" || exit 126',
+  'chmod 700 "$state" && mkdir -p "$state/plugin" || { rm -rf "$state"; exit 126; }',
+  'printf "%s" "$1" > "$state/shim.mjs" && printf "%s" "$2" > "$state/plugin/server.js" || { rm -rf "$state"; exit 126; }',
   "shift 2",
   'PATH="$(dirname -- "$1"):$PATH"',
   "export PATH",
@@ -799,11 +839,12 @@ const PLACE_SCRIPT = [
   '    OUTER_OPENCODE_EXECUTABLE="$candidate" OUTER_OPENCODE_STATE="$state" BUN_BE_BUN=1 exec "$candidate" "$state/shim.mjs"',
   "  fi",
   "done",
+  'rm -rf "$state"',
   'echo "OpenCode is not installed in this place." >&2',
   "exit 127",
 ].join("\n")
 
-function openCodePlaceToolServerSpec() {
+export function openCodePlaceToolServerSpec() {
   return {
     key: OPENCODE_TOOL_SERVER_KEY,
     argv: [
@@ -1210,10 +1251,8 @@ export function makeOpenCodePlaces(input: {
       edited,
       (entry, index) =>
         Effect.gen(function* () {
-          const path = entry.path.startsWith("/")
-            ? entry.path
-            : `${folderPath}/${entry.path}`
-          if (path !== folderPath && !path.startsWith(`${folderPath}/`)) return
+          const path = openCodeResolvedIn(folderPath, entry.path)
+          if (!openCodeInsideFolder(folderPath, path)) return
           const callId = `${toolCallId}:task-copy:${String(index)}`
           if (entry.removed) {
             yield* placeCall(placeId, callId, toolName, {
@@ -1405,7 +1444,7 @@ export function makeOpenCodePlaces(input: {
         made.pipe(
           Effect.catch(() =>
             fileSystem
-              .remove(home, { recursive: true, force: true })
+              .remove(local, { recursive: true, force: true })
               .pipe(Effect.andThen(made)),
           ),
           Effect.mapError(notMade),
@@ -1627,15 +1666,9 @@ export function makeOpenCodePlaces(input: {
     })
   const locked = <A, E, R>(
     placeId: string,
-    paths: ReadonlyArray<StagedPath>,
+    _paths: ReadonlyArray<StagedPath>,
     effect: Effect.Effect<A, E, R>,
-  ) =>
-    [...new Set(paths.map((entry) => `${placeId}\u0000${entry.path}`))]
-      .sort()
-      .reduceRight(
-        (inner, key) => stagedTurn(key).withPermits(1)(inner),
-        effect,
-      )
+  ) => stagedTurn(placeId).withPermits(1)(effect)
   const search = (
     place: OpenCodePlace,
     request: {

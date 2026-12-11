@@ -46,17 +46,17 @@ const WireSchema = Schema.declare<CursorScriptedWire>(
     ),
 )
 const CODEC_EXPORTS = `
-v3t();_cr();wcr();bqe();Zs();
-const methods=new Map([qVe,P3t,Scr,w0].flatMap(service=>Object.values(service.methods).map(method=>["/"+service.typeName+"/"+method.name,method])));
+xPt();Zdr();efr();OUe();oo();
+const methods=new Map([aZe,bPt,Qdr,A0].flatMap(service=>Object.values(service.methods).map(method=>["/"+service.typeName+"/"+method.name,method])));
 export const outerScriptedWire={
   supports:path=>methods.has(path),
   request:(path,bytes)=>methods.get(path).I.fromBinary(bytes).toJson(),
   response:(path,value)=>methods.get(path).O.fromJson(value).toBinary(),
-  append:bytes=>{const append=_ye.fromBinary(bytes);return {requestId:append.requestId.requestId,message:ac.fromBinary(append.dataBinary.length>0?append.dataBinary:new Uint8Array(Buffer.from(append.data,"hex"))).toJson()};},
-  streamId:bytes=>Ku.fromBinary(bytes).requestId,
-  message:value=>f5.fromJson(value).toBinary(),
-  errorDetailsType:()=>Nc.typeName,
-  conversationTooLong:detail=>new Nc({error:Dt.CONVERSATION_TOO_LONG,details:new dx({title:"Conversation too long",detail,isRetryable:false})}).toBinary(),
+  append:bytes=>{const append=rSe.fromBinary(bytes);return {requestId:append.requestId.requestId,message:mc.fromBinary(append.dataBinary.length>0?append.dataBinary:new Uint8Array(Buffer.from(append.data,"hex"))).toJson()};},
+  streamId:bytes=>tl.fromBinary(bytes).requestId,
+  message:value=>P5.fromJson(value).toBinary(),
+  errorDetailsType:()=>$c.typeName,
+  conversationTooLong:detail=>new $c({error:$t.CONVERSATION_TOO_LONG,details:new Sx({title:"Conversation too long",detail,isRetryable:false})}).toBinary(),
 };
 `
 const CURSOR_PLUGIN_PACKAGE = "@outer/plugin-cursor/package.json"
@@ -161,7 +161,7 @@ export const loadCursorScriptedWire = Effect.gen(function* () {
   })
   const source = yield* cursorSdkSource
   if (
-    !source.includes('qVe={typeName:"agent.v1.AgentService"') ||
+    !source.includes('aZe={typeName:"agent.v1.AgentService"') ||
     !source.includes('"ErrorDetails|1 error #0|2 details #1') ||
     !source.includes('"CustomErrorDetails|1 title 9|2 detail 9') ||
     !source.includes('[43,"CONVERSATION_TOO_LONG"]')

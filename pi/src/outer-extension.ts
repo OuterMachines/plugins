@@ -18,6 +18,7 @@ import {
   PI_PLACE_TOOL_NAMES,
   type PiPlaces,
 } from "#pi/pi-places"
+import { PI_CODEMODE_TOOL } from "#pi/pi-native-tools"
 
 function blocked(reason: string): ToolCallEventResult {
   return { block: true, reason }
@@ -101,9 +102,11 @@ export function outerGovernanceExtension(input: {
   readonly places: PiPlaces
 }): ExtensionFactory {
   return (pi) => {
-    let directoryDeliveredFor: string | undefined
+    let deliveredDirectory:
+      | { readonly place: string; readonly folder: string }
+      | undefined
     pi.on("session_compact", () => {
-      directoryDeliveredFor = undefined
+      deliveredDirectory = undefined
     })
     pi.on("context", (event) => {
       const messages = withFolderInstructionsAfterCompaction(
@@ -114,8 +117,10 @@ export function outerGovernanceExtension(input: {
     })
     pi.on("input", async (event) => {
       const place = input.places.target(undefined)
-      if (place === undefined || directoryDeliveredFor === place)
-        return { action: "continue" }
+      if (place === undefined) return { action: "continue" }
+      if (event.streamingBehavior !== "steer") {
+        input.places.clearFolders()
+      }
       const folder =
         event.streamingBehavior === "steer"
           ? input.places.knownFolder(place)
@@ -126,9 +131,15 @@ export function outerGovernanceExtension(input: {
                 Effect.orElseSucceed(() => undefined),
               ),
             )
-      if (folder === undefined || input.places.target(undefined) !== place)
+      if (
+        folder === undefined ||
+        input.places.target(undefined) !== place ||
+        (deliveredDirectory !== undefined &&
+          deliveredDirectory.place === place &&
+          deliveredDirectory.folder === folder)
+      )
         return { action: "continue" }
-      directoryDeliveredFor = place
+      deliveredDirectory = { place, folder }
       return {
         action: "transform",
         text: `Working directory: ${folder}\n\n${event.text}`,
@@ -172,12 +183,23 @@ export function outerGovernanceExtension(input: {
     pi.on(
       "tool_result",
       async (event): Promise<ToolResultEventResult | undefined> => {
-        if (input.outerTools.has(event.toolName)) return undefined
-        const placed = await Effect.runPromise(
-          input.places
-            .contentInPlace(event.toolCallId, event.content)
-            .pipe(Effect.orElseSucceed(() => undefined)),
-        )
+        if (input.outerTools.has(event.toolName)) {
+          if (
+            event.toolName === "places" ||
+            event.toolName.endsWith("_places")
+          ) {
+            input.places.clearFolders()
+          }
+          return undefined
+        }
+        const placed =
+          event.toolName === PI_CODEMODE_TOOL
+            ? await Effect.runPromise(
+                input.places
+                  .contentInPlace(event.toolCallId, event.content)
+                  .pipe(Effect.orElseSucceed(() => undefined)),
+              )
+            : undefined
         const content = placed ?? event.content
         await input.ports.recordNativeToolResult({
           toolCallId: event.toolCallId,

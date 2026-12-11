@@ -94,11 +94,32 @@ const startDaemon: TailscaleDaemon = (input) =>
     ),
   )
 
+const reservedDialRanges = (() => {
+  const blocked = new BlockList()
+  blocked.addSubnet("0.0.0.0", 8, "ipv4")
+  blocked.addSubnet("127.0.0.0", 8, "ipv4")
+  blocked.addSubnet("169.254.0.0", 16, "ipv4")
+  blocked.addSubnet("224.0.0.0", 4, "ipv4")
+  blocked.addSubnet("240.0.0.0", 4, "ipv4")
+  blocked.addAddress("::", "ipv6")
+  blocked.addAddress("::1", "ipv6")
+  blocked.addSubnet("fe80::", 10, "ipv6")
+  blocked.addSubnet("ff00::", 8, "ipv6")
+  blocked.addSubnet("::ffff:0:0", 96, "ipv6")
+  return blocked
+})()
+
+const isReservedAddress = (address: string, family: 4 | 6): boolean => {
+  if (address.includes("%")) return true
+  return reservedDialRanges.check(address, family === 6 ? "ipv6" : "ipv4")
+}
+
 const routedAddress = (status: typeof StatusSchema.Type, address: string) =>
   Effect.try({
     try: () => {
       const family = isIP(address)
-      if (family === 0) return false
+      if (family !== 4 && family !== 6) return false
+      if (isReservedAddress(address, family)) return false
       const routes = new BlockList()
       for (const peer of Object.values(status.Peer ?? {})) {
         if (peer.Expired) continue

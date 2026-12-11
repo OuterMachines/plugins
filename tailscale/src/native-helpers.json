@@ -4,7 +4,7 @@
     "kind": "network-option",
     "ref": "dist/sidecars/outer-tailnet-darwin-arm64",
     "payloadSource": ".cache/native/outer-tailnet-darwin-arm64",
-    "expectedHash": "a8cc5598048895455579a5c8ba96c8288ebee7bdc58df76b32ded8e3ee95cab6",
+    "expectedHash": "20872857a91d25adce9402284f2ceedba6dbaa345612419e4579fbd6386da092",
     "nativeHelper": {
       "platform": "darwin",
       "architectures": [
@@ -18,7 +18,7 @@
     "kind": "network-option",
     "ref": "dist/sidecars/outer-tailnet-darwin-x64",
     "payloadSource": ".cache/native/outer-tailnet-darwin-x64",
-    "expectedHash": "92d2222ebe9d730ee69955ab3dd58b1c2ed7ae4f31437b50b813fd0d09942eff",
+    "expectedHash": "9e65ea1a2c6d233467c9b20a84c0ddc1d2d080759ffc6ec7a5382f177644b2c5",
     "nativeHelper": {
       "platform": "darwin",
       "architectures": [
@@ -32,7 +32,7 @@
     "kind": "network-option",
     "ref": "dist/sidecars/outer-tailnet-linux-arm64",
     "payloadSource": ".cache/native/outer-tailnet-linux-arm64",
-    "expectedHash": "3f49c60b0efb9308ff2e0c267a58ab4df5400103c079ff63640b47225ce83702",
+    "expectedHash": "45bb8eb64ef918421d0cad036e7dbe6c4918524dc5db23125edb6e249ba5878c",
     "nativeHelper": {
       "platform": "linux",
       "architectures": [
@@ -46,7 +46,7 @@
     "kind": "network-option",
     "ref": "dist/sidecars/outer-tailnet-linux-x64",
     "payloadSource": ".cache/native/outer-tailnet-linux-x64",
-    "expectedHash": "0a8b534c71807c231c91b746ae9e990b20aa108fd76fb10914eb83ede741bf69",
+    "expectedHash": "20cad24063aed193ee60bb51617af0ce48335450623890b427ce634bbab390f5",
     "nativeHelper": {
       "platform": "linux",
       "architectures": [

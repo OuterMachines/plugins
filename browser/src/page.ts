@@ -60,7 +60,7 @@ const toBrowserError = (cause: Error) => {
   return new BrowserToolError({ message: firstLine(cause) })
 }
 
-export const attempt = <A>(run: () => Promise<A>) =>
+export const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({
     try: run,
     catch: (cause) =>
@@ -83,11 +83,49 @@ const PageDocumentSchema = Schema.Struct({
 
 const decodeDocument = Schema.decodeUnknownEffect(PageDocumentSchema)
 
+const SNAPSHOT_URL_LIMIT = 2_048
+const SNAPSHOT_TITLE_LIMIT = 500
+const SNAPSHOT_HEADER_LIMIT = 4_096
+
 export const readSnapshot = (page: Page) =>
   Effect.gen(function* () {
     const [document, tree] = yield* Effect.all(
       [
-        attempt(() => page.evaluate(VISIBLE_TEXT_SCRIPT)).pipe(
+        attempt(
+          (signal) =>
+            new Promise((resolve, reject) => {
+              let timer: ReturnType<typeof setTimeout> | undefined
+              const onAbort = () => {
+                clearTimeout(timer)
+                reject(new Error("The snapshot read was cancelled."))
+              }
+              if (signal.aborted) {
+                onAbort()
+                return
+              }
+              signal.addEventListener("abort", onAbort, { once: true })
+              timer = setTimeout(() => {
+                signal.removeEventListener("abort", onAbort)
+                reject(
+                  new BrowserToolError({
+                    message: `The page did not report its document within ${ACTION_TIMEOUT_MS}ms.`,
+                  }),
+                )
+              }, ACTION_TIMEOUT_MS)
+              page
+                .evaluate(VISIBLE_TEXT_SCRIPT)
+                .then((value) => {
+                  clearTimeout(timer)
+                  signal.removeEventListener("abort", onAbort)
+                  resolve(value)
+                })
+                .catch((cause) => {
+                  clearTimeout(timer)
+                  signal.removeEventListener("abort", onAbort)
+                  reject(cause)
+                })
+            }),
+        ).pipe(
           Effect.flatMap(decodeDocument),
           Effect.mapError(
             (cause) =>
@@ -106,8 +144,8 @@ export const readSnapshot = (page: Page) =>
       { concurrency: "unbounded" },
     )
     const snapshot: PageSnapshot = {
-      url: document.url,
-      title: document.title,
+      url: document.url.slice(0, SNAPSHOT_URL_LIMIT),
+      title: document.title.slice(0, SNAPSHOT_TITLE_LIMIT),
       visibleText: document.visibleText,
       accessibilityTree: tree,
     }
@@ -140,9 +178,13 @@ const keptPart = (part: SnapshotPart, body: string, length: number) =>
     : body.slice(body.length - length)
 
 export const boundSnapshot = (
-  header: string,
+  rawHeader: string,
   parts: ReadonlyArray<SnapshotPart>,
 ) => {
+  const header =
+    rawHeader.length > SNAPSHOT_HEADER_LIMIT
+      ? `${rawHeader.slice(0, SNAPSHOT_HEADER_LIMIT)}…`
+      : rawHeader
   const bodies = parts.map((part) => part.body)
   const omitted: Array<string> = []
   for (const index of [...parts.keys()].reverse()) {
@@ -314,9 +356,23 @@ export const evaluate = (
 ) =>
   Effect.gen(function* () {
     const cdp = yield* attempt(() => page.context().newCDPSession(page))
-    const result = yield* attempt(async () => {
+    const result = yield* attempt(async (signal) => {
       let timer: ReturnType<typeof setTimeout> | undefined
+      let onAbort: (() => void) | undefined
       const expired = new Promise<never>((_, reject) => {
+        onAbort = () => {
+          void cdp.send("Runtime.terminateExecution").catch(() => {})
+          reject(
+            new BrowserToolError({
+              message: "Evaluation was cancelled and stopped.",
+            }),
+          )
+        }
+        if (signal.aborted) {
+          onAbort()
+          return
+        }
+        signal.addEventListener("abort", onAbort, { once: true })
         timer = setTimeout(() => {
           void cdp.send("Runtime.terminateExecution").catch(() => {})
           reject(
@@ -334,6 +390,7 @@ export const evaluate = (
       void evaluation.catch(() => {})
       return Promise.race([evaluation, expired]).finally(() => {
         clearTimeout(timer)
+        if (onAbort !== undefined) signal.removeEventListener("abort", onAbort)
         void cdp.detach().catch(() => {})
       })
     })
@@ -367,7 +424,7 @@ export const waitFor = (
     readonly timeoutMs: number
   },
 ) =>
-  attempt(async () => {
+  attempt(async (signal) => {
     const deadline = Date.now() + input.timeoutMs
     const bodyIncludes = (text: string) =>
       page
@@ -391,12 +448,21 @@ export const waitFor = (
     if (urlIncludes !== undefined)
       checks.push(async () => page.url().includes(urlIncludes))
     if (checks.length === 0) {
-      await page.waitForTimeout(Math.min(input.timeoutMs, 10_000))
+      const waitEnd = Math.min(deadline, Date.now() + 10_000)
+      while (!signal.aborted && Date.now() < waitEnd) {
+        await page.waitForTimeout(Math.min(WAIT_POLL_MS, waitEnd - Date.now()))
+      }
       return
     }
     for (;;) {
+      if (signal.aborted) {
+        throw new BrowserToolError({ message: "Wait was cancelled." })
+      }
       const results = await Promise.all(checks.map((check) => check()))
       if (results.every(Boolean)) return
+      if (signal.aborted) {
+        throw new BrowserToolError({ message: "Wait was cancelled." })
+      }
       if (Date.now() >= deadline)
         throw new BrowserToolError({
           message: `Waited ${input.timeoutMs}ms without every condition holding.`,

@@ -114,6 +114,7 @@ const stopProcess = (pid: number) =>
 
 export const makeDriverOwners = (input: {
   readonly socket: string
+  readonly ownerRecordDirectory?: string
 }): Effect.Effect<
   DriverOwners,
   never,
@@ -125,7 +126,13 @@ export const makeDriverOwners = (input: {
     const context =
       yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>()
     const directory = path.dirname(input.socket)
-    const ownerRecordOf = (socket: string) => `${socket}${OWNER_RECORD_SUFFIX}`
+    const ownerRecordOf = (socket: string) =>
+      input.ownerRecordDirectory === undefined
+        ? `${socket}${OWNER_RECORD_SUFFIX}`
+        : path.join(
+            input.ownerRecordDirectory,
+            `${path.basename(socket)}${OWNER_RECORD_SUFFIX}`,
+          )
 
     const readOwner = (socket: string) =>
       fileSystem.readFileString(ownerRecordOf(socket)).pipe(

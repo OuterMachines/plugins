@@ -152,6 +152,7 @@ export const CursorHostCommandSchema = Schema.Union([
     ),
     apiKey: Schema.Literal(OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER),
     workspace: Schema.optional(Schema.NonEmptyString),
+    compress: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     type: Schema.Literal("steer"),

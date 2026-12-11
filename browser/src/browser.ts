@@ -7,7 +7,7 @@ import {
   pushBounded,
 } from "#browser/page"
 import { discardRecording, type TabRecording } from "#browser/recording"
-import { Clock, Effect, Fiber } from "effect"
+import { Clock, Effect, Fiber, Semaphore } from "effect"
 import type {
   Browser,
   BrowserContext,
@@ -48,7 +48,7 @@ export type BrowserTarget = {
   ) => Promise<ReadonlyArray<string>>
 }
 
-const TRUSTED_AUTHORITY_LIMIT = 2
+const TRUSTED_AUTHORITY_LIMIT = 16
 
 export type BrowserTab = {
   readonly id: string
@@ -69,6 +69,7 @@ type TaskBrowser = {
   readonly identity: Promise<ChromeIdentity | null>
   readonly tabs: Map<string, BrowserTab>
   proxy: string | undefined
+  authorityDigest: string | undefined
   nextTab: number
   opening: number
 }
@@ -79,7 +80,7 @@ const proxyOf = (proxy: string) => {
     server: `${url.protocol}//${url.host}`,
     username: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
-    bypass: "<loopback>",
+    bypass: "<-loopback>",
   }
 }
 
@@ -226,17 +227,29 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
   const learnAuthority = (egress: TaskEgress | undefined) =>
     attempt(async () => {
       const file = await authorityFileOf(egress)
-      if (file === undefined) return
+      if (file === undefined) return undefined
       const digest = new Bun.CryptoHasher("sha256")
         .update(await Bun.file(file).bytes())
         .digest("hex")
       const known = authorities.find((entry) => entry.digest === digest)
       if (known !== undefined) {
         known.file = file
-        return
+        return digest
       }
       authorities.push({ digest, file })
-      if (authorities.length > TRUSTED_AUTHORITY_LIMIT) authorities.shift()
+      if (authorities.length > TRUSTED_AUTHORITY_LIMIT) {
+        const activeDigests = new Set(
+          Array.from(tasks.values())
+            .map((task) => task.authorityDigest)
+            .filter((d): d is string => d !== undefined),
+        )
+        const removable = authorities.findIndex(
+          (entry) =>
+            entry.digest !== digest && !activeDigests.has(entry.digest),
+        )
+        if (removable !== -1) authorities.splice(removable, 1)
+      }
+      return digest
     })
 
   const forgetTask = (task: TaskBrowser) => {
@@ -308,6 +321,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       identity,
       tabs: new Map(),
       proxy,
+      authorityDigest: undefined,
       nextTab: 1,
       opening: 0,
     }
@@ -416,7 +430,16 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       await popup.close().catch(() => {})
       return
     }
-    await register(task, popup)
+    task.opening += 1
+    try {
+      const registered = await register(task, popup)
+      if (closed || tasks.get(task.taskId) !== task) {
+        task.tabs.delete(registered.id)
+        await popup.close().catch(() => {})
+      }
+    } finally {
+      task.opening -= 1
+    }
   }
 
   const open = (call: BrowserCall, url: string | undefined) =>
@@ -441,28 +464,29 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       return tab
     })
 
+  const restartLock = Effect.runSync(Semaphore.make(1))
+
   const touch = (call: BrowserCall) =>
-    Effect.gen(function* () {
-      yield* learnAuthority(call.egress)
-      if (browser !== undefined && trustedKey() !== launchedTrust) {
-        for (const taskId of Array.from(tasks.keys()))
-          yield* closeTask(taskId).pipe(Effect.ignore)
-        yield* closeBrowser
-      }
-      const task = tasks.get(call.taskId)
-      const proxy = call.egress?.proxy
-      if (task === undefined || proxy === undefined || task.proxy === proxy)
-        return
-      const { server, username, password } = proxyOf(proxy)
-      if (task.proxy === undefined || proxyOf(task.proxy).server !== server) {
+    restartLock.withPermits(1)(
+      Effect.gen(function* () {
+        const digest = yield* learnAuthority(call.egress)
+        if (browser !== undefined && trustedKey() !== launchedTrust) {
+          for (const taskId of Array.from(tasks.keys()))
+            yield* closeTask(taskId).pipe(Effect.ignore)
+          yield* closeBrowser
+        }
+        const task = tasks.get(call.taskId)
+        if (task !== undefined && digest !== undefined) {
+          task.authorityDigest = digest
+        }
+        const proxy = call.egress?.proxy
+        if (task === undefined || proxy === undefined || task.proxy === proxy)
+          return
+        // Never call setHTTPCredentials() with proxy credentials: it sends Basic auth
+        // to any untrusted origin returning HTTP 401. Recreate the context instead.
         yield* closeTask(call.taskId)
-        return
-      }
-      yield* attempt(async () => {
-        await (await task.context).setHTTPCredentials({ username, password })
-        task.proxy = proxy
-      })
-    })
+      }),
+    )
 
   const navigate = (tab: BrowserTab, url: string) =>
     attempt(async () => {

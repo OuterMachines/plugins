@@ -61,6 +61,11 @@ export function openOpenCodeLlmSession(
       })
       const turns = new Map<string, LlmTurnHandler>()
       const lost = new Set<(message: string) => void>()
+      let lostMessage: string | undefined
+      const markLost = (message: string) => {
+        lostMessage ??= message
+        for (const fail of lost) fail(lostMessage)
+      }
       const model = yield* whileOpenCodeRuns(
         server,
         Effect.gen(function* () {
@@ -70,7 +75,7 @@ export function openOpenCodeLlmSession(
               for (const handler of turns.values()) handler.handle(event)
             },
             (message) => {
-              for (const fail of lost) fail(message)
+              markLost(message)
             },
           )
           return yield* openCodeModel({
@@ -105,6 +110,7 @@ export function openOpenCodeLlmSession(
       let exited = false
       void server.exited.then(() => {
         exited = true
+        markLost("OpenCode's server exited before llm() completed.")
       })
       const transport = ports.model
       const canceled = Effect.fail(
@@ -136,6 +142,15 @@ export function openOpenCodeLlmSession(
               ),
             )
           if (input.signal.aborted) return yield* canceled
+          if (exited || lostMessage !== undefined)
+            return yield* Effect.fail(
+              new Error(
+                llmRefusalMessage(
+                  "llm_failed",
+                  lostMessage ?? "OpenCode's server is no longer running.",
+                ),
+              ),
+            )
           const created = yield* openCodeRequest(
             server,
             "POST",
@@ -166,27 +181,42 @@ export function openOpenCodeLlmSession(
           )
           lost.add(fail)
           const sessionPath = `/api/session/${encodeURIComponent(sessionId)}`
-          const interrupt = () =>
+          let abortGrace: ReturnType<typeof setTimeout> | undefined
+          const settleInterrupted = () => {
+            Deferred.doneUnsafe(
+              ended,
+              Effect.succeed({ kind: "interrupted" as const }),
+            )
+          }
+          const interrupt = () => {
+            abortGrace = setTimeout(settleInterrupted, 1_500)
+            abortGrace.unref?.()
             void Effect.runPromise(
               openCodeRequest(server, "POST", `${sessionPath}/interrupt`).pipe(
-                Effect.ignore,
+                Effect.catch(() => Effect.sync(settleInterrupted)),
               ),
             )
+          }
           input.signal.addEventListener("abort", interrupt, { once: true })
           return yield* (
             input.signal.aborted
               ? canceled
-              : openCodeRequest(server, "POST", `${sessionPath}/prompt`, {
-                  text: session.system.trim()
-                    ? `${session.system}\n\n${input.prompt}`
-                    : input.prompt,
-                }).pipe(
-                  Effect.andThen(Deferred.await(ended)),
-                  Effect.flatMap(answer),
-                )
+              : lostMessage !== undefined
+                ? Effect.fail(
+                    new Error(llmRefusalMessage("llm_failed", lostMessage)),
+                  )
+                : openCodeRequest(server, "POST", `${sessionPath}/prompt`, {
+                    text: session.system.trim()
+                      ? `${session.system}\n\n${input.prompt}`
+                      : input.prompt,
+                  }).pipe(
+                    Effect.andThen(Deferred.await(ended)),
+                    Effect.flatMap(answer),
+                  )
           ).pipe(
             Effect.ensuring(
               Effect.sync(() => {
+                if (abortGrace !== undefined) clearTimeout(abortGrace)
                 input.signal.removeEventListener("abort", interrupt)
                 turns.delete(sessionId)
                 lost.delete(fail)

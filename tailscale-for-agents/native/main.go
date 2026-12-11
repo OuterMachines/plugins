@@ -205,7 +205,12 @@ func serveDial(w http.ResponseWriter, r *http.Request, dial func(context.Context
 	}
 	ip, err := netip.ParseAddr(r.Header.Get("Dial-Host"))
 	port, portErr := strconv.ParseUint(r.Header.Get("Dial-Port"), 10, 16)
-	if err != nil || portErr != nil || port == 0 || ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+	if err != nil || portErr != nil || port == 0 || ip.Zone() != "" || ip.Is4In6() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ip = ip.Unmap()
+	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -233,9 +238,25 @@ func serveDial(w http.ResponseWriter, r *http.Request, dial func(context.Context
 	if buffered.Flush() != nil {
 		return
 	}
+	halfClose := func(conn net.Conn) {
+		if closer, ok := conn.(interface{ CloseWrite() error }); ok {
+			_ = closer.CloseWrite()
+		} else {
+			_ = conn.Close()
+		}
+	}
 	finished := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(upstream, buffered); finished <- struct{}{} }()
-	go func() { _, _ = io.Copy(client, upstream); finished <- struct{}{} }()
+	go func() {
+		_, _ = io.Copy(upstream, buffered)
+		halfClose(upstream)
+		finished <- struct{}{}
+	}()
+	go func() {
+		_, _ = io.Copy(client, upstream)
+		halfClose(client)
+		finished <- struct{}{}
+	}()
+	<-finished
 	<-finished
 }
 
@@ -260,11 +281,17 @@ func run() error {
 	if err := os.Setenv("TS_NO_LOGS_NO_SUPPORT", "true"); err != nil {
 		return err
 	}
+	parent := os.Getppid()
+	previousUmask := syscall.Umask(0o177)
 	listener, err := net.Listen("unix", *socket)
+	syscall.Umask(previousUmask)
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() {
+		_ = listener.Close()
+		_ = os.Remove(*socket)
+	}()
 	if err := os.Chmod(*socket, 0600); err != nil {
 		return err
 	}
@@ -294,6 +321,21 @@ func run() error {
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 32768}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	go func() {
+		ticker := time.NewTicker(250 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if os.Getppid() != parent {
+					stop()
+					return
+				}
+			}
+		}
+	}()
 	go func() {
 		<-ctx.Done()
 		c.close()

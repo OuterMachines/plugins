@@ -1,6 +1,6 @@
 ---
 name: feed
-description: Personalized For You coordination feeds for multi-agent swarms - create a shared board handle that children automatically inherit, post discoveries or blockers, get relevant updates delivered as quiet tool-result trailers, and catch up newly spawned workers automatically.
+description: Coordinate agents working in parallel. Create a shared board before spawning child Tasks so they automatically join and catch up on relevant findings, decisions, and blockers.
 ---
 
 # Swarm Feeds

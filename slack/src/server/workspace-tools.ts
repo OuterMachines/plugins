@@ -84,10 +84,6 @@ const channelId = {
   type: "string",
   description: "The Slack channel id, such as C0123456789.",
 }
-const threadTs = {
-  type: "string",
-  description: "The ts of the thread's first message, to act in that thread.",
-}
 const markdown = {
   type: "string",
   description: "Markdown content.",
@@ -276,41 +272,6 @@ export function slackBotWorkspaceTools(input: {
               result(`Deleted Slack message ${args.ts}`, { ts: args.ts }),
             ),
           ),
-    }),
-    tool({
-      name: "upload_file",
-      description:
-        "Upload a file from this computer to a Slack channel or thread as the app.",
-      effects: "mutating",
-      properties: {
-        channel: channelId,
-        threadTs,
-        path: { type: "string", description: "The file's path." },
-        fileName: text,
-        comment: markdown,
-      },
-      required: ["channel", "path"],
-      args: Schema.Struct({
-        channel: Channel,
-        threadTs: OptionalText,
-        path: Channel,
-        fileName: OptionalText,
-        comment: OptionalText,
-      }),
-      run: (args) =>
-        uploadSlackFile({
-          api,
-          token: botToken,
-          filePath: args.path,
-          fileName: args.fileName,
-          channelId: args.channel,
-          threadTs: args.threadTs,
-          comment: args.comment,
-        }).pipe(
-          Effect.map((fileId) =>
-            result(`Uploaded Slack file ${fileId}`, { fileId }),
-          ),
-        ),
     }),
     tool({
       name: "join_channel",

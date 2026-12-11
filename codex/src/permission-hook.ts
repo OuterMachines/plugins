@@ -1,7 +1,7 @@
 import { type CodexAppCall, isCodexAppHookTool } from "#codex/codex-apps"
 import type { CodexPlace } from "#codex/codex-places"
 import type { ExecutorPorts } from "@outer/processor/executor"
-import { Effect, Option, Schema } from "effect"
+import { Cause, Effect, Option, Schema } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import {
   CODEX_APP_TOOL,
@@ -423,10 +423,12 @@ export function startCodexPermissionHook(
             places,
             appCalls,
           ).pipe(
-            Effect.catchCause(() =>
-              Effect.succeed(
-                hookOutput(false, "The permission check could not finish."),
-              ),
+            Effect.catchCause((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.interrupt
+                : Effect.succeed(
+                    hookOutput(false, "The permission check could not finish."),
+                  ),
             ),
           )
           result = {

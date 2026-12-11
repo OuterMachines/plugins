@@ -28,14 +28,24 @@ if [ "$(/usr/bin/id -u)" != 0 ]; then
   exec /opt/homebrew/bin/brew "$@"
 fi
 /usr/bin/sudo -n -u aster /bin/sh -c 'cd "$1"' sh "$PWD" 2>/dev/null || cd /Users/aster || exit 1
+ca_dir=/private/var/lib/outer/homebrew-ca
+ca_bundle="$ca_dir/outer-ca-bundle.pem"
 if [ -r "$SSL_CERT_FILE" ]; then
-  /usr/bin/install -m 644 -o aster "$SSL_CERT_FILE" /Users/aster/.outer-ca-bundle.pem
-  /usr/bin/printf 'cacert = "/Users/aster/.outer-ca-bundle.pem"\n' > /Users/aster/.curlrc
-  /usr/sbin/chown aster /Users/aster/.curlrc
+  /usr/bin/install -d -m 755 -o root -g wheel "$ca_dir"
+  /usr/bin/install -m 644 -o root -g wheel "$SSL_CERT_FILE" "$ca_bundle"
+  /usr/bin/printf 'cacert = "%s"\n' "$ca_bundle" > "$ca_dir/.curlrc"
+  /bin/chmod 644 "$ca_dir/.curlrc"
+  exec /usr/bin/sudo -n -H -u aster /usr/bin/env \
+    HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_CURLRC=1 \
+    CURL_HOME="$ca_dir" \
+    SSL_CERT_FILE="$ca_bundle" \
+    GIT_SSL_CAINFO="$ca_bundle" \
+    http_proxy="$http_proxy" https_proxy="$https_proxy" HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" \
+    no_proxy="$no_proxy" NO_PROXY="$NO_PROXY" \
+    /opt/homebrew/bin/brew "$@"
 fi
 exec /usr/bin/sudo -n -H -u aster /usr/bin/env \
-  HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_CURLRC=1 \
-  GIT_SSL_CAINFO=/Users/aster/.outer-ca-bundle.pem \
+  HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 \
   http_proxy="$http_proxy" https_proxy="$https_proxy" HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" \
   no_proxy="$no_proxy" NO_PROXY="$NO_PROXY" \
   /opt/homebrew/bin/brew "$@"`

@@ -452,6 +452,26 @@ function isPhotoAttachment(input: {
   return PHOTO_SERVICES.has(service)
 }
 
+const TELEGRAM_DOWNLOAD_TIMEOUT_MS = 30_000
+const TELEGRAM_MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
+const TELEGRAM_MAX_DRAFT_TRACKING = 256
+
+function trimSet(set: Set<string>, limit: number): void {
+  while (set.size > limit) {
+    const oldest = set.values().next().value
+    if (oldest === undefined) break
+    set.delete(oldest)
+  }
+}
+
+function trimMap<V>(map: Map<string, V>, limit: number): void {
+  while (map.size > limit) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
+
 async function persistTelegramFile(input: {
   bot: TelegramBotLike
   apiRoot: string
@@ -468,14 +488,51 @@ async function persistTelegramFile(input: {
 
   const response = await fetch(
     `${input.apiRoot}/file/bot${input.botToken}/${filePath}`,
+    {
+      redirect: "manual",
+      signal: AbortSignal.timeout(TELEGRAM_DOWNLOAD_TIMEOUT_MS),
+    },
   )
   if (!response.ok) {
     throw new Error(`telegram_file_download_${response.status}`)
   }
 
-  const payload = new Uint8Array(await response.arrayBuffer())
-  if (payload.length === 0) {
+  const contentLength = Number(response.headers.get("content-length"))
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > TELEGRAM_MAX_DOWNLOAD_BYTES
+  ) {
+    throw new Error("telegram_file_too_large")
+  }
+
+  if (response.body === null) {
     return undefined
+  }
+  const reader = response.body.getReader()
+  const chunks: Array<Uint8Array> = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > TELEGRAM_MAX_DOWNLOAD_BYTES) {
+        await reader.cancel()
+        throw new Error("telegram_file_too_large")
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  if (total === 0) {
+    return undefined
+  }
+  const payload = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    payload.set(chunk, offset)
+    offset += chunk.byteLength
   }
 
   const service = path.extname(filePath) || path.extname(input.fallbackName)
@@ -563,6 +620,7 @@ function createTelegramServerApp(input: {
       return
     }
     draftDisabledRunIds.add(runId)
+    trimSet(draftDisabledRunIds, TELEGRAM_MAX_DRAFT_TRACKING)
     await logTelegram(
       "warning",
       `Telegram draft streaming disabled for run ${runId}: ${reason}`,
@@ -653,6 +711,7 @@ function createTelegramServerApp(input: {
         chatId = assertToolAccess(chatJid)
       } catch (error) {
         draftDisabledRunIds.add(runId)
+        trimSet(draftDisabledRunIds, TELEGRAM_MAX_DRAFT_TRACKING)
         await logTelegram(
           "warning",
           Predicate.isError(error) ? error.message : String(error),
@@ -693,6 +752,7 @@ function createTelegramServerApp(input: {
 
       try {
         draftNextAllowedAtMs.set(runId, now + accessState.draftUpdateIntervalMs)
+        trimMap(draftNextAllowedAtMs, TELEGRAM_MAX_DRAFT_TRACKING)
         await Effect.runPromise(
           richMessages.sendDraft({
             chatId: Number(chatId),
@@ -711,12 +771,15 @@ function createTelegramServerApp(input: {
           runId,
           now + Math.max(accessState.draftUpdateIntervalMs, retryAfterMs ?? 0),
         )
+        trimMap(draftNextAllowedAtMs, TELEGRAM_MAX_DRAFT_TRACKING)
         const failures = (draftFailureCounts.get(runId) ?? 0) + 1
         draftFailureCounts.set(runId, failures)
+        trimMap(draftFailureCounts, TELEGRAM_MAX_DRAFT_TRACKING)
         const shouldDisable =
           failures >= TELEGRAM_DRAFT_FAILURE_DISABLE_THRESHOLD
         if (shouldDisable) {
           draftDisabledRunIds.add(runId)
+          trimSet(draftDisabledRunIds, TELEGRAM_MAX_DRAFT_TRACKING)
         }
         await logTelegram(
           "warning",
@@ -905,7 +968,8 @@ function createTelegramServerApp(input: {
         /^\s*(submit|decline|cancel)\s+([A-Z0-9_-]{6,})\s*$/i,
       )
       if (decisionMatch) {
-        const [, decision, token] = decisionMatch
+        const [, decisionRaw, token] = decisionMatch
+        const decision = (decisionRaw || "").toLowerCase()
         const requestId = state.resolvePermissionRequestId(token)
         if (!requestId) {
           await ctx.reply(`No pending request matches ${token}.`)
@@ -971,6 +1035,10 @@ function createTelegramServerApp(input: {
       }
       if (pending.chatId && pending.chatId !== chatId) {
         await ctx.reply("This chat cannot answer that request.")
+        return true
+      }
+      if (!loadAccessState().pairedDmUserIds.includes(senderId)) {
+        await ctx.reply(NOT_YOURS_TO_ANSWER)
         return true
       }
 
@@ -1268,6 +1336,9 @@ function createTelegramServerApp(input: {
     }
 
     const handleTextMessage = async (ctx: any) => {
+      if (await maybeSendPairingInstructions(ctx)) {
+        return
+      }
       if (await handlePermissionTextReply(ctx)) {
         return
       }
@@ -1458,6 +1529,9 @@ function createTelegramServerApp(input: {
             ...other,
           }),
       }
+      if (await maybeSendPairingInstructions(ctx)) {
+        return channelMessageTaken
+      }
       if (Predicate.isString(message?.text)) {
         await dispatchInboundMessage({ ctx, content: message.text })
         return channelMessageTaken
@@ -1485,16 +1559,22 @@ function createTelegramServerApp(input: {
         built.failure === undefined
           ? media.placeholder
           : channelFileUnfetched(media.placeholder, "Telegram")
-      await dispatchInboundMessage({
-        ctx,
-        content:
-          media.caption.length > 0
-            ? built.failure === undefined
-              ? media.caption
-              : `${media.caption}\n${placeholder}`
-            : placeholder,
-        attachments: [{ ...built.attachment, placeholder }],
-      })
+      try {
+        await dispatchInboundMessage({
+          ctx,
+          content:
+            media.caption.length > 0
+              ? built.failure === undefined
+                ? media.caption
+                : `${media.caption}\n${placeholder}`
+              : placeholder,
+          attachments: [{ ...built.attachment, placeholder }],
+        })
+      } finally {
+        if (built.attachment.path) {
+          fs.rmSync(built.attachment.path, { force: true })
+        }
+      }
       return channelMessageTaken
     }
 
@@ -2051,11 +2131,8 @@ function createTelegramServerApp(input: {
                 chatJid: { type: "string" },
                 text: { type: "string" },
                 replyToMessageId: { type: "string" },
-                attachmentPath: { type: "string" },
-                attachmentMimeType: { type: "string" },
-                attachmentFileName: { type: "string" },
               },
-              required: ["chatJid"],
+              required: ["chatJid", "text"],
               additionalProperties: false,
             },
           },
@@ -2099,18 +2176,6 @@ function createTelegramServerApp(input: {
                 replyToMessageId:
                   typeof args.replyToMessageId === "string"
                     ? args.replyToMessageId
-                    : undefined,
-                attachmentPath:
-                  typeof args.attachmentPath === "string"
-                    ? args.attachmentPath
-                    : undefined,
-                attachmentMimeType:
-                  typeof args.attachmentMimeType === "string"
-                    ? args.attachmentMimeType
-                    : undefined,
-                attachmentFileName:
-                  typeof args.attachmentFileName === "string"
-                    ? args.attachmentFileName
                     : undefined,
               },
             ),

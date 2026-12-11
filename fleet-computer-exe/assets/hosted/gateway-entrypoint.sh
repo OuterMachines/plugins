@@ -55,6 +55,7 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
   gateway_pid="$configuration/gateway.pid"
   restart="$configuration/gateway.restart"
   mkdir -p "$logs"
+  chmod 0700 "$logs"
   rm -f "$gateway_pid" "$restart"
   updater="$(dirname "$0")/outer-gateway-update"
   store=${OUTER_GATEWAY_SQLITE_PATH:-}
@@ -69,6 +70,11 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
       setpriv --reuid=outer --regid=outer --init-groups "$@"
     }
     spool="${OUTER_RUNTIME_ROOT:?OUTER_RUNTIME_ROOT is required}/setup"
+    setup_run="$configuration/setup-running"
+    mkdir -p "$setup_run"
+    chmod 0700 "$setup_run"
+    chown root:root "$setup_run"
+    rm -f "$setup_run"/*.sh
     as_outer mkdir -p "$spool"
     as_outer chmod 0700 "$spool"
     as_outer sh -c 'rm -f "$1"/*.running' sh "$spool"
@@ -114,30 +120,49 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
       [ ! -e "$running" ] || return 0
     done
     for request in "$spool"/*.request; do
-      [ -f "$request" ] || continue
+      [ ! -L "$request" ] && [ -f "$request" ] || {
+        [ ! -L "$request" ] || as_outer rm -f "$request"
+        continue
+      }
       name=${request##*/}
       name=${name%.request}
       case "$name" in
-        '' | *[!a-z0-9.-]*)
+        place-firecracker | hex)
+          ;;
+        *)
           as_outer rm -f "$request"
           continue
           ;;
       esac
+      req_size=$(wc -c <"$request" 2>/dev/null || echo 9999999)
+      if [ "$req_size" -gt 524288 ] 2>/dev/null; then
+        as_outer rm -f "$request"
+        continue
+      fi
       as_outer mv -f "$request" "$spool/$name.running"
+      staged="$setup_run/$name.sh"
+      rm -f "$staged"
+      if ! cp "$spool/$name.running" "$staged"; then
+        as_outer rm -f "$spool/$name.running"
+        continue
+      fi
+      chown root:root "$staged"
+      chmod 0600 "$staged"
+      sum=$(digest "$staged")
       (
         cap_log "$logs/$name-setup.log"
         code=0
-        timeout 1800 sh "$spool/$name.running" </dev/null >>"$logs/$name-setup.log" 2>"$logs/$name-setup.last" || code=$?
+        timeout 1800 sh "$staged" </dev/null >>"$logs/$name-setup.log" 2>"$logs/$name-setup.last" || code=$?
+        rm -f "$staged"
         cat "$logs/$name-setup.last" >>"$logs/$name-setup.log" || :
         cap_log "$logs/$name-setup.log"
-        sum=$(digest "$spool/$name.running")
         if [ "$code" = 0 ]; then
           as_outer rm -f "$spool/$name.failed" || :
-          printf '%s\n' "$sum" | as_outer sh -c 'cat >"$1"' sh "$spool/$name.applied" || :
+          printf '%s\n' "$sum" | as_outer sh -c 'cat >"$1.partial" && mv -f "$1.partial" "$1"' sh "$spool/$name.applied" || :
         else
           reason=$(tail -n 1 "$logs/$name-setup.last" | tr -d '\r' | cut -c1-500)
           [ "$code" != 124 ] || reason="The setup script did not finish within half an hour."
-          printf '%s\n%s\n%s\n' "$sum" "$code" "$reason" | as_outer sh -c 'cat >"$1"' sh "$spool/$name.failed" || :
+          printf '%s\n%s\n%s\n' "$sum" "$code" "$reason" | as_outer sh -c 'cat >"$1.partial" && mv -f "$1.partial" "$1"' sh "$spool/$name.failed" || :
         fi
         as_outer rm -f "$spool/$name.running"
       ) &

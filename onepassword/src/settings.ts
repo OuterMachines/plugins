@@ -74,15 +74,6 @@ export const onePasswordSettingsForm = {
         "Require your approval card (and Touch ID on Mac Desktop) every time an agent uses or fills an item from this 1Password source.",
       defaultValue: false,
     },
-    {
-      type: "text" as const,
-      key: "opPath",
-      label: "1Password CLI path",
-      description:
-        "Path to the 1Password CLI executable. Leave as op to use PATH.",
-      placeholder: "op",
-      defaultValue: "op",
-    },
   ],
 }
 

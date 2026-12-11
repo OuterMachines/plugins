@@ -181,17 +181,22 @@ type CodexShownPatch = {
   readonly at: number
 }
 
+function fromFilePath(value: string): string {
+  if (!value.startsWith("file://")) return value
+  try {
+    return fileURLToPath(value)
+  } catch {
+    return value
+  }
+}
+
 function shownPatchOf(
   shown: ReadonlyMap<string, CodexShownPatch>,
   place: CodexPlace,
   operation: PlaceOperation,
 ) {
   if (!("path" in operation)) return undefined
-  const asked = normalizedPath(
-    operation.path.startsWith("file:")
-      ? fileURLToPath(operation.path)
-      : operation.path,
-  )
+  const asked = normalizedPath(fromFilePath(operation.path))
   for (const [toolCallId, patch] of [...shown].reverse())
     if (
       patch.placeId === place.id &&
@@ -393,9 +398,7 @@ function placeEditOf(
 ): PlaceOperation | undefined {
   const edit = Option.getOrUndefined(decodeFileEdit(params))
   if (edit === undefined) return undefined
-  const path = edit.path.startsWith("file:")
-    ? fileURLToPath(edit.path)
-    : edit.path
+  const path = fromFilePath(edit.path)
   if (method === "fs/writeFile" && edit.dataBase64 !== undefined)
     return { kind: "file.write", path, content: edit.dataBase64 }
   if (method === "fs/remove")
@@ -405,7 +408,7 @@ function placeEditOf(
 }
 
 function outsideFolder(probed: string, folder: string) {
-  const path = probed.startsWith("file:") ? fileURLToPath(probed) : probed
+  const path = fromFilePath(probed)
   return path !== folder && !path.startsWith(`${folder}/`)
 }
 
@@ -425,9 +428,7 @@ function directFileOf(message: JsonRecord): CodexDirectFile | undefined {
     }
   const named = Option.getOrUndefined(decodeMetadataParams(message.params))
   if (named === undefined) return undefined
-  const path = named.path.startsWith("file:")
-    ? fileURLToPath(named.path)
-    : named.path
+  const path = fromFilePath(named.path)
   if (message.method === "fs/getMetadata")
     return {
       operation: { kind: "file.stat", path },
@@ -584,6 +585,7 @@ class CodexPlacesInUse extends Map<string, CodexPlace> {
 type CodexPlaceLane = {
   readonly pull: (place: CodexPlace) => Promise<string | undefined>
   readonly thread: () => string | undefined
+  readonly ownsThread?: (threadId: string) => boolean
   readonly folder: string
   readonly places: ReadonlyMap<string, CodexPlace>
   readonly processPlaces: Map<string, CodexPlace>
@@ -636,10 +638,17 @@ type SocketData = {
 
 type JsonRecord = Schema.Schema.Type<typeof JsonRecordSchema>
 
+const MAX_PIPE_LINE_CHARS = 32 * 1024 * 1024
+
 function lines(onLine: (line: string) => void) {
   let buffer = ""
   return (chunk: string) => {
-    const parts = `${buffer}${chunk}`.split("\n")
+    buffer += chunk
+    if (buffer.length > MAX_PIPE_LINE_CHARS) {
+      buffer = ""
+      return
+    }
+    const parts = buffer.split("\n")
     buffer = parts.pop() ?? ""
     for (const part of parts) if (part.trim().length > 0) onLine(part)
   }
@@ -782,6 +791,18 @@ function inPlaceEnvironment(params: JsonRecord): JsonRecord {
   )
 }
 
+function isCodexContextCall(operation: PlaceOperation) {
+  return (
+    operation.kind === "file.read" ||
+    operation.kind === "file.stat" ||
+    operation.kind === "file.list" ||
+    operation.kind === "file.realpath" ||
+    operation.kind === "session" ||
+    (operation.kind === "process.start" &&
+      operation.toolServer === CODEX_PLACE_SERVER)
+  )
+}
+
 function placeCall(
   ports: Required<Pick<ExecutorPorts, "places">>,
   place: ExecutorPlace,
@@ -790,19 +811,17 @@ function placeCall(
   signal?: AbortSignal,
   approvedBy?: string,
 ) {
+  const request: Types.Mutable<Parameters<ExecutorPlaces["call"]>[0]> = {
+    placeId: place.placeId,
+    toolCallId,
+    toolName: CODEX_PLACE_TOOL,
+    operation,
+  }
+  if (isCodexContextCall(operation)) request.context = true
+  if (approvedBy !== undefined) request.approvedBy = approvedBy
   return Effect.tryPromise({
     try: () =>
-      ports.places.call(
-        {
-          placeId: place.placeId,
-          toolCallId,
-          toolName: CODEX_PLACE_TOOL,
-          operation,
-          context: true,
-          ...(approvedBy === undefined ? {} : { approvedBy }),
-        },
-        signal === undefined ? undefined : { signal },
-      ),
+      ports.places.call(request, signal === undefined ? undefined : { signal }),
     catch: (cause) =>
       new CodexPlaceError({
         message: `${place.name} was cut off while Codex spoke to it.`,
@@ -885,6 +904,8 @@ function routedPipe(input: {
     }
     void (async () => {
       let from = { stdout: 0, stderr: 0 }
+      const stdoutDecoder = new TextDecoder()
+      const stderrDecoder = new TextDecoder()
       while (!state.closed) {
         if (input.seat.ports === undefined) {
           if (input.seat.dropped) return
@@ -920,11 +941,16 @@ function routedPipe(input: {
         }
         from = following.reached
         for (const piece of read.output) {
-          const text = new TextDecoder().decode(
-            Result.getOrElse(Base64.decode(piece.data), () => new Uint8Array()),
+          const raw = Result.getOrElse(
+            Base64.decode(piece.data),
+            () => new Uint8Array(),
           )
-          if (piece.stream === "stdout") stdout(text)
-          else input.log(`Codex exec server in ${input.place.name}: ${text}`)
+          if (piece.stream === "stdout")
+            stdout(stdoutDecoder.decode(raw, { stream: true }))
+          else
+            input.log(
+              `Codex exec server in ${input.place.name}: ${stderrDecoder.decode(raw, { stream: true })}`,
+            )
         }
         if (read.notes !== undefined)
           input.log(`Codex exec server in ${input.place.name}: ${read.notes}`)
@@ -1279,12 +1305,7 @@ function connectBackend(input: {
     pipe.send(JSON.stringify({ method: "initialized", params: {} }))
     const info = answer.result.environmentInfo ?? undefined
     const cwd = info?.cwd ?? undefined
-    const reported =
-      cwd === undefined
-        ? told.folder
-        : cwd.startsWith("file:")
-          ? fileURLToPath(cwd)
-          : cwd
+    const reported = cwd === undefined ? told.folder : fromFilePath(cwd)
     const real = {
       folder: reported,
       shell: info?.shell.path ?? told.shell,
@@ -1346,9 +1367,7 @@ function connectBackend(input: {
         )?.cwd
         const waiting: PlaceBackendWaiting = { client, id: message.id }
         if (message.method === "process/start" && typeof startsIn === "string")
-          waiting.cwd = startsIn.startsWith("file:")
-            ? fileURLToPath(startsIn)
-            : startsIn
+          waiting.cwd = fromFilePath(startsIn)
         if (
           message.method === "process/start" &&
           processId !== undefined &&
@@ -1441,29 +1460,63 @@ function judgedStart(input: {
   )
 }
 
+function pathCandidatesOf(message: JsonRecord): ReadonlyArray<string> {
+  const params = Option.getOrUndefined(decodeJsonRecord(message.params))
+  if (params === undefined) return []
+  const candidates: Array<string> = []
+  for (const field of ["path", "cwd", "from", "to"] as const) {
+    const value = params[field]
+    if (typeof value === "string" && value.length > 0) {
+      candidates.push(normalizedPath(fromFilePath(value)))
+    }
+  }
+  return candidates
+}
+
 function laneOf(
   directory: CodexPlaceDirectory,
   home: CodexPlaceLane,
   message: JsonRecord,
-) {
+): CodexPlaceLane | undefined {
   const thread = Option.getOrUndefined(decodeProcessStart(message))?.params
     .metadata?.threadId
   if (thread !== undefined && thread !== null)
     for (const lane of directory.lanes)
-      if (lane.thread() === thread) return lane
+      if (
+        lane.ownsThread !== undefined
+          ? lane.ownsThread(thread)
+          : lane.thread() === thread
+      )
+        return lane
   const processId = processIdOf(message)
   const running =
     processId === undefined ? undefined : directory.processes.get(processId)
   if (running !== undefined && directory.lanes.has(running)) return running
-  const text = JSON.stringify(message.params ?? null)
-  const named = [...directory.lanes]
-    .filter(
-      (lane) =>
-        text.includes(`"${lane.folder}`) ||
-        text.includes(`"${pathToFileURL(lane.folder).href}`),
-    )
-    .sort((left, right) => right.folder.length - left.folder.length)
-  return named[0] ?? home
+  const candidates = pathCandidatesOf(message)
+  if (candidates.length > 0) {
+    const matched = [...directory.lanes]
+      .filter((lane) => {
+        const folder = normalizedPath(lane.folder)
+        return candidates.some(
+          (candidate) =>
+            candidate === folder || candidate.startsWith(`${folder}/`),
+        )
+      })
+      .sort((left, right) => right.folder.length - left.folder.length)
+    if (matched[0] !== undefined) return matched[0]
+    const direct = directFileOf(message)
+    if (direct !== undefined) {
+      const patched = [...directory.lanes].filter((lane) => {
+        for (const place of lane.places.values()) {
+          if (shownPatchOf(lane.shown, place, direct.operation) !== undefined)
+            return true
+        }
+        return false
+      })
+      if (patched.length === 1) return patched[0]
+    }
+  }
+  return directory.lanes.size <= 1 ? home : undefined
 }
 
 function probedPlace(
@@ -1473,9 +1526,9 @@ function probedPlace(
   message: JsonRecord,
 ) {
   const home = placeOfLanes(directory, environment)?.lane
-  return home === undefined
-    ? place
-    : (laneOf(directory, home, message).places.get(environment) ?? place)
+  if (home === undefined) return place
+  const owner = laneOf(directory, home, message)
+  return owner?.places.get(environment) ?? place
 }
 
 function openCodexPlaceBridge(input: {
@@ -1554,6 +1607,16 @@ function openCodexPlaceBridge(input: {
         return
       }
       const owner = laneOf(directory, home, message)
+      if (owner === undefined) {
+        if (id !== undefined)
+          socket.send(
+            rpcError(
+              id,
+              `This call did not name a Task thread or folder while multiple Tasks share this Codex host, so Outer refused it.`,
+            ),
+          )
+        return
+      }
       const processId = processIdOf(message)
       const target =
         (processId === undefined
@@ -1948,6 +2011,7 @@ function orderedPlaces(
 export function openCodexPlaces(input: {
   readonly ports: ExecutorPorts
   readonly thread: () => string | undefined
+  readonly ownsThread?: (threadId: string) => boolean
   readonly judge: CodexPlaceJudge
   readonly directory: CodexPlaceDirectory
   readonly hostingPlaces?: ReadonlyArray<string>
@@ -2185,6 +2249,7 @@ export function openCodexPlaces(input: {
           ),
         ),
       thread: input.thread,
+      ownsThread: input.ownsThread,
       folder: told,
       places: byId,
       processPlaces: new Map(),

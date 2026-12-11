@@ -15,6 +15,7 @@ import {
   Schedule,
   Schema,
   Scope,
+  Semaphore,
   Stream,
 } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -153,6 +154,7 @@ export function makeRelay(options: RelayOptions) {
     }
     const scope = yield* Effect.scope
     const running = yield* Ref.make(Option.none<Scope.Closeable>())
+    const ensureLock = yield* Semaphore.make(1)
 
     const version = Effect.tryPromise({
       try: () =>
@@ -182,35 +184,52 @@ export function makeRelay(options: RelayOptions) {
         Effect.mapError(failure("Browse's relay could not start")),
       )
 
-    const ensure = Effect.gen(function* () {
-      if (Option.isSome(yield* version)) return
-      const previous = yield* Ref.get(running)
-      if (Option.isSome(previous)) yield* Scope.close(previous.value, Exit.void)
-      const child = yield* Scope.fork(scope)
-      const handle = yield* run(["serve"]).pipe(Scope.provide(child))
-      yield* Stream.runDrain(handle.all).pipe(
-        Effect.ignore,
-        Effect.forkIn(child),
-      )
-      yield* Ref.set(running, Option.some(child))
-      yield* version.pipe(
-        Effect.flatMap((answered) =>
-          Option.isSome(answered)
-            ? Effect.void
-            : Effect.fail(new RelayError({ message: "not yet" })),
-        ),
-        Effect.retry(Schedule.spaced("100 millis")),
-        Effect.timeoutOrElse({
-          duration: RELAY_START_WITHIN,
-          orElse: () =>
-            Effect.fail(
-              new RelayError({
-                message: `Browse's relay did not start on port ${String(port)} within ${Duration.format(RELAY_START_WITHIN)}.`,
-              }),
+    const ensure = ensureLock.withPermits(1)(
+      Effect.gen(function* () {
+        if (Option.isSome(yield* version)) return
+        const previous = yield* Ref.get(running)
+        if (Option.isSome(previous)) {
+          yield* Ref.set(running, Option.none())
+          yield* Scope.close(previous.value, Exit.void)
+        }
+        const child = yield* Scope.fork(scope)
+        yield* Effect.gen(function* () {
+          const handle = yield* run(["serve"]).pipe(Scope.provide(child))
+          yield* Stream.runDrain(handle.all).pipe(
+            Effect.ignore,
+            Effect.forkIn(child),
+          )
+          yield* Ref.set(running, Option.some(child))
+          yield* version.pipe(
+            Effect.flatMap((answered) =>
+              Option.isSome(answered)
+                ? Effect.void
+                : Effect.fail(new RelayError({ message: "not yet" })),
             ),
-        }),
-      )
-    })
+            Effect.retry(Schedule.spaced("100 millis")),
+            Effect.timeoutOrElse({
+              duration: RELAY_START_WITHIN,
+              orElse: () =>
+                Effect.fail(
+                  new RelayError({
+                    message: `Browse's relay did not start on port ${String(port)} within ${Duration.format(RELAY_START_WITHIN)}.`,
+                  }),
+                ),
+            }),
+          )
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isSuccess(exit)
+              ? Effect.void
+              : Ref.update(running, (current) =>
+                  Option.isSome(current) && current.value === child
+                    ? Option.none()
+                    : current,
+                ).pipe(Effect.andThen(Scope.close(child, exit))),
+          ),
+        )
+      }),
+    )
 
     const token = fs.readFileString(path.join(home, "relay-token")).pipe(
       Effect.map((text) => text.trim()),

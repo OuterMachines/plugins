@@ -38,6 +38,7 @@ const ChatsSchema = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       updated_at: Schema.optional(Schema.String),
+      is_group: Schema.optional(Schema.Boolean),
     }),
   ),
   next_cursor: Schema.optional(Schema.NullOr(Schema.String)),
@@ -368,12 +369,59 @@ export function makeLinqApi(input: {
     download: (url: string) =>
       Effect.tryPromise({
         try: async () => {
+          if (!URL.canParse(url)) throw new Error("Linq's file URL is invalid.")
+          const parsed = new URL(url)
+          const allowedLocalOrigins = new Set(
+            [
+              input.addresses.api,
+              input.addresses.backend,
+              input.addresses.relay,
+            ]
+              .filter((candidate) => URL.canParse(candidate))
+              .map((candidate) => new URL(candidate).origin),
+          )
+          if (
+            parsed.protocol !== "https:" &&
+            !allowedLocalOrigins.has(parsed.origin)
+          ) {
+            throw new Error("Linq's file URL must use HTTPS.")
+          }
           const response = await fetch(url, {
+            redirect: "manual",
             signal: AbortSignal.timeout(FILE_DEADLINE_MS),
           })
           if (!response.ok)
             throw new Error(`Linq's file answered ${response.status}.`)
-          return new Uint8Array(await response.arrayBuffer())
+          const maxBytes = 64 * 1024 * 1024
+          const contentLength = Number(response.headers.get("content-length"))
+          if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+            throw new Error("Linq's file exceeds the 64 MiB limit.")
+          }
+          if (response.body === null) return new Uint8Array()
+          const reader = response.body.getReader()
+          const chunks: Array<Uint8Array> = []
+          let total = 0
+          try {
+            while (true) {
+              const { done, value } = await reader.read()
+              if (done) break
+              total += value.byteLength
+              if (total > maxBytes) {
+                await reader.cancel()
+                throw new Error("Linq's file exceeds the 64 MiB limit.")
+              }
+              chunks.push(value)
+            }
+          } finally {
+            reader.releaseLock()
+          }
+          const bytes = new Uint8Array(total)
+          let offset = 0
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset)
+            offset += chunk.byteLength
+          }
+          return bytes
         },
         catch: (cause) =>
           new LinqApiError({

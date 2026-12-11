@@ -60,11 +60,11 @@ export function opencode(settings?: OpencodeSettings) {
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "opencode",
-          harnessVersion: "2.4.6",
+          harnessVersion: "2.5.1",
           runtimePackId: "opencode.cli",
-          runtimePackVersion: "2.4.6",
+          runtimePackVersion: "2.5.1",
           runtimePackDigest:
-            "sha256:feb40a29a58b70a5b7e8e8abc7bef652472bc3cdcea6a71d5ad3166140b868e5",
+            "sha256:4c5dc1a0c4f3502469cb210e3533f951d5a61865a013ec346fc7b64025d9d6a1",
           tools: [
             {
               name: "shell",

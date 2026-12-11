@@ -43,11 +43,11 @@ export function claude(settings?: ClaudeSettings) {
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "claude-code",
-          harnessVersion: "0.3.337",
+          harnessVersion: "0.3.341",
           runtimePackId: "anthropic.claude-code",
-          runtimePackVersion: "0.3.337",
+          runtimePackVersion: "0.3.341",
           runtimePackDigest:
-            "sha256:db29c2d9cc6e10117b03a09a33cf020d622fabf13d4a7079f8cea22a81336fb4",
+            "sha256:433b0779f1dba94e984cf7c0e9fadbbd122fef8977916a3e9ff81b4dde150ed4",
           tools: [
             {
               name: "Read",

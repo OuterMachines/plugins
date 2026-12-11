@@ -143,7 +143,13 @@ const program = Effect.gen(function* () {
     ? yield* guestDesktopDriverLaunch
     : yield* thisMacLaunch
   yield* runDriverProxy(launch).pipe(
-    Effect.ensuring(fileSystem.remove(launch.socket).pipe(Effect.ignore)),
+    Effect.ensuring(
+      Effect.gen(function* () {
+        if (launch.owners === undefined || (yield* launch.owners.ownsDaemon)) {
+          yield* fileSystem.remove(launch.socket).pipe(Effect.ignore)
+        }
+      }),
+    ),
   )
 }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
 

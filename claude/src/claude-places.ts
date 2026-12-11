@@ -8,6 +8,7 @@ import type {
   PlaceJobNotice,
   PlaceOperation,
   PlaceToolCallJudge,
+  PlaceToolServerSpec,
 } from "@outer/services/place"
 import {
   executorCommandChild,
@@ -62,6 +63,35 @@ const CLAUDE_STAND_INS_FOUND_BY_SEARCH: ReadonlySet<ClaudeStandInName> =
 export const CLAUDE_TASK_STOP_ALIASES = ["KillShell", "KillBash"] as const
 
 const CLAUDE_TOOL_SERVER_KEY = `claude-code-${CLAUDE_AGENT_SDK_VERSION}`
+
+export const CLAUDE_PLACE_TOOL_SERVER_SPEC: PlaceToolServerSpec = {
+  key: CLAUDE_TOOL_SERVER_KEY,
+  argv: [
+    "/bin/sh",
+    "-c",
+    [
+      'state="${TMPDIR:-/tmp}/outer-claude-tools-$(id -u)"',
+      'mkdir -p "$state/config" "$state/tmp" || exit 126',
+      'export CLAUDE_CONFIG_DIR="$state/config" CLAUDE_CODE_TMPDIR="$state/tmp"',
+      'if [ -x "$1" ]; then OUTER_CLAUDE_EXECUTABLE="$1" exec "$1" mcp serve; fi',
+      'echo "Claude Code is not installed in this place." >&2',
+      "exit 127",
+    ].join("\n"),
+    "outer-claude-tools",
+    {
+      runtimePack: {
+        packId: CLAUDE_CODE_RUNTIME_PACK_ID,
+        entrypoint: CLAUDE_CODE_RUNTIME_PACK_ENTRYPOINT,
+      },
+    },
+  ],
+  environment: {
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    DISABLE_AUTOUPDATER: "1",
+    CLAUDE_AGENT_SDK_CLIENT_APP: "outer/claude-provider",
+  },
+}
 
 const CLAUDE_PLACE_DESCRIPTION =
   "Id of the place to act in, as the places tool lists them; leave it out to act in the Task's place in use"
@@ -427,10 +457,10 @@ function placedCommand(input: {
 }
 
 function absoluteIn(cwd: string, path: string) {
-  if (path.startsWith("/")) return path
   if (path === "~" || path.startsWith("~/")) return path
+  const raw = path.startsWith("/") ? path : `${cwd}/${path}`
   const parts: Array<string> = []
-  for (const part of `${cwd}/${path}`.split("/")) {
+  for (const part of raw.split("/")) {
     if (part === "" || part === ".") continue
     if (part === "..") parts.pop()
     else parts.push(part)
@@ -612,7 +642,8 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           message: `Claude's tools cannot reach the ${placeId} place from here, so nothing ran.`,
         })
       const context =
-        toolCallId === CLAUDE_PLACE_FACTS_CALL ||
+        (toolCallId === CLAUDE_PLACE_FACTS_CALL &&
+          operation.kind === "session") ||
         toolCallId === CLAUDE_TOOL_SERVER_CALL
       const result = yield* Effect.tryPromise({
         try: (signal) =>
@@ -672,34 +703,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
       return place
     })
 
-  const serverSpec = {
-    key: CLAUDE_TOOL_SERVER_KEY,
-    argv: [
-      "/bin/sh",
-      "-c",
-      [
-        'state="${TMPDIR:-/tmp}/outer-claude-tools-$(id -u)"',
-        'mkdir -p "$state/config" "$state/tmp" || exit 126',
-        'export CLAUDE_CONFIG_DIR="$state/config" CLAUDE_CODE_TMPDIR="$state/tmp"',
-        'if [ -x "$1" ]; then OUTER_CLAUDE_EXECUTABLE="$1" exec "$1" mcp serve; fi',
-        'echo "Claude Code is not installed in this place." >&2',
-        "exit 127",
-      ].join("\n"),
-      "outer-claude-tools",
-      {
-        runtimePack: {
-          packId: CLAUDE_CODE_RUNTIME_PACK_ID,
-          entrypoint: CLAUDE_CODE_RUNTIME_PACK_ENTRYPOINT,
-        },
-      },
-    ],
-    environment: {
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
-      DISABLE_AUTOUPDATER: "1",
-      CLAUDE_AGENT_SDK_CLIENT_APP: "outer/claude-provider",
-    },
-  }
+  const serverSpec = CLAUDE_PLACE_TOOL_SERVER_SPEC
 
   const toolServerUsedAt = new Map<string, number>()
 
@@ -1057,8 +1061,40 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         }
       const processId = started.processId
       const running = bashCall(toolCallId)
+      const FOREGROUND_STREAM_MAX_BYTES = 512 * 1024
+      const pushBoundedBytes = (
+        target: Array<Uint8Array>,
+        state: { bytes: number },
+        chunk: Uint8Array,
+      ) => {
+        if (chunk.byteLength === 0) return
+        if (chunk.byteLength >= FOREGROUND_STREAM_MAX_BYTES) {
+          target.length = 0
+          const tail = chunk.subarray(
+            chunk.byteLength - FOREGROUND_STREAM_MAX_BYTES,
+          )
+          target.push(tail)
+          state.bytes = tail.byteLength
+          return
+        }
+        target.push(chunk)
+        state.bytes += chunk.byteLength
+        while (state.bytes > FOREGROUND_STREAM_MAX_BYTES && target.length > 0) {
+          const first = target[0]!
+          const overflow = state.bytes - FOREGROUND_STREAM_MAX_BYTES
+          if (first.byteLength <= overflow) {
+            target.shift()
+            state.bytes -= first.byteLength
+          } else {
+            target[0] = first.subarray(overflow)
+            state.bytes -= overflow
+          }
+        }
+      }
       const stdout: Array<Uint8Array> = []
       const stderr: Array<Uint8Array> = []
+      const stdoutState = { bytes: 0 }
+      const stderrState = { bytes: 0 }
       let from = { stdout: 0, stderr: 0 }
       const deadline = (yield* Clock.currentTimeMillis) + timeoutMs
       const stop = placeCall(place.placeId, `${toolCallId}:stop`, "Bash", {
@@ -1182,8 +1218,9 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           for (const piece of read.value.output) {
             const bytes = Base64.decode(piece.data)
             if (Result.isFailure(bytes)) continue
-            if (piece.stream === "stdout") stdout.push(bytes.success)
-            else stderr.push(bytes.success)
+            if (piece.stream === "stdout")
+              pushBoundedBytes(stdout, stdoutState, bytes.success)
+            else pushBoundedBytes(stderr, stderrState, bytes.success)
             reached[piece.stream] = piece.offset + bytes.success.byteLength
           }
           from = reached
@@ -1446,16 +1483,20 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem
       const paths = yield* Path
-      const local = `${stagedHome(place)}${path}`
+      const homeRoot = paths.resolve(stagedHome(place))
+      const local = paths.resolve(homeRoot, path.replace(/^\/+/u, ""))
+      if (!insidePlaceFolder(homeRoot, local)) {
+        return yield* new StandInRefusal({
+          message: `Claude's copy of ${path} escapes the place staging folder, so nothing ran.`,
+        })
+      }
       const settled = (made: Effect.Effect<void, PlatformError>) =>
         made.pipe(
           Effect.catch(() =>
-            fileSystem.remove(stagedHome(place), {
-              recursive: true,
-              force: true,
-            }),
+            fileSystem
+              .remove(local, { recursive: true, force: true })
+              .pipe(Effect.andThen(made)),
           ),
-          Effect.andThen(made),
           Effect.mapError(
             () =>
               new StandInRefusal({
