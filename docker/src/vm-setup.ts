@@ -59,6 +59,12 @@ const dockerShellFunctions = [
   `docker_log_directory=${shellQuote(DOCKER_LOG_DIRECTORY)}`,
   'docker_daemon_log="$docker_log_directory/dockerd.log"',
   'docker_relay_log="$docker_log_directory/proxy-relay.log"',
+  "docker_rotate_log() {",
+  '  local file="$1" size',
+  '  if [ ! -f "$file" ]; then return 0; fi',
+  '  size="$(wc -c <"$file" 2>/dev/null || echo 0)"',
+  '  if [ "$size" -gt 8388608 ] 2>/dev/null; then mv -f "$file" "$file.1" 2>/dev/null || true; fi',
+  "}",
   'docker_fail() { echo "docker: $*" >&2; exit 1; }',
   "docker_missing_modules() {",
   '  local module missing=""',
@@ -144,6 +150,7 @@ const dockerShellFunctions = [
   "  docker_stop_daemon",
   '  rm -f /var/run/docker.pid "$docker_socket" /var/run/docker/containerd/containerd.pid',
   '  install -d -m 0755 "$docker_log_directory"',
+  '  docker_rotate_log "$docker_daemon_log"',
   '  echo "docker: starting dockerd"',
   '  env -i PATH="$PATH" HOME=/root LANG=C.UTF-8 \\',
   '    HTTP_PROXY="${HTTP_PROXY:-${http_proxy:-}}" HTTPS_PROXY="${HTTPS_PROXY:-${https_proxy:-}}" NO_PROXY="${NO_PROXY:-${no_proxy:-}}" \\',
@@ -205,6 +212,7 @@ const dockerShellFunctions = [
   "docker_start_proxy_relay() {",
   '  local gateway="$1" port="$2" relay deadline',
   '  docker_stop_proxy_relay "$gateway" "$port"',
+  '  docker_rotate_log "$docker_relay_log"',
   '  echo "docker: relaying $gateway:$port to the egress broker listener on 127.0.0.1:$port"',
   '  setsid socat "TCP-LISTEN:$port,bind=$gateway,fork,reuseaddr" "TCP:127.0.0.1:$port" </dev/null >>"$docker_relay_log" 2>&1 &',
   "  relay=$!",
@@ -309,6 +317,7 @@ const DOCKER_SETUP_PROXY_CLEANUP_WATCHER = [
 const renderDockerSetupProxyCleanup = () =>
   [
     `export -f ${DOCKER_SETUP_PROXY_CLEANUP_FUNCTIONS.join(" ")}`,
+    'docker_rotate_log "$docker_log_directory/setup-proxy-cleanup.log"',
     `setsid bash -c ${shellQuote(DOCKER_SETUP_PROXY_CLEANUP_WATCHER)} </dev/null >>"$docker_log_directory/setup-proxy-cleanup.log" 2>&1 &`,
   ].join("\n")
 

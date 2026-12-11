@@ -131,6 +131,7 @@ const renderComputerUseVmBootScript = () =>
     'if ! pgrep -u "$desktop_user" -f "cua-driver serve --socket $socket --grant existing-profile" >/dev/null 2>&1; then',
     '  pkill -u "$desktop_user" -f "cua-driver serve --socket $socket" >/dev/null 2>&1 || true',
     '  rm -f "$socket"',
+    '  if [ -f "$log_directory/cua-driver.log" ] && [ "$(wc -c <"$log_directory/cua-driver.log" 2>/dev/null || echo 0)" -gt 8388608 ] 2>/dev/null; then mv -f "$log_directory/cua-driver.log" "$log_directory/cua-driver.log.1" 2>/dev/null || true; fi',
     '  as_desktop setsid cua-driver serve --socket "$socket" --grant existing-profile </dev/null >>"$log_directory/cua-driver.log" 2>&1 &',
     "fi",
     `deadline=$((SECONDS + ${String(COMPUTER_USE_VM_READY_TIMEOUT_SECONDS)}))`,

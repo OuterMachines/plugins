@@ -59,6 +59,15 @@ const exeStockServiceUnit = () =>
     "",
   ].join("\n")
 
+const exeStockJournaldConfig = () =>
+  [
+    "[Journal]",
+    "SystemMaxUse=128M",
+    "SystemMaxFileSize=32M",
+    "MaxRetentionSec=7day",
+    "",
+  ].join("\n")
+
 const placed = (input: {
   readonly path: string
   readonly mode: string
@@ -87,7 +96,7 @@ export const exeStockBootstrapScript = (files: ExeStockHostFiles) =>
     "if ! id outer >/dev/null 2>&1; then",
     `  useradd --uid 10001 --gid outer --home-dir ${EXE_STOCK_RUNTIME_ROOT} --no-create-home --shell /usr/sbin/nologin outer`,
     "fi",
-    `install -d -m 0755 ${EXE_STOCK_INSTALL_ROOT} ${EXE_STOCK_INSTALL_ROOT}/targets ${EXE_STOCK_CONFIGURATION}`,
+    `install -d -m 0755 ${EXE_STOCK_INSTALL_ROOT} ${EXE_STOCK_INSTALL_ROOT}/targets ${EXE_STOCK_CONFIGURATION} /etc/systemd/journald.conf.d`,
     `install -d -m 0755 -o outer -g outer ${EXE_STOCK_RUNTIME_ROOT}`,
     ...placed({
       path: `${HOST_PROGRAMS}/outer-gateway-entrypoint`,
@@ -120,6 +129,12 @@ export const exeStockBootstrapScript = (files: ExeStockHostFiles) =>
       mark: "OUTER_HOST_SETTINGS_END",
     }),
     ...placed({
+      path: "/etc/systemd/journald.conf.d/outer.conf",
+      mode: "0644",
+      content: exeStockJournaldConfig(),
+      mark: "OUTER_HOST_JOURNALD_END",
+    }),
+    ...placed({
       path: `/etc/systemd/system/${EXE_STOCK_SERVICE}`,
       mode: "0644",
       content: exeStockServiceUnit(),
@@ -127,6 +142,7 @@ export const exeStockBootstrapScript = (files: ExeStockHostFiles) =>
     }),
     "waited=0",
     'until systemctl list-units >/dev/null 2>&1 || [ "$waited" -ge 60 ]; do sleep 1; waited=$((waited + 1)); done',
+    "systemctl restart systemd-journald || true",
     "systemctl daemon-reload",
     `systemctl enable ${EXE_STOCK_SERVICE}`,
     "",

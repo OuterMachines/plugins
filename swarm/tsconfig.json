@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "#swarm/*": ["./src/*.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

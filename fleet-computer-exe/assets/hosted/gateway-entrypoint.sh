@@ -99,6 +99,14 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
       shasum -a 256 "$1" | cut -d ' ' -f 1
     fi
   }
+  cap_log() {
+    [ -f "$1" ] || return 0
+    size=$(wc -c <"$1" 2>/dev/null || echo 0)
+    if [ "$size" -gt 4194304 ] 2>/dev/null; then
+      cp -f "$1" "$1.1" 2>/dev/null || :
+      : >"$1" 2>/dev/null || :
+    fi
+  }
   rerun() {
     [ -n "$spool" ] || return 0
     [ -z "$update_spool" ] || [ ! -e "$update_spool/apply.running" ] || return 0
@@ -117,9 +125,11 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
       esac
       as_outer mv -f "$request" "$spool/$name.running"
       (
+        cap_log "$logs/$name-setup.log"
         code=0
         timeout 1800 sh "$spool/$name.running" </dev/null >>"$logs/$name-setup.log" 2>"$logs/$name-setup.last" || code=$?
         cat "$logs/$name-setup.last" >>"$logs/$name-setup.log" || :
+        cap_log "$logs/$name-setup.log"
         sum=$(digest "$spool/$name.running")
         if [ "$code" = 0 ]; then
           as_outer rm -f "$spool/$name.failed" || :
@@ -143,6 +153,7 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
     [ ! -e "$update_spool/apply.running" ] || return 0
     if [ -f "$update_spool/commit.request" ]; then
       if [ -f "$install/update/record" ]; then
+        cap_log "$logs/update.log"
         "$updater" commit "$install" "$configuration" "$store" </dev/null >>"$logs/update.log" 2>&1 || :
       fi
       as_outer rm -f "$update_spool/commit.request"
@@ -159,9 +170,11 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
     as_outer rm -f "$update_spool/apply.failed"
     as_outer mv -f "$update_spool/apply.request" "$update_spool/apply.running"
     (
+      cap_log "$logs/update.log"
       code=0
       timeout 1800 "$updater" apply "$install" "$configuration" "$store" "$update_spool" 900 </dev/null >>"$logs/update.log" 2>"$logs/update.last" || code=$?
       cat "$logs/update.last" >>"$logs/update.log" || :
+      cap_log "$logs/update.log"
       if [ "$code" = 0 ]; then
         as_outer rm -f "$update_spool/release.json" "$update_spool/release.json.sig" "$update_spool/gateway.tar.gz" || :
       else
@@ -174,12 +187,19 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
   }
   entry=$$
   (
+    cap_log "$logs/service-manager.log"
     exec </dev/null >>"$logs/service-manager.log" 2>&1
+    tick=0
     while kill -0 "$entry" 2>/dev/null; do
       rerun
       update_requests
       if [ -n "$install" ] && [ -f "$install/update/record" ] && { [ -z "$update_spool" ] || [ ! -e "$update_spool/apply.running" ]; }; then
         "$updater" expire "$install" "$configuration" "$store" || :
+      fi
+      tick=$((tick + 1))
+      if [ "$tick" -ge 60 ]; then
+        cap_log "$logs/service-manager.log"
+        tick=0
       fi
       sleep 1
     done

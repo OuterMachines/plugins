@@ -1,0 +1,30 @@
+{
+  "name": "@outer/plugin-swarm",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Personalized For You coordination feeds for multi-agent swarms: automatic child handle inheritance, async relevance scoring, passive file awareness, catch-up context, and coalesced trailers.",
+  "imports": {
+    "#swarm/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts ."
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}
