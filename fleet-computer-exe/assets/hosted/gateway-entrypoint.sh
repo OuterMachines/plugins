@@ -71,10 +71,11 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
     }
     spool="${OUTER_RUNTIME_ROOT:?OUTER_RUNTIME_ROOT is required}/setup"
     setup_run="$configuration/setup-running"
-    mkdir -p "$setup_run"
-    chmod 0700 "$setup_run"
-    chown root:root "$setup_run"
-    rm -f "$setup_run"/*.sh
+    update_run="$configuration/update-running"
+    mkdir -p "$setup_run" "$update_run"
+    chmod 0700 "$setup_run" "$update_run"
+    chown root:root "$setup_run" "$update_run"
+    rm -f "$setup_run"/*.sh "$setup_run"/*.pid "$update_run"/*.pid
     as_outer mkdir -p "$spool"
     as_outer chmod 0700 "$spool"
     as_outer sh -c 'rm -f "$1"/*.running' sh "$spool"
@@ -113,17 +114,31 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
       : >"$1" 2>/dev/null || :
     fi
   }
+  worker_active() {
+    for pidfile in "$@"; do
+      [ -f "$pidfile" ] || continue
+      wpid=$(cat "$pidfile" 2>/dev/null || :)
+      case "$wpid" in
+        '' | *[!0-9]*) rm -f "$pidfile"; continue ;;
+      esac
+      if kill -0 "$wpid" 2>/dev/null; then
+        return 0
+      fi
+      rm -f "$pidfile"
+    done
+    return 1
+  }
   rerun() {
     [ -n "$spool" ] || return 0
-    [ -z "$update_spool" ] || [ ! -e "$update_spool/apply.running" ] || return 0
-    for running in "$spool"/*.running; do
-      [ ! -e "$running" ] || return 0
-    done
+    if worker_active "$setup_run"/*.pid "$update_run"/apply.pid; then
+      return 0
+    fi
     for request in "$spool"/*.request; do
-      [ ! -L "$request" ] && [ -f "$request" ] || {
-        [ ! -L "$request" ] || as_outer rm -f "$request"
+      if [ -L "$request" ]; then
+        as_outer rm -f "$request"
         continue
-      }
+      fi
+      [ -f "$request" ] || continue
       name=${request##*/}
       name=${name%.request}
       case "$name" in
@@ -134,21 +149,23 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
           continue
           ;;
       esac
-      req_size=$(wc -c <"$request" 2>/dev/null || echo 9999999)
-      if [ "$req_size" -gt 524288 ] 2>/dev/null; then
+      staged="$setup_run/$name.sh"
+      rm -f "$staged"
+      if ! as_outer sh -c 'test ! -L "$1" && test -f "$1" && head -c 524289 "$1"' sh "$request" >"$staged"; then
+        rm -f "$staged"
         as_outer rm -f "$request"
         continue
       fi
-      as_outer mv -f "$request" "$spool/$name.running"
-      staged="$setup_run/$name.sh"
-      rm -f "$staged"
-      if ! cp "$spool/$name.running" "$staged"; then
-        as_outer rm -f "$spool/$name.running"
+      req_size=$(wc -c <"$staged" 2>/dev/null || echo 9999999)
+      if [ "$req_size" -gt 524288 ] 2>/dev/null; then
+        rm -f "$staged"
+        as_outer rm -f "$request"
         continue
       fi
       chown root:root "$staged"
       chmod 0600 "$staged"
       sum=$(digest "$staged")
+      as_outer mv -f "$request" "$spool/$name.running" || :
       (
         cap_log "$logs/$name-setup.log"
         code=0
@@ -164,8 +181,10 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
           [ "$code" != 124 ] || reason="The setup script did not finish within half an hour."
           printf '%s\n%s\n%s\n' "$sum" "$code" "$reason" | as_outer sh -c 'cat >"$1.partial" && mv -f "$1.partial" "$1"' sh "$spool/$name.failed" || :
         fi
-        as_outer rm -f "$spool/$name.running"
+        as_outer rm -f "$spool/$name.running" || :
+        rm -f "$setup_run/$name.pid"
       ) &
+      printf '%s\n' "$!" >"$setup_run/$name.pid"
       return 0
     done
   }
@@ -175,18 +194,24 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
   }
   update_requests() {
     [ -n "$update_spool" ] || return 0
-    [ ! -e "$update_spool/apply.running" ] || return 0
-    if [ -f "$update_spool/commit.request" ]; then
+    if worker_active "$update_run"/apply.pid; then
+      return 0
+    fi
+    if [ ! -L "$update_spool/commit.request" ] && [ -f "$update_spool/commit.request" ]; then
       if [ -f "$install/update/record" ]; then
         cap_log "$logs/update.log"
         "$updater" commit "$install" "$configuration" "$store" </dev/null >>"$logs/update.log" 2>&1 || :
       fi
       as_outer rm -f "$update_spool/commit.request"
     fi
+    if [ -L "$update_spool/apply.request" ]; then
+      as_outer rm -f "$update_spool/apply.request"
+      return 0
+    fi
     [ -f "$update_spool/apply.request" ] || return 0
-    for running in "$spool"/*.running; do
-      [ ! -e "$running" ] || return 0
-    done
+    if worker_active "$setup_run"/*.pid; then
+      return 0
+    fi
     if [ -e "$install/update/record" ]; then
       apply_failed 75 "Another update of this computer is still in progress."
       as_outer rm -f "$update_spool/apply.request"
@@ -207,8 +232,10 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
         [ "$code" != 124 ] || reason="The update did not finish within half an hour."
         apply_failed "$code" "$reason"
       fi
-      as_outer rm -f "$update_spool/apply.running"
+      as_outer rm -f "$update_spool/apply.running" || :
+      rm -f "$update_run/apply.pid"
     ) &
+    printf '%s\n' "$!" >"$update_run/apply.pid"
   }
   entry=$$
   (
@@ -218,7 +245,7 @@ if [ "${OUTER_BOOT_ENV_CONTRACT:-}" = hosted ]; then
     while kill -0 "$entry" 2>/dev/null; do
       rerun
       update_requests
-      if [ -n "$install" ] && [ -f "$install/update/record" ] && { [ -z "$update_spool" ] || [ ! -e "$update_spool/apply.running" ]; }; then
+      if [ -n "$install" ] && [ -f "$install/update/record" ] && { [ -z "$update_spool" ] || ! worker_active "$update_run"/apply.pid; }; then
         "$updater" expire "$install" "$configuration" "$store" || :
       fi
       tick=$((tick + 1))
@@ -277,6 +304,7 @@ while :; do
   status=0
   wait "$child" || status=$?
   while kill -0 "$child" 2>/dev/null; do
+    status=0
     wait "$child" || status=$?
   done
   child=

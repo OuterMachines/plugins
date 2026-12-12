@@ -50,11 +50,11 @@ export function codex(settings?: CodexSettings) {
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "codex",
-          harnessVersion: "0.177.1",
+          harnessVersion: "0.177.3",
           runtimePackId: "openai.codex",
-          runtimePackVersion: "0.177.1",
+          runtimePackVersion: "0.177.3",
           runtimePackDigest:
-            "sha256:45b016b6c3bec72589194aab7e5c357e704c7e00edb1b490ad5783afc69251a0",
+            "sha256:50ce1ce55d9e025ce6ea3a98c13171b4737fe346db464aeb438d7950698e062f",
           tools: [
             {
               name: "command_execution",

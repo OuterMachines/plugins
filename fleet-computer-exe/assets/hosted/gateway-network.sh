@@ -10,8 +10,10 @@ esac
 spool=${OUTER_NETWORK_OPTION_SPOOL:-/var/lib/outer/network-options}
 wrap_key=/etc/outer/secret-store-wrap-key
 answer="$spool/$option.json"
-IFS= read -r key || key=
-IFS= read -r credential || credential=
+key=
+credential=
+IFS= read -r key || :
+IFS= read -r credential || :
 as_outer() {
   if [ "$(id -u)" = 0 ]; then
     setpriv --reuid=outer --regid=outer --init-groups "$@"
@@ -27,8 +29,10 @@ credential=
 if [ -n "$key" ] && [ ! -e "$wrap_key" ]; then
   (
     umask 077
-    printf '%s\n' "$key" >"$wrap_key.partial"
-    mv -f "$wrap_key.partial" "$wrap_key"
+    tmp="$wrap_key.partial.$$"
+    printf '%s\n' "$key" >"$tmp"
+    ln "$tmp" "$wrap_key" 2>/dev/null || :
+    rm -f "$tmp"
   )
 fi
 key=
