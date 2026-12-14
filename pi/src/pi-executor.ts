@@ -5,7 +5,8 @@ import {
   type PiPlaces,
   piPlaceToolsExtension,
 } from "#pi/pi-places"
-import { piOuterMcp, piOuterToolExposure, piOuterToolName } from "#pi/outer-mcp"
+import { piOuterMcp, piOuterToolName } from "#pi/outer-mcp"
+import { isProgramTool } from "@outer/processor/program-settle-rule"
 import {
   beginPiModelTransportTurn,
   createPiModelTransportFetch,
@@ -15,10 +16,8 @@ import { piModelNativeServiceTier } from "#pi/model-speed"
 import { getPiModel, streamPiModelSimple } from "#pi/pi-ai"
 import { nativeProviderId, openPiLlmSession } from "#pi/pi-llm"
 import {
-  PI_CODEMODE_TOOL,
   PI_CODING_AGENT_ADAPTER_ID,
   PI_CODING_AGENT_VERSION,
-  PI_NATIVE_TOOL_NAMES,
 } from "#pi/pi-native-tools"
 import {
   markPiTurn,
@@ -59,9 +58,7 @@ import {
   type AgentSession,
   type AgentSessionEvent,
   createAgentSession,
-  createCodemodeExtension,
   DefaultResourceLoader,
-  type McpExposure,
   ModelRuntime,
   SessionManager,
   SettingsManager,
@@ -187,31 +184,54 @@ function piSelection(configuration: ExecutorConfiguration) {
   })
 }
 
-function outerExposures(configuration: ExecutorConfiguration) {
-  return new Map(
-    configuration.tools.map(
-      (tool) =>
-        [
-          tool.name,
-          piOuterToolExposure(tool, configuration.ownCodeMode),
-        ] as const,
-    ),
-  )
+const decodeWorkspacePath = Schema.decodeUnknownOption(
+  Schema.Struct({ path: Schema.String }),
+)
+
+function workspacePathRefusal(path: string | undefined, message: string) {
+  if (!path || path.length > 512 || /[\p{C}\p{Zl}\p{Zp}]/u.test(path))
+    return undefined
+  const link = `${path} leads through a link out of this Task's folder`
+  if (message.includes(`, ${link} to `))
+    return `tool_refused: ${link}, so it was not used. Use a path inside the Task folder.`
+  const refusal =
+    /\b[\w.@-]+ can only write inside its folder and the places it was given, so (.+) was not changed\. (?:Write inside the Task folder instead|Use [\w.@-]+ to write there, or write inside the Task folder)\./u.exec(
+      message,
+    )
+  if (refusal && refusal[1] !== path)
+    return "tool_refused: The requested write path is outside this Place. Write inside the Task folder instead."
+  return refusal ? `tool_refused: ${refusal[0]}` : undefined
 }
 
-function activeToolNames(
-  configuration: ExecutorConfiguration,
-  exposures: ReadonlyMap<string, McpExposure>,
+function workspaceFailure(
+  name: string,
+  path: string | undefined,
+  message: string,
 ) {
-  const native = configuration.nativeTools.filter(
-    (name) =>
-      PI_NATIVE_TOOL_NAMES.includes(name) &&
-      (name !== PI_CODEMODE_TOOL || configuration.ownCodeMode),
+  const refusal = workspacePathRefusal(path, message)
+  if (refusal) return refusal
+  if (/ENOENT|no such file|file not found|does not exist/iu.test(message))
+    return "tool_refused: Workspace file not found. Check the path and the active Place."
+  if (
+    /EACCES|EPERM|permission|access denied|forbidden|not allowed|read.only/iu.test(
+      message,
+    )
   )
-  const direct = [...exposures]
-    .filter(([, exposure]) => exposure === "direct")
-    .map(([name]) => piOuterToolName(name))
-  return [...native, ...direct]
+    return "tool_refused: This workspace operation was denied. Check the Folder and Place permissions."
+  if (name === "edit") {
+    if (
+      /could not find|multiple occurrences|overlap|must match/iu.test(message)
+    )
+      return "tool_refused: The original text must match one non-overlapping region in the file. Read it again before editing."
+    return "tool_refused: The workspace edit failed. Check the current text before retrying."
+  }
+  if (name === "read")
+    return "tool_refused: The workspace file could not be read. Check its path and line range."
+  return "tool_refused: The workspace write failed. Check the path and current contents before retrying."
+}
+
+function programTools(configuration: ExecutorConfiguration) {
+  return configuration.tools.filter((tool) => isProgramTool(tool.name))
 }
 
 function piModelRuntime(
@@ -417,7 +437,9 @@ function openPi(
       transport.route,
     )
     const selection = yield* piSelection(configuration)
-    const exposures = outerExposures(configuration)
+    const exposures = new Map(
+      programTools(configuration).map((tool) => [tool.name, "direct"] as const),
+    )
     const cwd = configuration.workspace.primaryDir
     const agentDir = `${configuration.workspace.processorDir}/pi`
     let opened: PiSession | undefined
@@ -435,6 +457,7 @@ function openPi(
     const modelRuntime = yield* piModelRuntime(model, transport, selection)
     const settingsManager = dependencies.settingsManagerInMemory({
       compaction: { enabled: true },
+      images: { autoResize: exposures.size === 0 },
       retry: {
         enabled: true,
         maxRetries: PI_PROVIDER_RETRIES,
@@ -478,7 +501,6 @@ function openPi(
           places,
         }),
         ...(outer === undefined ? [] : [outer.extension]),
-        createCodemodeExtension(),
       ],
       noExtensions: true,
       noSkills: true,
@@ -506,7 +528,7 @@ function openPi(
     )
     refreshToolsOncePerBurst(resourceLoader.getExtensions().runtime)
     created.session.setActiveToolsByName(
-      activeToolNames(configuration, exposures),
+      [...exposures.keys()].map(piOuterToolName),
     )
     yield* Effect.promise(() =>
       created.session.bindExtensions({
@@ -778,7 +800,37 @@ function makePiExecutor(
     startsBeforePrompt: true,
     steersTakenEnterTheTurn: true,
     instructions: (configuration) =>
-      outerToolsInstruction(configuration.tools, piOuterToolName),
+      outerToolsInstruction(programTools(configuration), piOuterToolName),
+    workspace: {
+      methods: { read: "read", write: "write", edit: "edit" },
+      async invoke(session, call) {
+        const context = session.agent.extensionRunner.createToolContext(
+          call.toolCallId,
+          call.signal,
+        )
+        const outcome = await context.executeTool(call.name, call.arguments, {
+          signal: call.signal,
+        })
+        if (outcome.isError) {
+          const message = workspaceFailure(
+            call.name,
+            Option.getOrUndefined(decodeWorkspacePath(call.arguments))?.path,
+            outcome.result.content.find((part) => part.type === "text")?.text ??
+              "",
+          )
+          return {
+            isError: true,
+            content: [{ type: "text", text: message }],
+            details: { message },
+          }
+        }
+        return Schema.decodeUnknownSync(Schema.Json)({
+          content: outcome.result.content,
+          details: outcome.result.details ?? {},
+          isError: outcome.isError,
+        })
+      },
+    },
     open: start(false),
     resume: start(true),
     holdsTurn: async (session, turnId) =>

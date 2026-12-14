@@ -1,142 +1,165 @@
 ---
 name: workflow
-description: Author a reusable saved workflow for this Space, a process of several steps that needs a graph of Tasks. Use when a person asks to save or automate such a multi-step process as a workflow, or types /workflow. A single recurring action, such as posting the same message on a schedule, is not a workflow.
+description: Save a reusable multi-step program as a workflow (/workflow). Use a trigger or schedule for a single action.
 ---
 
 # Author a saved workflow
 
-A single recurring action, such as posting the same message every few minutes
-or sending the same reminder each morning, is not a workflow and needs no dry
-run. Make it with one create_task call: one node with `"standing": true` and a
-trigger whose source is `{"kind":"schedule", ...}`; the person allows it once.
-It posts in its own thread and is detached by default: you finish your own
-turn and its runs wake nobody. A run that fails is raised: you hear it first
-while you are open, then whatever the Space has catching problems (its
-Watchdog), then the person as a card that wakes their conversation; failures in
-a row only count up, and the next successful run closes it. To have each run's
-result reach the conversation, so the person hears what it did, set `"resultsTo": "conversation"` (or the id of
-another Task you may message); that Task spends a model turn each run. Keep
-waiting on it yourself with `"detached": false` only when you must act on every
-run: you show as watching it and spend a model turn each run. When what it
-does each time is fixed, its executor is a Code Mode program that makes the
-call with its tools and returns what it did, so its own runs spend no model
-turn, for example `{"kind":"program","language":"code_mode","source":"await
-tools.tool.tool.send_message({ text: 'test' }); return 'posted test'"}`; give
-it an agent only when each run needs judgment.
+For a single recurring action, create one standing Task with a schedule
+trigger. Use a program for a fixed action and an Agent for work that needs
+judgment. A detached Task posts in its own thread. Set `resultsTo` to
+`"conversation"` if each result should reach the conversation. This spends a
+model turn per result. Keep `detached` false only when the creator must act on
+each run.
 
-For a process of several steps, do not perform the requested responsibility
-yourself. Author it as a saved workflow: call create_task once with one
-authoring Task. Its goal is to check out
-the Space folder, write two files in its working copy and then dry-run them:
+For a reusable process with several steps, use an authoring Task to check
+out the Space Folder, edit the workflow and preview the samples. In a
+`program_run` script, check out the Space Folder with
+`await tools.files.task({ action: "checkout", folders: ["folder"] })`.
+Starting a saved workflow requires a separate call.
 
-- `.outer/workflows/<name>.js`, a Code Mode program that builds the workflow's
-  graph when it is started, by calling the graph tools (create_task for each
-  step as a child Task, with dependencies between steps; a standing Task with
-  triggers for anything that keeps running, such as a schedule or incoming
-  messages); and
-- `.outer/workflows/<name>.samples.json`, a JSON array of sample inputs to
-  start the program with.
+Use `run()` in this workspace. Use `place(nameOrRequirements).run()` to
+choose a Place. A command with declared files or `sandbox: true` runs as a
+self-contained job. Use `tools.tasks.spawn()` to delegate a goal to an agent.
+For a development server, start a detached workspace command. It runs in a
+command child Task.
+Time spent waiting in `tools.tasks.asCompleted()` counts against
+the program’s time budget. Timing out leaves the child Tasks and their results
+available for a later check.
 
-The program runs again each time its Task wakes: early when a step fails, and
-again as the other steps settle. A wake hands it only the results that are new,
-in `input.dependencyResults`, and a Task whose last run returns reads succeeded
-whatever its steps did. A program that does not record that it started creates
-its graph again on every wake, each new child wakes it again, and the dry run
-cannot show this. A
-step also starts once everything it depends on has settled, failures included,
-so a step that must not run after a failure reads `outcome` and throws. Write
-the program in this shape:
+## Write the entry and samples
 
-```js
-if ((await load('started')) === true) {
-  if (input.dependencyResults.some((step) => step.outcome !== 'succeeded')) await store('failed', true);
-  if ((await load('failed')) === true) throw new Error('A step did not succeed.');
-  return 'Finished.';
-}
-await store('started', true);
-const made = await tools.tool.tool.create_task({ nodes: [
-  { key: 'test', goal: { statement: 'Run the tests', details: null }, executor: { kind: 'program', language: 'shell', source: 'bun run test' } },
-  { key: 'publish', dependsOn: ['test'], goal: { statement: 'Publish', details: null }, executor: { kind: 'program', language: 'code_mode', source: "if (input.dependencyResults.some((step) => step.outcome !== 'succeeded')) throw new Error('Not publishing.'); return 'published';" } },
-] });
-if (!made.ok) throw new Error(JSON.stringify(made.error));
-return 'Started.';
-```
+Choose a short lowercase name made of letters, digits, dots, dashes or
+underscores. In the Task working copy, save two files.
 
-Put the dry run below in the authoring Task's goal. Once the files are
-written, the authoring Task creates one child with the key `dry-run`, the goal
-"Dry-run the saved workflow", the executor
-`{"kind":"program","language":"code_mode","source":"<the program below>"}` and
-`"place": "<its place in use>:parent"`, such as
-`"local-computer-sandboxed:parent"`, so it runs in the authoring Task's
-working copy, and waits for it. The dry run runs the program on each sample with the
-graph tools recorded instead of admitted, so a program must not rely on what a
-graph tool returns beyond ok. If the dry run fails, the authoring Task fixes
-the files and dry-runs them again; after two failed dry runs it asks the
-person. The workflow is saved when the authoring Task merges it with task_files merge, after a
-dry run has passed. Use a short lowercase name of letters, digits, dots,
-dashes or underscores.
+- `folder/.outer/workflows/<name>.ts` exports a default function taking one
+  input. Use the scoped `tools` global directly. Keep helpers beside the
+  entry and use static relative imports such as `./format.ts`.
+- `folder/.outer/workflows/<name>.samples.json` holds a JSON array of sample
+  inputs. Include a representative success, an empty input and any case
+  requiring approval.
 
-The dry run:
+For example, save this entry in `folder/.outer/workflows/review.ts`.
 
-```js
-const fail = (message) => {
-  console.error(message);
-  throw new Error(message);
-};
-const directory = '.outer/workflows';
-const listing = await run('ls -1 ' + directory + ' 2>/dev/null || true');
-const names = listing.stdout.split('\n').map((line) => line.trim()).filter((line) => line.endsWith('.js')).map((line) => line.slice(0, -3));
-if (names.length === 0) fail('No saved workflow program was written under ' + directory + '/.');
-const AsyncFunction = (async () => {}).constructor;
-const report = [];
-for (const name of names) {
-  let samples;
-  try {
-    samples = JSON.parse(await read(directory + '/' + name + '.samples.json'));
-  } catch (error) {
-    fail('The saved workflow ' + name + ' needs ' + directory + '/' + name + '.samples.json, a JSON array of sample inputs to dry-run it on: ' + String(error && error.message ? error.message : error));
-  }
-  if (!Array.isArray(samples) || samples.length === 0) fail(directory + '/' + name + '.samples.json must be a non-empty JSON array of sample inputs.');
-  let program;
-  try {
-    program = new AsyncFunction('input', 'tools', 'llm', 'store', 'load', 'read', 'run', await read(directory + '/' + name + '.js'));
-  } catch (error) {
-    fail('The saved workflow ' + name + ' does not parse as a Code Mode program: ' + String(error && error.message ? error.message : error));
-  }
-  for (let index = 0; index < samples.length; index += 1) {
-    const calls = [];
-    const record = (path) => async (...args) => {
-      calls.push(path);
-      return { ok: true, data: { dryRun: true, path, arguments: args } };
-    };
-    const dryTools = (path) => new Proxy(record(path), {
-      get(target, key) {
-        if (typeof key !== 'string') return undefined;
-        if (path === 'tools' && key === 'search') return (request) => tools.search(request);
-        if (key === 'then') return undefined;
-        return dryTools(path + '.' + key);
-      },
-    });
-    const values = new Map();
-    try {
-      await program(
-        samples[index],
-        dryTools('tools'),
-        async (prompt) => { calls.push('llm'); return 'dry run: ' + String(prompt).slice(0, 80); },
-        async (key, value) => { values.set(key, value); },
-        async (key) => values.get(key),
-        read,
-        async (command) => { calls.push('run'); return { stdout: '', stderr: '', exitCode: 0, command }; },
-      );
-    } catch (error) {
-      fail('The saved workflow ' + name + ' failed its dry run on sample ' + (index + 1) + ': ' + String(error && error.message ? error.message : error));
-    }
-    report.push(name + ' on sample ' + (index + 1) + ': ' + (calls.length === 0 ? 'no calls' : calls.join(', ')));
+```ts
+type Review = { goal: { statement: string } }
+
+export default async function review(input: Review) {
+  const text = input.goal.statement.trim()
+  if (!text) return { skipped: true }
+  const child = await tools.tasks.spawn({
+    goal: "Review the following change and report risks. " + text,
+    placement: "auto",
+  })
+  for await (const item of tools.tasks.asCompleted([child])) {
+    if (item.outcome !== "succeeded") throw new Error(item.outcome)
+    return item
   }
 }
-return 'Dry run, with no Task created:\n' + report.join('\n');
 ```
 
-Once saved, anyone starts it with create_task and the executor
-`{"kind":"program","saved":"<name>"}`; cancelling the Task it started removes
-its triggers.
+Use `placement: "auto"` only for an independent Agent child. To share the
+author’s working copy, set `place` to the current Place name followed by
+`:parent` and omit `placement`. Check failed and canceled results before
+starting dependent work. Keep any progress needed across later wakes with
+`store(key, value)` and `load(key)`.
+
+Use `await tools.search()` to see the current catalog. Narrow it with
+`await tools.search({ namespace: "files" })`, `await tools.search({ query: "review" })`
+or `await tools.search({ paths: ["tools.tasks.read"] })`. Read each entry’s
+`signature` in `items`. Use
+`await tools.search.describe({ path: "tools.tasks.read" })` for details
+and examples. Check authorized Folder aliases with
+`await tools.resources.list({})`.
+
+Use `await run("git status")` in the Task checkout. A Place such as
+`const linux = place("firecracker@omarchy")` is chosen on first use. Plain
+commands on the same value keep their workspace for this program. For a
+finite job in a fresh sandbox, supply files or set `sandbox: true`. Each
+sandbox call can choose an eligible worker unless you pin one.
+
+```ts
+const footage = folder("footage")
+const output = volume("exports")
+const handle = await place({ gpu: true }).run(["ffmpeg", "-i", "in.mov", "out.mp4"], {
+  inputs: { "in.mov": footage.file("clip.mov") },
+  outputs: { "out.mp4": output.file("preview.mp4") },
+  detached: true,
+})
+const result = await wait(handle)
+if (result.state !== "completed" || result.exitCode !== 0) throw new Error(result.state)
+const staged = result.outputs["out.mp4"]
+```
+
+Inputs must be committed. Merge any pending input changes first. Waiting
+keeps Volume output private. With approval and publish access, call
+`await output.publish(staged)` to publish only if the target still matches.
+Versioned output goes on the Task branch for a separate merge. Stage,
+merge and publish each require their own permission.
+
+`detached: true` returns a handle. Use `work()` to recover dispatched work,
+`wait(handle, { timeoutMs: 0 })` to check it and `cancel(handle)` to ask it to
+stop. An offline worker can leave cancellation pending. Check the original
+receipt before another run. Reconcile any unconfirmed effects first. The
+receipt retains up to 4 KiB from the beginning and end of each output stream
+combined. Check `stdoutTruncated`, `stderrTruncated` and `exitCode`.
+Older receipts may omit these fields.
+
+An entry may export a constant such as
+`export const budget = { maxToolCalls: 8, timeoutMs: 10000 } as const`.
+Use a nonnegative whole number of calls and a positive number of milliseconds.
+Either field can be omitted. The host and the Space’s `settings.programBudget`
+can lower these limits. Check `budget.remaining()` for `toolCalls` and
+`activeTimeMs`. If the entry declares its own `budget` constant, call
+`globalThis.budget.remaining()`.
+
+## Preview before merging
+
+In the authoring Task, submit a separate TypeScript program with
+`program_run`. A file edit alone never starts a workflow.
+
+```ts
+export default async function check() {
+  const path = "folder/.outer/workflows/review"
+  const samples = JSON.parse(
+    await tools.files.readText({ path: path + ".samples.json" }),
+  )
+  if (!Array.isArray(samples) || !samples.length) throw new Error("Supply samples")
+  const reports = []
+  for (const input of samples) {
+    reports.push(await tools.workflows.preview({ file: path + ".ts", input }))
+  }
+  return reports
+}
+```
+
+Read each report’s `modules`, `operations`, `missing` and `status`. Preview
+runs the same captured modules, evaluates pure code and checks discovery.
+It stops at the first request for persistent state, an effect or an external
+result. It never starts children, changes files or launches commands.
+
+- `ready` means the sample returned.
+- `requires_result` means later steps need a real result. Review the proposal
+  and verify those steps with a separately authorized run.
+- `unavailable` means a required tool, binding or permission is missing.
+  Resolve the gap and preview again.
+
+## Run and recover
+
+After review, use `await tools.files.task({ action: "merge" })` to request a
+merge. Start a Task with the
+executor `{"kind":"program","saved":"review"}` through `tools.tasks.create`.
+Put triggers on the standing Program Task. Cancel that Task to remove its
+triggers.
+
+Use `program_resume` with the original ID for a paused execution. It keeps
+the captured entry and helpers. A failed ID cannot run edits. Read
+**Completed effects** and keep those changes. Reconcile **Unconfirmed
+effects** using the original Task and receipts before retrying. Correct the
+remaining work and submit a fresh `program_run`.
+
+Existing JavaScript workflows keep their saved format. Keep only one entry
+extension per workflow name. A legacy workflow receives new dependency
+results in `input.dependencyResults` each time its Task wakes. Persist which
+children were started and which failed. A child can settle unsuccessfully,
+so check outcomes before taking any follow-up action.

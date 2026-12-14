@@ -38,7 +38,7 @@ const GenerateImageSchema = Schema.Struct({
   place: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1)).annotate({
       description:
-        "Id of the place the reference images are in, as the places tool lists them; leave it out for your Task folder, where this tool writes its images, or the Task's place in use",
+        "Place ID from tools.places.list({}) for reference images. Omit for the Task folder where this tool writes images, or the Place selected for this Attempt.",
     }),
   ),
 })
@@ -55,7 +55,7 @@ const inputSchema = () => {
 export const generateImageDescriptor: ManagedMcpServerTool = {
   name: "generate_image",
   description:
-    "Make an image from a prompt with this Space's image service, or edit images: give up to five reference images, such as a picture to change or a style to follow, and say in the prompt what to change and what to keep. Files the person sent are under .outer/files/; name the place the reference images are in with place. The image is written under .outer/files/images/, and the answer names that path, which you can give as a reference image to edit it again. Your person sees the image only when you send it with send_message, naming that path in its files.",
+    "Make an image from a prompt with this Space's image service, or edit images: give up to five reference images, such as a picture to change or a style to follow, and say in the prompt what to change and what to keep. Files the person sent are under .outer/files/; name the place the reference images are in with place. The image is written under .outer/files/images/, and the answer names that path, which you can give as a reference image to edit it again. Your person sees the image only when you send it with tools.tasks.sendMessage, naming that path in its files.",
   inputSchema: inputSchema(),
   annotations: {
     readOnlyHint: true,

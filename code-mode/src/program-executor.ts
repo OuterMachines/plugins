@@ -10,6 +10,10 @@ import {
   ToolProgramTrace,
 } from "@outer/services/execution-surface/runtime"
 import { programToolCallId } from "@outer/services/tool"
+import {
+  CodeModeToolResultDetails,
+  renderProgramFailure,
+} from "@outer/tool-program-runtime/code-mode-runtime"
 import { Option, Schema } from "effect"
 
 const PROGRAM_EXECUTOR_ID = "code-mode"
@@ -23,6 +27,7 @@ const ProgramDetailsSchema = Schema.Struct({
   trace: Schema.optional(ToolProgramTrace),
   result: Schema.optional(Schema.Unknown),
   error_diagnostic: Schema.optional(ToolProgramPublicDiagnostic),
+  effects: CodeModeToolResultDetails.fields.effects,
 })
 type ProgramDetails = typeof ProgramDetailsSchema.Type
 
@@ -69,6 +74,7 @@ function programMetadata(details: ProgramDetails, body: string) {
         body,
         trace: details.trace,
         errorDiagnostic: details.error_diagnostic,
+        effects: details.effects,
       }),
     ),
   }
@@ -156,7 +162,7 @@ export const programExecutor = Executor.make<ProgramSession>({
     )
     const body = resultText(details)
     const diagnostic = details.error_diagnostic
-    const summary =
+    const headline =
       diagnostic === undefined
         ? body.trim().length > 0
           ? body
@@ -165,6 +171,9 @@ export const programExecutor = Executor.make<ProgramSession>({
             `Materialized ToolProgram ${details.status}: ${diagnostic.code}: ${diagnostic.message}`,
             ...(details.trace?.logs ?? []),
           ].join("\n\n")
+    const summary = details.effects
+      ? [headline, ...renderProgramFailure(details.effects)].join("\n")
+      : headline
     const options = { metadata: programMetadata(details, body) }
     const failed = failedCalls(details)
     if (details.status === "completed" && failed.length > 0)

@@ -55,7 +55,7 @@ this Space, write the Space's own rule.
 ## Change it
 
 Rule files are protected: edit them on your branch of the Space folder with
-`task_files` and merge, and the merge becomes one request the person approves,
+`tools.files.task` and merge, and the merge becomes one request the person approves,
 covering every rule file it changes. It lands once they approve, and the
 merge's answer says so, so report what you changed as waiting on that answer. Whoever reads your
 result is told how it ended.

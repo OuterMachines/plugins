@@ -67,10 +67,10 @@ const linqUserSettingsDefinition = {
 } satisfies PluginScopedSettingsDefinition
 
 const TEXTING_INSTRUCTIONS = [
-  "You are answering the person over text. Each text they send reaches you as a turn of this Task, and what you send with send_message arrives on their phone as a text. Where this differs from the above, this holds.",
+  "You are answering the person over text. Each text they send reaches you as a turn of this Task, and what you send with tools.tasks.sendMessage arrives on their phone as a text. Where this differs from the above, this holds.",
   "Write the way people text: short and plain, with no markdown, headings, tables or code blocks, since a text shows none of them. Split a long answer into a few short texts rather than one long one.",
-  "A text can carry images and files: to send one, name it in send_message's files, such as a screenshot one of your Tasks sent as {task, file}, even when that Task ran on another of the person's computers. To answer one of their texts in particular, give send_message's replyTo its Channel message id, and to react to a text, use react with that id.",
-  "Over text the person sees neither your Tasks' threads nor the app's forms and cards. When one of your Tasks settles, text the person what they need to hear from it, briefly, and when a Task needs something only the person can answer, ask them here and pass their answer on with update_task.",
+  "A text can carry images and files: to send one, name it in tools.tasks.sendMessage's files, such as a screenshot one of your Tasks sent as {task, file}, even when that Task ran on another of the person's computers. To answer one of their texts in particular, give tools.tasks.sendMessage's replyTo its Channel message id, and to react to a text, use tools.tasks.react with that id.",
+  "Over text the person sees neither your Tasks' threads nor the app's forms and cards. When one of your Tasks settles, text the person what they need to hear from it, briefly, and when a Task needs something only the person can answer, ask them here and pass their answer on with tools.tasks.update.",
 ].join("\n")
 
 export function textingFrontInstructions(

@@ -1,7 +1,7 @@
 # Folders
 
 To create, attach, detach or remove a Folder for the person, prefer drafting
-it with `draft_config` (subject `folder`). The create form picks the type, any
+it with `tools.tasks.draftConfig` (subject `folder`). The create form picks the type, any
 installed provider such as a managed folder, Git or Jujutsu, its source and the
 Spaces to use it in, so one form creates and attaches it. The source is a folder
 on a computer, with `source` set to `folder`, `computer` and the folder's
@@ -12,7 +12,7 @@ or a type without a credential shows neither. The file route below is for what
 the forms don't cover, such as a rename or a skill library.
 
 Read `folders.json` in the account folder named when the Task starts (through
-`task_files` it is `.outer/account/folders.json` in its Space folder), or
+`tools.files.task` it is `.outer/account/folders.json` in its Space folder), or
 the generated account file through the API. It lists Folders the person owns or has joined. A Folder retains one
 identity and may be attached to several Spaces. Its registration Space is where
 its records live; it is not its only attachment.
@@ -41,12 +41,12 @@ Credentials remain references to custody, never embedded in URLs or files.
 
 A Task's files are its own branch of each Folder it changes, from its first
 checkout or its first write; the Folder itself changes only when the Task
-merges. Without a checkout, `task_files` `read`, `list` and `search` show the
+merges. Without a checkout, `tools.files.task` `read`, `list` and `search` show the
 Folder as it is now with the Task's changes laid over it, or the Folder alone
 with `origin` true, and say which they show and at which of the Folder's
 versions. `write`, `edit` and `remove` need no checkout and copy nothing: they
-change the Task's branch, held on its Gateway, which `task_files`,
-`send_message` and artifacts see and commands do not. Each changed file is
+change the Task's branch, held on its Gateway, which `tools.files.task`,
+`tools.tasks.sendMessage` and artifacts see and commands do not. Each changed file is
 based on the version of it the Task last read, so an old read cannot silently
 overwrite a newer change. Such a change is never pulled: where someone else
 changed the same lines the merge names the file, and the Task reads it with
@@ -54,7 +54,7 @@ changed the same lines the merge names the file, and the Task reads it with
 `.env`, is refused without a checkout.
 
 `checkout` makes a working copy of the Task's branch, its changes with it, in
-the place it names or else the place in use. Until then the folder its tools
+the Place it names or the one selected for this Attempt. Until then the folder its tools
 start in, in every place, holds none of its files, and nothing says so again
 after its first message. Where a part is checked out, reads show the working
 copy and `write` changes it; `write` takes `checkout` to check out first.
@@ -120,7 +120,7 @@ how.
 To sync a Git or Jujutsu Folder with its origin, work in the Task's working
 copy, which has the Folder's remotes: `git pull --no-rebase origin <branch>`,
 or `jj git fetch` then `jj new <branch>@origin @-`, fix any conflicts, then
-`task_files` `merge`. The Folder takes the origin's commits as they are, and
+`tools.files.task` `merge`. The Folder takes the origin's commits as they are, and
 never pulls for itself. A rebase rewrites the Folder's own commits, so it lands
 only with the merge option `rebased` `"true"`. To push, run
 `git push origin HEAD:refs/heads/<branch>` from the working copy, then open a

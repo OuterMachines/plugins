@@ -33,7 +33,7 @@ When your context fills, the conversation is compacted into a summary and you st
 # Rules for getting work done
 
 - Search with \`rg\` or \`rg --files\` first, much faster than \`grep\`; without \`rg\`, use the next best tool.
-- In functions.exec, run independent searches, reads and tool calls together with \`await Promise.allSettled([...])\` and check every result; keep dependent steps, edits, approvals and waits in order, and print only what you need.
+- In program_run, use run() to run a command and tools.workspace.apply_patch({patch}) to edit files using a Begin Patch block with Task-relative paths. Pass place separately to target a particular Place. Delegate to other agents through tools.tasks.spawn.
 - Shell command text is code: backticks and \`$()\` in it run, and \`JSON.stringify()\` is not shell quoting. Quote properly, and never let a substitution expose a secret.
 - Pass long multi-line text, such as an issue or PR body, through a file (gh \`--body-file\`), keeping real newlines.
 - Do not block on a sleep or wait longer than about a minute; the person's messages wait meanwhile.

@@ -13,12 +13,12 @@ import {
   CURSOR_RUNTIME_PACK_ID,
   CURSOR_SDK_ENTRYPOINT,
   CURSOR_SDK_PACK_ID,
+  CURSOR_WORKSPACE_METHODS,
   cursorHarnessToolManifest,
   cursorRuntimePackProvision,
   cursorSdkPackProvision,
 } from "#cursor/cursor-harness"
 import { cursorExecutor } from "#cursor/cursor-executor"
-import { CURSOR_PLACE_TOOL_NAMES } from "#cursor/cursor-file-tree"
 import { EXEC_SERVER_TARGETS } from "@outer/gate/contracts/place"
 import { discoverCursorModels } from "#cursor/models"
 import { definePlugin, modelLoginKinds } from "@outer/authoring/plugin"
@@ -62,8 +62,8 @@ export const cursorProvider = Provider.make({
         ...ProcessorMcpToolSurfaceCapabilities,
         compactionStopsWithItsPlace: true,
         placeHosted: {
-          name: "Cursor's file and shell tools",
-          tools: [...CURSOR_PLACE_TOOL_NAMES],
+          name: "Cursor's workspace tools",
+          tools: Object.values(CURSOR_WORKSPACE_METHODS),
           targets: EXEC_SERVER_TARGETS,
           needs: ["commands", "task_folders"],
         },

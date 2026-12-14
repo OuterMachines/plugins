@@ -1,7 +1,7 @@
 {
   "schemaVersion": "outer.runtime-pack-provision.v1",
   "packId": "browse.relay",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "provider": {
     "providerId": "browse"
   },
@@ -15,10 +15,10 @@
       "source": {
         "kind": "npm-package",
         "packageName": "@opencode/browse-linux-arm64",
-        "version": "0.3.0",
-        "integrity": "sha512-Wsqtfuwny36jcKi95PSijhEHCdkO0hEP0y7I7Y0t9RvXki0Kxl3DAMvKf/Mmh9hS7q45d5iDnVXea/qvkCFlng==",
-        "tarballSha256": "sha256:d08df521497962f355aec443f225610026ce83cbf220a7d749b0857d04200a21",
-        "bytes": 3714514
+        "version": "0.4.0",
+        "integrity": "sha512-qhbjVTLoEmpHS5K77HuFbQVDJrMuPLjmALlLg16l146KjtHMN6j9GK5nyTKfLSRJm0SaU3VCTxyy1FOZYrkMjw==",
+        "tarballSha256": "sha256:095652f9325b69011441b0d61b330462ba75ef48ca343742234636fddc386192",
+        "bytes": 3910729
       },
       "files": [
         {
@@ -29,13 +29,13 @@
         },
         {
           "path": "bin/browse",
-          "sha256": "sha256:c2b9adf1e97c452d905c7036e5a27d022db6c605dcb0e5e88f9c1913543d1bfd",
-          "bytes": 6964544,
+          "sha256": "sha256:98e253d54e7c3dc12ecb9eb3c3549dcac3f4912bf540ef85088794dbb480b4a6",
+          "bytes": 7360288,
           "executable": true
         },
         {
           "path": "package.json",
-          "sha256": "sha256:d39afdfb804d6ee6a5b1b87bac61c907c6157c2c0ec16fc158db3181e2a4e79e",
+          "sha256": "sha256:5127faa033a73ffd4c016808334951d568997bfd696c4f0c9b04cbf7b93aafd3",
           "bytes": 399,
           "executable": false
         }
@@ -47,7 +47,7 @@
           "kind": "executable"
         }
       ],
-      "totalBytes": 6966008
+      "totalBytes": 7361752
     },
     {
       "target": {
@@ -58,10 +58,10 @@
       "source": {
         "kind": "npm-package",
         "packageName": "@opencode/browse-linux-x64",
-        "version": "0.3.0",
-        "integrity": "sha512-TFIoMMh2BbHyHpkDya/cJ6iXZxufyHH0XMwCLUCdc4ycuWMR6Rzb6YxLnAxS8L7AGgExpmndUDuDEbMzFvuZGA==",
-        "tarballSha256": "sha256:7cafca77addf32d9934d01a27471934674273c41a384ae9619bcc22a61d95a80",
-        "bytes": 3891405
+        "version": "0.4.0",
+        "integrity": "sha512-aCZZlH84fUpW7izZjtstIeflk+QgnI3jxSjwHzjSgxPZoJ62yrDiKLEwwSvONG6Cy1+sY1UXPtKlp/TZr590ng==",
+        "tarballSha256": "sha256:7f9b4266a85428114c9a405f7c53eab159f2c5930c816fbfdbbf5a8f9d521986",
+        "bytes": 4110054
       },
       "files": [
         {
@@ -72,13 +72,13 @@
         },
         {
           "path": "bin/browse",
-          "sha256": "sha256:221f6c51789668c9793538f08e3dff8ab35df291b27b0a504f72660ae535d2bf",
-          "bytes": 8297800,
+          "sha256": "sha256:999917561bed6c7e30a59d8a0eccd0c3e1f91812afe7f840909bc877ffd01a7b",
+          "bytes": 8772400,
           "executable": true
         },
         {
           "path": "package.json",
-          "sha256": "sha256:0f5a65706586714d3ec6b736fa0662e6e368399fd86f5ec343ed092aaf1b7da6",
+          "sha256": "sha256:34589ed5be86624368cf54452aad78ded7618025bd0204cdfb182c613e3c9c6b",
           "bytes": 393,
           "executable": false
         }
@@ -90,7 +90,7 @@
           "kind": "executable"
         }
       ],
-      "totalBytes": 8299258
+      "totalBytes": 8773858
     },
     {
       "target": {
@@ -101,10 +101,10 @@
       "source": {
         "kind": "npm-package",
         "packageName": "@opencode/browse-darwin-arm64",
-        "version": "0.3.0",
-        "integrity": "sha512-P0oRQ/Eebsdoz6YarL78UBK8n7NyGhCK11s0gdcVvA138gMzyE5B9E8y9MaIBhR4Vo+bny28xq8ax6CNDS4e4w==",
-        "tarballSha256": "sha256:df18cfceac7eea9b3992942d3c493000342d728ac71d81699507da1bd68ab01a",
-        "bytes": 3277851
+        "version": "0.4.0",
+        "integrity": "sha512-mRve/mC5Y1HORgX9TmyZB0nrfG5dlWQwRnmauxt4Ovpr7AcGg+wRPDLX8tCKLYu22tVI270r8XkSn/l6aUEVsA==",
+        "tarballSha256": "sha256:71cc9be37583f0a628759bdc119f7534e10e010671b47449dfbe4ac00b14cd20",
+        "bytes": 3502544
       },
       "files": [
         {
@@ -115,13 +115,13 @@
         },
         {
           "path": "bin/browse",
-          "sha256": "sha256:42433260c5fe47368a39e2e4d239da9cd8e23fe567adcf2cbbbf5d3bc7e71a71",
-          "bytes": 5659744,
+          "sha256": "sha256:4cde5769010248ae6be380f10c98782f671f97291cad217a4405d932ab495c7e",
+          "bytes": 6203440,
           "executable": true
         },
         {
           "path": "package.json",
-          "sha256": "sha256:f25fce725140d8dd5aad59c3e251270f48fd2de2b99dbd1564f1fb49600a4ec9",
+          "sha256": "sha256:9c1af27ba990942dffa9aaa6dbed2cf35fea3d36156307cb1e018aa53ddab502",
           "bytes": 373,
           "executable": false
         }
@@ -133,7 +133,7 @@
           "kind": "executable"
         }
       ],
-      "totalBytes": 5661182
+      "totalBytes": 6204878
     },
     {
       "target": {
@@ -144,10 +144,10 @@
       "source": {
         "kind": "npm-package",
         "packageName": "@opencode/browse-darwin-x64",
-        "version": "0.3.0",
-        "integrity": "sha512-C6xemJtzrJKK6jzmOTg5ncbC1q+q0zy0BKLXOFMfci7Ejh050vRSKaCHE1gCqo2MjA0K5uKB5eRXboSdQjggAQ==",
-        "tarballSha256": "sha256:b05c6493ab3f324bd176c0adbf3ecfc0b51735a9a679f046e9399738cd5dcb3a",
-        "bytes": 3488550
+        "version": "0.4.0",
+        "integrity": "sha512-bMK5cj7Gk95ccWuDBU2LS8heZFYNm7qvJs56hUSeWSWZuadvYGWBC0SsZ6X2KVmGtmwnXc+l8ZD6HQOED1Qeeg==",
+        "tarballSha256": "sha256:ebb86f81b1064b0082ffa65a4606ddcf86b6e9e2e52a883ba2bb2dd235b98732",
+        "bytes": 3760222
       },
       "files": [
         {
@@ -158,13 +158,13 @@
         },
         {
           "path": "bin/browse",
-          "sha256": "sha256:b363db34337b16da2ee6ed185f4d2cb556e8a0065d34f1af929b33b3ee5b4299",
-          "bytes": 6956448,
+          "sha256": "sha256:f6cec19aa722e28a64f0cb60f06d8b50d3e79830955b37d299554aa82cd286ce",
+          "bytes": 7571192,
           "executable": true
         },
         {
           "path": "package.json",
-          "sha256": "sha256:c530d1a9ed666d40870914a998d0e8c93fbe80414324d4d9c34b253e998b0f5d",
+          "sha256": "sha256:e62a479b3d835d5ec6b3015e4223e520fb561d5739e5177ca40db41bdffe8264",
           "bytes": 367,
           "executable": false
         }
@@ -176,14 +176,14 @@
           "kind": "executable"
         }
       ],
-      "totalBytes": 6957880
+      "totalBytes": 7572624
     }
   ],
   "ambientWitnesses": [],
   "manualRemediation": {
     "responsibleParty": "user",
     "summary": "Outer downloads Browse's relay for your browser place.",
-    "instructions": "Allow Outer to download @opencode/browse 0.3.0 for this computer from npm, then recheck Runtime Pack convergence.",
+    "instructions": "Allow Outer to download @opencode/browse 0.4.0 for this computer from npm, then recheck Runtime Pack convergence.",
     "documentationUrl": "https://github.com/anomalyco/browse"
   },
   "dependencies": [],

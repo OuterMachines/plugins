@@ -37,13 +37,7 @@ const CURSOR_SDK_SHARED_MODULES = {
 
 type CursorSdkModule = Pick<
   typeof CursorSdk,
-  | "Agent"
-  | "JsonlLocalAgentStore"
-  | "Cursor"
-  | "unionFs"
-  | "FileNotFoundError"
-  | "WriteFailedError"
-  | "InvalidGrepPatternError"
+  "Agent" | "JsonlLocalAgentStore" | "Cursor" | "emptyFs"
 >
 
 type CursorSqliteStoreModule = Pick<
@@ -123,14 +117,8 @@ function isCursorSdkModule(value: unknown): value is CursorSdkModule {
     Predicate.isFunction(value.Agent.listRuns) &&
     Predicate.hasProperty(value.Agent, "cancelRun") &&
     Predicate.isFunction(value.Agent.cancelRun) &&
-    Predicate.hasProperty(value, "unionFs") &&
-    Predicate.isFunction(value.unionFs) &&
-    Predicate.hasProperty(value, "FileNotFoundError") &&
-    Predicate.isFunction(value.FileNotFoundError) &&
-    Predicate.hasProperty(value, "WriteFailedError") &&
-    Predicate.isFunction(value.WriteFailedError) &&
-    Predicate.hasProperty(value, "InvalidGrepPatternError") &&
-    Predicate.isFunction(value.InvalidGrepPatternError)
+    Predicate.hasProperty(value, "emptyFs") &&
+    Predicate.isFunction(value.emptyFs)
   )
 }
 
@@ -317,12 +305,7 @@ async function runCursorAgentHost() {
       resume: (agentId, options) => sdk.Agent.resume(agentId, options),
       listRuns: (agentId, options) => sdk.Agent.listRuns(agentId, options),
       cancelRun: (runId, options) => sdk.Agent.cancelRun(runId, options),
-      files: {
-        unionFs: sdk.unionFs,
-        FileNotFoundError: sdk.FileNotFoundError,
-        WriteFailedError: sdk.WriteFailedError,
-        InvalidGrepPatternError: sdk.InvalidGrepPatternError,
-      },
+      emptyFs: sdk.emptyFs,
     },
     marks: cursorTurnMarks,
     emit,

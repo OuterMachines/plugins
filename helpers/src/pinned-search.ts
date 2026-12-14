@@ -36,7 +36,7 @@ const ROOT_FUNCTIONS = [
   "outer_nl='",
   "'",
   'outer_in() { outer_x=$1; outer_ifs=$IFS; IFS=$outer_nl; set -f; for outer_r in $outer_roots; do case "$outer_x" in "$outer_r"|"${outer_r%/}"/*) IFS=$outer_ifs; set +f; return 0 ;; esac; done; IFS=$outer_ifs; set +f; return 1; }',
-  'outer_single() { outer_k=$(stat -L -c %h "$outer_fd" 2>/dev/null || stat -L -f %l "$outer_fd" 2>/dev/null); [ "${outer_k:-1}" -le 1 ] && return 0; outer_ifs=$IFS; IFS=$outer_nl; set -f; outer_n=$(outer_inside_names "$outer_i" "$outer_v" $outer_roots); IFS=$outer_ifs; set +f; [ "${outer_n:-0}" -ge "$outer_k" ]; }',
+  'outer_single() { outer_k=$(stat -L -c %h "$outer_fd" 2>/dev/null || stat -f %l <&3 2>/dev/null); [ "${outer_k:-0}" -ge 1 ] || return 1; [ "$outer_k" -eq 1 ] && return 0; outer_ifs=$IFS; IFS=$outer_nl; set -f; outer_n=$(outer_inside_names "$outer_i" "$outer_v" $outer_roots); IFS=$outer_ifs; set +f; [ "${outer_n:-0}" -ge "$outer_k" ]; }',
 ]
 
 function stepScript(step: PinnedSearchStep) {
@@ -53,7 +53,7 @@ function stepScript(step: PinnedSearchStep) {
     "if [ -e /dev/fd/3 ]; then outer_fd=/dev/fd/3; else outer_fd=/proc/self/fd/3; fi",
     'outer_i=$(stat -c %i -- "./$outer_b" 2>/dev/null || stat -f %i -- "./$outer_b" 2>/dev/null)',
     'outer_v=$(stat -c %d -- "./$outer_b" 2>/dev/null || stat -f %d -- "./$outer_b" 2>/dev/null)',
-    '[ -n "$outer_i" ] && [ "$outer_i" = "$(stat -L -c %i "$outer_fd" 2>/dev/null || stat -L -f %i "$outer_fd" 2>/dev/null)" ] && [ -n "$outer_v" ] && [ "$outer_v" = "$(stat -L -c %d "$outer_fd" 2>/dev/null || stat -L -f %d "$outer_fd" 2>/dev/null)" ] || exit 0',
+    '[ -n "$outer_i" ] && [ "$outer_i" = "$(stat -L -c %i "$outer_fd" 2>/dev/null || stat -f %i <&3 2>/dev/null)" ] && [ -n "$outer_v" ] && [ "$outer_v" = "$(stat -L -c %d "$outer_fd" 2>/dev/null || stat -f %d <&3 2>/dev/null)" ] || exit 0',
     "outer_single || exit 0",
   ]
   if (step.kind === "files")

@@ -176,25 +176,22 @@ export const cursorSdkPackProvision = Effect.runSync(
 const stringProperty = { type: "string" }
 const integerProperty = { type: "integer" }
 
-const WORLD_READ: ToolAnnotations = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: true,
-}
+export const CURSOR_WORKSPACE_METHODS = {
+  read: "read",
+  ls: "ls",
+  glob: "glob",
+  grep: "grep",
+  edit: "edit",
+  write: "write",
+  delete: "delete",
+} as const
+
 const FILE_EDIT: ToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
   idempotentHint: false,
   openWorldHint: false,
 }
-const COMMAND: ToolAnnotations = {
-  readOnlyHint: false,
-  destructiveHint: true,
-  idempotentHint: false,
-  openWorldHint: false,
-}
-
 export const cursorHarnessToolManifest = {
   schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
   harnessId: CURSOR_HARNESS_ID,
@@ -212,18 +209,28 @@ export const cursorHarnessToolManifest = {
         type: "object",
         properties: {
           path: stringProperty,
+          place: stringProperty,
           offset: integerProperty,
           limit: integerProperty,
         },
         required: ["path"],
       },
       annotations: READ_ONLY_TOOL,
+      reads: { paths: ["path"] },
     },
     {
       name: "ls",
       description: "Lists a workspace directory.",
-      inputSchema: { type: "object", properties: { path: stringProperty } },
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: stringProperty,
+          place: stringProperty,
+          limit: integerProperty,
+        },
+      },
       annotations: READ_ONLY_TOOL,
+      reads: { paths: ["path"] },
     },
     {
       name: "glob",
@@ -233,10 +240,13 @@ export const cursorHarnessToolManifest = {
         properties: {
           globPattern: stringProperty,
           targetDirectory: stringProperty,
+          place: stringProperty,
+          limit: integerProperty,
         },
         required: ["globPattern"],
       },
       annotations: READ_ONLY_TOOL,
+      reads: { paths: ["targetDirectory"] },
     },
     {
       name: "grep",
@@ -246,91 +256,59 @@ export const cursorHarnessToolManifest = {
         properties: {
           pattern: stringProperty,
           path: stringProperty,
+          place: stringProperty,
           glob: stringProperty,
+          caseInsensitive: { type: "boolean" },
+          limit: integerProperty,
         },
         required: ["pattern"],
       },
       annotations: READ_ONLY_TOOL,
+      reads: { paths: ["path"] },
     },
     {
-      name: "readTodos",
-      description: "Reads the run's task list.",
-      inputSchema: { type: "object", properties: {} },
-      annotations: READ_ONLY_TOOL,
-    },
-    {
-      name: "updateTodos",
-      description: "Maintains the run's task list.",
-      inputSchema: { type: "object", properties: { todos: { type: "array" } } },
-      annotations: READ_ONLY_TOOL,
-    },
-    {
-      name: "edit",
-      description: "Writes or edits a file in the workspace.",
-      inputSchema: {
-        type: "object",
-        properties: { path: stringProperty, file_path: stringProperty },
-      },
-      annotations: FILE_EDIT,
-      edits: { paths: ["file_path", "path"] },
-    },
-    {
-      name: "delete",
-      description: "Deletes a file in the workspace.",
-      inputSchema: {
-        type: "object",
-        properties: { path: stringProperty, file_path: stringProperty },
-      },
-      annotations: FILE_EDIT,
-      edits: { paths: ["file_path", "path"] },
-    },
-    {
-      name: "shell",
-      description:
-        "Runs a shell command in one of the places attached to the Space.",
+      name: "write",
+      description: "Creates or replaces a text file.",
       inputSchema: {
         type: "object",
         properties: {
-          command: stringProperty,
+          path: stringProperty,
           place: stringProperty,
-          workingDirectory: stringProperty,
-          timeout: integerProperty,
+          content: stringProperty,
         },
-        required: ["command"],
+        required: ["path", "content"],
       },
-      annotations: COMMAND,
+      annotations: { ...FILE_EDIT, idempotentHint: true },
+      edits: { paths: ["path"] },
     },
     {
-      name: "task",
-      description: "Starts a Cursor subagent for part of the run.",
+      name: "edit",
+      description:
+        "Replaces exact text in an existing file. Set replaceAll for repeated matches.",
       inputSchema: {
         type: "object",
-        properties: { description: stringProperty, prompt: stringProperty },
-        required: ["prompt"],
+        properties: {
+          path: stringProperty,
+          place: stringProperty,
+          oldString: stringProperty,
+          newString: stringProperty,
+          replaceAll: { type: "boolean" },
+        },
+        required: ["path", "oldString", "newString"],
       },
-      annotations: COMMAND,
+      annotations: FILE_EDIT,
+      edits: { paths: ["path"] },
     },
     {
-      name: "webSearch",
-      description: "Searches the public web.",
+      name: "delete",
+      description: "Deletes one file.",
       inputSchema: {
         type: "object",
-        properties: { query: stringProperty },
-        required: ["query"],
+        properties: { path: stringProperty, place: stringProperty },
+        required: ["path"],
       },
-      annotations: WORLD_READ,
-      web: true,
-    },
-    {
-      name: "webFetch",
-      description: "Fetches a URL from the public web.",
-      inputSchema: {
-        type: "object",
-        properties: { url: stringProperty },
-        required: ["url"],
-      },
-      annotations: WORLD_READ,
-      web: true,
+      annotations: FILE_EDIT,
+      edits: { paths: ["path"] },
     },
   ],
 } as const satisfies HarnessToolCapabilityManifest

@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A create_task call whose arguments do not match its schema, sent through Codex's exec, comes back to the model as the validation error, and the Task goes on to ask with update_task settle to settle when its turn ends, then settles with its answer as its result"
+    "shows": "A Codex program calls tools.tasks.create with a missing child key. The model receives the validation failure, can still settle the Task and records the intended result."
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -55,7 +55,9 @@
       "operation": "wait",
       "input": {
         "kind": "model",
-        "taskId": { "$binding": "codex-malformed-task" },
+        "taskId": {
+          "$binding": "codex-malformed-task"
+        },
         "match": {
           "$binding": "harness",
           "pointer": "/turn"
@@ -104,8 +106,16 @@
         },
         "actions": [
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.mcp__outer__create_task({nodes:[{title:\"Child\",goal:\"Produce the child result.\"}]}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return tools.tasks.create(input) }",
+              "input": {
+                "nodes": [
+                  { "title": "Child", "goal": "Produce the child result." }
+                ]
+              },
+              "yield_time_ms": 15000
+            }
           }
         ]
       },
@@ -145,22 +155,46 @@
       "id": "codex-malformed-asks-to-settle",
       "operation": "model.respond",
       "input": {
-        "requestId": { "$binding": "codex-malformed-answered" },
-        "actions": { "$binding": "harness", "pointer": "/outer/settle/actions" }
+        "requestId": {
+          "$binding": "codex-malformed-answered"
+        },
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/outer/settle/actions"
+        }
       },
-      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
     },
     {
       "id": "codex-malformed-after-settle",
       "operation": "wait",
       "input": {
         "kind": "model",
-        "taskId": { "$binding": "codex-malformed-task" },
-        "match": { "$binding": "harness", "pointer": "/turn" },
+        "taskId": {
+          "$binding": "codex-malformed-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
         "timeoutMs": 20000
       },
       "retain": "/0/requestId",
-      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
     },
     {
       "id": "codex-malformed-say",

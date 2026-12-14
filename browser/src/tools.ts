@@ -55,11 +55,25 @@ type BrowserToolContent =
       }
     }
 
+type BrowserSnapshotStructured = TypingPage & {
+  readonly tabId: string
+  readonly title: string
+  readonly openTabs: ReadonlyArray<{
+    readonly tabId: string
+    readonly url: string
+  }>
+  fileChooser?: string
+  readonly accessibilityTree: string
+  readonly visibleText: string
+  console?: ReadonlyArray<string>
+  failedRequests?: ReadonlyArray<string>
+}
+
 type BrowserToolResult =
   | ReadonlyArray<BrowserToolContent>
   | {
       readonly content: ReadonlyArray<BrowserToolContent>
-      readonly structuredContent: TypingPage
+      readonly structuredContent: BrowserSnapshotStructured
     }
 
 type BrowserToolAnswer = Effect.Effect<BrowserToolResult, BrowserToolError>
@@ -140,13 +154,21 @@ const describeTab = (
         (entry) => entry.status === null || entry.status >= 400,
       ),
     )
+    const picker = pickerLine(tab)
     const header = [
       `Tab: ${tab.id}`,
       `URL: ${snapshot.url}`,
       `Title: ${snapshot.title}`,
       `Open tabs:\n${tabs.map(tabLine).join("\n")}`,
-      ...[pickerLine(tab)].filter((line) => line !== undefined),
+      ...[picker].filter((line) => line !== undefined),
     ].join("\n\n")
+    const consoleLines = consoleTail.map(
+      (entry) => `[${entry.level}] ${entry.text}`,
+    )
+    const networkLines = networkTail.map(
+      (entry) =>
+        `${entry.method} ${entry.url} ${entry.status ?? entry.failure}`,
+    )
     const content: Array<BrowserToolContent> = [
       {
         type: "text",
@@ -166,20 +188,13 @@ const describeTab = (
           {
             name: "console",
             heading: `Console (latest ${consoleTail.length}):`,
-            body: consoleTail
-              .map((entry) => `[${entry.level}] ${entry.text}`)
-              .join("\n"),
+            body: consoleLines.join("\n"),
             keep: "end",
           },
           {
             name: "failed requests",
             heading: `Failed requests (latest ${networkTail.length}):`,
-            body: networkTail
-              .map(
-                (entry) =>
-                  `${entry.method} ${entry.url} ${entry.status ?? entry.failure}`,
-              )
-              .join("\n"),
+            body: networkLines.join("\n"),
             keep: "end",
           },
         ]),
@@ -193,12 +208,36 @@ const describeTab = (
         mimeType: "image/png",
       })
     }
+    const typingPage = yield* readTypingPage(
+      tab.page,
+      snapshot.accessibilityTree,
+    )
+    const boundedTree = snapshot.accessibilityTree.slice(0, 10_000)
+    const boundedText = snapshot.visibleText.slice(
+      0,
+      Math.max(2_000, 18_000 - boundedTree.length),
+    )
+    const structuredContent: BrowserSnapshotStructured = {
+      ...typingPage,
+      tabId: tab.id,
+      title: snapshot.title,
+      openTabs: tabs.map((candidate) => ({
+        tabId: candidate.id,
+        url: candidate.page.url(),
+      })),
+      accessibilityTree: boundedTree,
+      visibleText: boundedText,
+    }
+    if (picker !== undefined) structuredContent.fileChooser = picker
+    if (consoleLines.length > 0)
+      structuredContent.console = consoleLines.map((line) => line.slice(0, 500))
+    if (networkLines.length > 0)
+      structuredContent.failedRequests = networkLines.map((line) =>
+        line.slice(0, 500),
+      )
     return {
       content,
-      structuredContent: yield* readTypingPage(
-        tab.page,
-        snapshot.accessibilityTree,
-      ),
+      structuredContent,
     }
   })
 

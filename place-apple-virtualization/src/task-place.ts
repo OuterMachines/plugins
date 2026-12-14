@@ -18,6 +18,7 @@ import {
   PlaceAttemptWorkspaceSchema,
   placeError,
   placeErrorFromVisor,
+  placeDriverControlSocketName,
   type PlaceAttemptWorkspace,
   type PlaceHostPreparation,
   type PlaceHostSparePreparation,
@@ -165,6 +166,7 @@ import {
 } from "#apple-virtualization/host-invocation"
 import {
   APPLE_VIRTUALIZATION_MACHINE_SAVE_FREE_FLOOR_BYTES,
+  APPLE_VIRTUALIZATION_SEAL_TIMEOUT_MS,
   appleVirtualizationMachineSaveRef,
   awaitAppleVirtualizationSeal,
   type AppleVirtualizationMachineSaveEntry,
@@ -240,6 +242,9 @@ export const attachThroughAppleRelay =
 const FULL_HOST_RETRY = "5 seconds"
 const FULL_HOST_RETRIES = 36
 
+const noAppleVmRoom = (message: string) =>
+  placeError({ code: "resource_exhausted", message, retryable: true })
+
 export const failed = (cause: unknown) =>
   cause instanceof PlaceError || cause instanceof VisorError
     ? placeErrorFromVisor(cause)
@@ -278,7 +283,8 @@ const reseedAppleGuestEntropy = <E>(input: {
     })
   }).pipe(Effect.mapError(failed))
 
-const APPLE_SPARE_AWAIT_SAVING_MS = 30_000
+const APPLE_SPARE_AWAIT_SAVING_MS =
+  30_000 + APPLE_VIRTUALIZATION_SEAL_TIMEOUT_MS
 
 type SaveMachineInput<E, F, G> = {
   readonly cache: AppleVirtualizationPackCacheApi
@@ -300,12 +306,19 @@ type SaveMachineInput<E, F, G> = {
 }
 
 const saveMachine = <E, F, G>(input: SaveMachineInput<E, F, G>) =>
-  Effect.gen(function* () {
-    const ended = yield* input.cache.beginMachineSave(input.identity)
-    return yield* saveMachineFrom({ ...input, ended }).pipe(
-      Effect.onError(() => ended),
-    )
-  }).pipe(
+  Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const saved = yield* input.cache.tryBeginMachineSave(input.identity)
+      if (Option.isNone(saved)) {
+        yield* Effect.annotateCurrentSpan("alreadySaving", true)
+        return Effect.void
+      }
+      const ended = saved.value
+      return yield* restore(saveMachineFrom({ ...input, ended })).pipe(
+        Effect.onError(() => ended),
+      )
+    }),
+  ).pipe(
     Effect.catch((cause) =>
       Effect.logWarning(
         "Apple Virtualization did not save this VM's memory; the next launch boots.",
@@ -549,6 +562,7 @@ export const planAppleMachine = (input: {
       requested: input.preparation.placeDiskBytes,
     })
     const environmentDigest = yield* applePlaceDigest({
+      ...(input.preparation.disposableJob ? { disposable: true } : {}),
       templateSealFingerprint: template.manifest.sealFingerprint,
       helperArtifactDigest:
         configuration.helperAttestationPolicy.expectedHelperArtifactDigest,
@@ -647,6 +661,10 @@ type AppleMachineStart = {
   readonly workId: string
   readonly placeRef: string
   readonly leaseId: string
+  readonly job?: {
+    readonly reservationId: string
+    readonly expiresAtEpochMs: number
+  }
   readonly sharedDirectories: ReadonlyArray<AppleVirtualizationSharedDirectory>
   readonly saved: AppleVirtualizationMachineSaveEntry | undefined
   readonly owner?: { readonly taskId: string; readonly identity: string }
@@ -662,6 +680,7 @@ const appleTaskPlaceLease = (input: {
   readonly place: PlaceHostPreparation["place"]
   readonly workId: string
   readonly leaseId: string
+  readonly expiresAtEpochMs?: number | undefined
 }) =>
   input.place.generation > 0 &&
   input.place.fence > 0 &&
@@ -669,7 +688,8 @@ const appleTaskPlaceLease = (input: {
   input.place.bindingFingerprint.length > 0
     ? mintLease({
         leaseId: input.leaseId,
-        expiresAtEpochMs: APPLE_LEASE_WITHOUT_EXPIRY_EPOCH_MS,
+        expiresAtEpochMs:
+          input.expiresAtEpochMs ?? APPLE_LEASE_WITHOUT_EXPIRY_EPOCH_MS,
       })
     : Effect.fail(
         placeError({
@@ -837,6 +857,7 @@ const bootAppleMachine = (
         place: input.place,
         workId: input.workId,
         leaseId,
+        expiresAtEpochMs: input.job?.expiresAtEpochMs,
       }),
     )
     const bindings: AppleVirtualizationVmBindings = {
@@ -895,9 +916,10 @@ const bootAppleMachine = (
     yield* input.host.ledger.record(input.place.placeId, parked)
     const dialIn = input.host.dialIn
     const instanceKey =
-      input.owner === undefined
+      input.job?.reservationId ??
+      (input.owner === undefined
         ? `vm:${placeRef}`
-        : appleVmInstanceKey(input.owner)
+        : appleVmInstanceKey(input.owner))
     const dial = yield* dialIn.mint(instanceKey)
     const keptRunning = yield* Ref.make(false)
     yield* Effect.addFinalizer(() =>
@@ -910,9 +932,11 @@ const bootAppleMachine = (
     const placesPath = yield* Path.Path
     const controlSocketPath = placesPath.join(
       placesPath.dirname(dial.notifySocketPath),
-      `c${dial.instanceId}`,
+      placeDriverControlSocketName(dial.instanceId),
     )
-    const session = yield* openAppleVirtualizationBrokerSession({
+    const launch: Types.Mutable<
+      Parameters<typeof openAppleVirtualizationBrokerSession>[0]
+    > = {
       helperPath: configuration.helperPath,
       controlSocketPath,
       startupConfiguration: {
@@ -925,13 +949,12 @@ const bootAppleMachine = (
           notifySocketPath: dial.notifySocketPath,
         },
       },
-      ...(template.manifest.guest.platform === "macos"
-        ? {
-            exchangeDeadline:
-              APPLE_VIRTUALIZATION_MACOS_BROKER_EXCHANGE_DEADLINE,
-          }
-        : {}),
-    })
+    }
+    if (input.job) launch.networkCard = false
+    if (template.manifest.guest.platform === "macos")
+      launch.exchangeDeadline =
+        APPLE_VIRTUALIZATION_MACOS_BROKER_EXCHANGE_DEADLINE
+    const session = yield* openAppleVirtualizationBrokerSession(launch)
     if (session.helperProcessId !== undefined) {
       yield* dialIn.launched(dial.instanceId, session.helperProcessId)
       yield* input.host.ledger.record(input.place.placeId, {
@@ -1010,16 +1033,26 @@ const bootAppleMachine = (
         guestPlatform: template.manifest.guest.platform,
         relaySocketPath,
       })
-    if (saved === undefined)
-      yield* place.allocate.pipe(
-        Effect.ensuring(Scope.close(cacheScope, Exit.void)),
-      )
-    else
-      yield* accepted({
-        _tag: "allocate",
-        packCacheRef: saved.cacheRef,
-        restoreMachine: true,
-      })
+    const allocate =
+      saved === undefined
+        ? place.allocate.pipe(
+            Effect.ensuring(Scope.close(cacheScope, Exit.void)),
+            Effect.asVoid,
+          )
+        : place
+            .accepted({
+              _tag: "allocate",
+              packCacheRef: saved.cacheRef,
+              restoreMachine: true,
+            })
+            .pipe(Effect.asVoid)
+    yield* allocate.pipe(
+      Effect.mapError((error) =>
+        error.code === "capacity_exhausted" && error.retryable
+          ? noAppleVmRoom(error.message)
+          : failed(error),
+      ),
+    )
     const prepare = submit({ _tag: "prepare_place", placeRef })
     let prepared = yield* prepare
     for (
@@ -1042,7 +1075,11 @@ const bootAppleMachine = (
           ? new AppleMachineRestoreLocked({
               message: prepared.result.message,
             })
-          : refused(prepared.result.message),
+          : prepared.result._tag === "refused" &&
+              prepared.result.code === "capacity_exhausted" &&
+              prepared.result.retryable
+            ? noAppleVmRoom(prepared.result.message)
+            : refused(prepared.result.message),
       )
     const fence = yield* dialIn.connected(dial.instanceId)
     const machine = {
@@ -2000,7 +2037,7 @@ export const takeAppleMachine = (input: {
     const mountBootShares = Effect.gen(function* () {
       const required = yield* appleFolderShares(
         appleFolderMounts(preparedWorkspace),
-        task.instanceFolder,
+        preparation.disposableJob ? undefined : task.instanceFolder,
       )
       if (
         required.some(
@@ -2068,7 +2105,9 @@ export const takeAppleMachine = (input: {
           ? {}
           : { runtimeHandOff: input.spareRuntime }),
       },
-      sharedHostFolder: task.instanceFolder,
+      ...(preparation.disposableJob
+        ? { disposableJob: preparation.disposableJob.reservationId }
+        : { sharedHostFolder: task.instanceFolder }),
     }
     if (input.placeStart !== undefined) prepared.placeStart = input.placeStart
     if (machine.dialInstanceId !== undefined)
@@ -2167,8 +2206,17 @@ export function prepareAppleTaskPlace(
     ]
     const sharedDirectories = yield* appleFolderShares(
       sharedMounts,
-      input.instanceFolder,
+      preparation.disposableJob ? undefined : input.instanceFolder,
     )
+    if (
+      preparation.disposableJob &&
+      (sharedDirectories.length !== 0 ||
+        plan.networkMode !== "none" ||
+        input.setup !== undefined ||
+        input.preparationEgress !== undefined ||
+        input.guestPackCopies !== undefined)
+    )
+      return yield* refused("A disposable job needs a private, offline VM.")
     const start = (saved: AppleVirtualizationMachineSaveEntry | undefined) =>
       startAppleMachine({
         host: input,
@@ -2180,7 +2228,19 @@ export function prepareAppleTaskPlace(
         leaseId,
         sharedDirectories,
         saved,
-        owner: { taskId: preparation.taskId, identity: preparation.identity },
+        ...(preparation.disposableJob
+          ? {
+              job: {
+                reservationId: preparation.disposableJob.reservationId,
+                expiresAtEpochMs: preparation.expiresAtEpochMs,
+              },
+            }
+          : {
+              owner: {
+                taskId: preparation.taskId,
+                identity: preparation.identity,
+              },
+            }),
         setup: {
           setup: input.setup,
           deadlineEpochMs: preparation.expiresAtEpochMs,
@@ -2191,32 +2251,34 @@ export function prepareAppleTaskPlace(
       identity: preparation.identity,
     }
     const resumeScope = yield* Scope.fork(scope)
-    const taken = yield* resumeAppleMachine({
-      host: input,
-      plan,
-      place: input.place,
-      artifact: input.artifact,
-      workId: preparation.taskId,
-      placeRef,
-      leaseId,
-      sharedDirectories,
-      saved: undefined,
-      owner,
-      setup: undefined,
-    }).pipe(
-      Scope.provide(resumeScope),
-      Effect.catch((error) =>
-        Scope.close(resumeScope, Exit.void).pipe(
-          Effect.andThen(
-            Effect.logWarning(
-              "The VM kept while the Gateway was away could not be taken back, so a new VM starts.",
-              failed(error).message,
+    const taken = preparation.disposableJob
+      ? undefined
+      : yield* resumeAppleMachine({
+          host: input,
+          plan,
+          place: input.place,
+          artifact: input.artifact,
+          workId: preparation.taskId,
+          placeRef,
+          leaseId,
+          sharedDirectories,
+          saved: undefined,
+          owner,
+          setup: undefined,
+        }).pipe(
+          Scope.provide(resumeScope),
+          Effect.catch((error) =>
+            Scope.close(resumeScope, Exit.void).pipe(
+              Effect.andThen(
+                Effect.logWarning(
+                  "The VM kept while the Gateway was away could not be taken back, so a new VM starts.",
+                  failed(error).message,
+                ),
+              ),
+              Effect.as(undefined),
             ),
           ),
-          Effect.as(undefined),
-        ),
-      ),
-    )
+        )
     if (taken !== undefined)
       return yield* takeAppleMachine({
         host: input,
@@ -2255,6 +2317,14 @@ export function prepareAppleTaskPlace(
               keptSave: false,
             })),
             Effect.catch((error) => {
+              if (
+                error instanceof PlaceError &&
+                error.code === "resource_exhausted"
+              )
+                return Scope.close(restoreScope, Exit.void).pipe(
+                  Effect.andThen(Scope.close(holdScope, Exit.void)),
+                  Effect.andThen(Effect.fail(error)),
+                )
               const locked = error instanceof AppleMachineRestoreLocked
               return Scope.close(restoreScope, Exit.void).pipe(
                 Effect.andThen(
@@ -2288,7 +2358,13 @@ export function prepareAppleTaskPlace(
         : restored?.failure
     const machine =
       restored?.machine ??
-      (yield* start(undefined).pipe(Scope.provide(yield* Scope.fork(scope))))
+      (yield* Effect.gen(function* () {
+        const cold = yield* Scope.fork(scope)
+        return yield* start(undefined).pipe(
+          Scope.provide(cold),
+          Effect.onError(() => Scope.close(cold, Exit.void)),
+        )
+      }))
     yield* requireAppleTemplateExecEgress({
       egress: input.preparationEgress ?? input.setup?.setupEgress,
       templateExecEgress: machine.execFeatures.execEgress,

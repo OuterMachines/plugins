@@ -67,7 +67,6 @@ export const claudeProvider = Provider.make({
       displayName: "Claude",
       capabilities: {
         ...ProcessorMcpToolSurfaceCapabilities,
-        defersTools: true,
         promptCacheSeconds: 3600,
         placeHosted: {
           name: "Claude Code's file and shell tools",

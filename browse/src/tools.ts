@@ -25,7 +25,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: [],
@@ -121,7 +121,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: [],
@@ -157,7 +157,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["message", "tab"],
@@ -193,7 +193,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["message", "tab"],
@@ -269,7 +269,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: [],
@@ -365,7 +365,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: [],
@@ -447,7 +447,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -526,7 +526,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -603,7 +603,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -651,7 +651,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "text"],
@@ -706,7 +706,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "key"],
@@ -761,7 +761,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "values"],
@@ -819,7 +819,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -905,7 +905,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "from", "to"],
@@ -954,7 +954,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -1010,7 +1010,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "expression"],
@@ -1084,7 +1084,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -1123,7 +1123,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -1220,7 +1220,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "files"],
@@ -1324,7 +1324,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -1369,7 +1369,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -1469,7 +1469,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab"],
@@ -1556,7 +1556,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "baseline"],
@@ -1570,7 +1570,7 @@ export const browseTools = [
   {
     name: "network",
     description:
-      "Capture a tab's network traffic. One capture per tab. start begins capturing (filters optional); status returns counters only; stop ends it and returns every exchange (method, url, headers, status, bodies; 1000 requests max); cancel discards it. JSON, form and multipart bodies are returned as text (≤1 MB each, 25 MB per capture); other bodies (HTML, scripts, CSS, images, ...) are never fetched and only described {mimeType, size, omitted}, since they can't be checked for credentials. If the tab closes the capture ends and the next stop still returns what it captured, with endedBecause. Credentials are always replaced with [redacted]: authorization and API-key headers, all cookie values, secret-named query/fragment/JSON/form fields, token-like path segments, and known values where they reappear in URLs, headers and JSON bodies (inside JSON bodies a value under 16 characters is matched only if it came from a password or one-time-code field, or from a secret-named URL query or fragment field and is at least 8 characters). A capture ends itself after maxDurationMs.",
+      "Capture a tab's network traffic. One capture per tab. start begins capturing (filters optional); status returns counters only; stop ends it and returns every exchange (method, url, headers, status, bodies; 1000 requests max); cancel discards it. JSON, form and multipart bodies are returned as text (≤1 MB each, 25 MB per capture); other bodies (HTML, scripts, CSS, images, ...) are never fetched and only described {mimeType, size, omitted}, since they can't be checked for credentials. If the tab closes, or Chrome detaches browse from it and browse attaches again, the capture ends and the next stop still returns what it captured, with endedBecause. Credentials are always replaced with [redacted]: authorization and API-key headers, all cookie values, secret-named query/fragment/JSON/form fields, token-like path segments, and known values where they reappear in URLs, headers and JSON bodies (inside JSON bodies a value under 16 characters is matched only if it came from a password or one-time-code field, or from a secret-named URL query or fragment field and is at least 8 characters). A capture ends itself after maxDurationMs.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1617,7 +1617,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "action"],
@@ -1631,7 +1631,7 @@ export const browseTools = [
   {
     name: "console",
     description:
-      "Opt-in capture of a tab's own console messages and uncaught errors. Off by default because it enables the browser's runtime console stream, which pages (and bot checks) can detect; stop it when done. Includes out-of-process iframes and workers, and browser log entries such as CSP violations and failed resource loads (with a source); browse's own scripts are left out. start begins capturing (earlier messages are not included); read returns buffered entries {seq, type, text, source, target, url, line} oldest first and by default removes the ones it returned; stop ends the capture. The buffer keeps the newest 1000 entries. If the tab closes the capture ends and read says so.",
+      "Opt-in capture of a tab's own console messages and uncaught errors. Off by default because it enables the browser's runtime console stream, which pages (and bot checks) can detect; stop it when done. Includes out-of-process iframes and workers, and browser log entries such as CSP violations and failed resource loads (with a source); browse's own scripts are left out. start begins capturing (earlier messages are not included); read returns buffered entries {seq, type, text, source, target, url, line} oldest first and by default removes the ones it returned; stop ends the capture. The buffer keeps the newest 1000 entries. If the tab closes, or Chrome detaches browse from it and browse attaches again, the capture ends and read says so.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1673,7 +1673,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "action"],
@@ -1687,7 +1687,7 @@ export const browseTools = [
   {
     name: "recording",
     description:
-      "Record a tab to a video file through the CDP screencast (nothing is shown in or added to the page; the tab doesn't need focus). One recording per tab. start begins recording to path: .mkv writes MJPEG Matroska directly at device resolution (no ffmpeg needed; plays in VLC/mpv/ffmpeg, not browsers), .webm (VP8) or .mp4 (H.264) are transcoded with ffmpeg at CSS viewport size when it stops. status reports duration and frame counters; stop finishes the file and returns {path, bytes, durationMs, width, height, frameCount, quality}; cancel discards it. A recording stops itself after maxDurationMs or when its tab closes; the next stop or status returns its result with endedBecause.",
+      "Record a tab to a video file through the CDP screencast (nothing is shown in or added to the page; the tab doesn't need focus). One recording per tab. start begins recording to path: .mkv writes MJPEG Matroska directly at device resolution (no ffmpeg needed; plays in VLC/mpv/ffmpeg, not browsers), .webm (VP8) or .mp4 (H.264) are transcoded with ffmpeg at CSS viewport size when it stops. For .mkv, start's width/height are an estimate (sizeEstimated). status reports elapsedMs (wall clock so far) and capture counters. stop finishes the file and returns what it holds {path, bytes, durationMs, width, height, frameCount, averageFrameRate}, plus frameRate (requested), elapsedMs (wall clock) and quality (capture counters, not the file); cancel discards it. A recording stops itself after maxDurationMs or when its tab closes; the next stop or status returns its result with endedBecause.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1727,7 +1727,7 @@ export const browseTools = [
         place: {
           type: "string",
           description:
-            "The browser place to act in, as the places tool names it. Leave it out for the first browser attached to the Space.",
+            "The browser place to act in, from tools.places.list({}). Leave it out for the first browser attached to the Space.",
         },
       },
       required: ["tab", "action"],

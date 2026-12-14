@@ -2,7 +2,6 @@ import {
   type ExecutorMcpConnection,
   type ExecutorMcpMessage,
   type ExecutorPorts,
-  type ExecutorToolSpec,
   OUTER_MCP_SERVER_NAME,
   OUTER_MCP_TOOL_PREFIX,
 } from "@outer/processor/executor"
@@ -69,19 +68,6 @@ const ListAnswerSchema = Schema.Struct({
   result: Schema.Struct({ tools: Schema.Array(Schema.Unknown) }),
 })
 const decodeListAnswer = Schema.decodeUnknownOption(ListAnswerSchema)
-
-export function piOuterToolExposure(
-  tool: ExecutorToolSpec,
-  ownCodeMode: boolean,
-): McpExposure {
-  const exposure = tool.exposure ?? "direct"
-  if (!ownCodeMode) return exposure === "code_mode" ? "hidden" : "direct"
-  return exposure === "code_mode"
-    ? "codemode"
-    : exposure === "search"
-      ? "deferred"
-      : "direct"
-}
 
 function withCallId(
   message: ExecutorMcpMessage,

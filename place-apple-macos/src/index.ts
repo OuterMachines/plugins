@@ -29,8 +29,11 @@ import { appleMacosToolsRequirement } from "#apple-macos/tools-pack"
 const APPLE_MACOS_DESKTOP_PROMPT = [
   "## The macOS VM's desktop",
   "",
-  "A Task's shell in this Space's macOS VM runs as root outside the VM's desktop, so a command there cannot see the screen or reach its apps: `screencapture` answers \"could not create image from display\". `outer-desktop <program> [arguments...]` runs a program on the desktop as its logged-in user, in the current folder with the Task's variables and empty input, and passes on its output and exit status; the program may write in the current folder and in the Task folders its arguments name. Use it for `outer-desktop screencapture -x \"$TMPDIR/shot.png\"` or `outer-desktop open -a Safari <address>`; AppleScript that controls another app waits on a consent prompt no one can answer, so drive apps with Computer Use's tools. Record the screen with `outer-desktop ffmpeg -f avfoundation -i 'Capture screen 0:none' -t <seconds> -pix_fmt yuv420p \"$TMPDIR/<name>.mp4\"` and send it with send_message as `temporary/<name>.mp4`; if started in the background, send `kill -INT` to the ffmpeg process itself and wait for it to exit before reading or sending the file (never SIGKILL it mid-write). `screencapture -v` and Cua's `record_video` do not work in the VM.",
+  'Shell commands run as root outside the desktop session (`screencapture` alone fails). Prefix desktop commands with `outer-desktop <program> [args...]` (runs in cwd with Task env), e.g. `outer-desktop screencapture -x "$TMPDIR/shot.png"` or `outer-desktop open -a Safari <url>`; drive apps with Computer Use (AppleScript blocks on consent). Record with `outer-desktop ffmpeg -f avfoundation -i \'Capture screen 0:none\' -t <sec> -pix_fmt yuv420p "$TMPDIR/<name>.mp4"` (`kill -INT` and wait if backgrounded; never SIGKILL) and send `temporary/<name>.mp4`; `screencapture -v` and Cua `record_video` do not work.',
 ].join("\n")
+
+const APPLE_MACOS_DESKTOP_ELSEWHERE_PROMPT =
+  "macOS VM desktop (`outer-desktop`, Computer Use) runs inside macOS VM places."
 
 const appleMacosPlace = Provider.make({
   id: APPLE_MACOS_PROVIDER_ID,
@@ -80,7 +83,17 @@ export default definePlugin({
     },
     appleMacosToolsRequirement,
   ],
-  promptSections: { desktop: APPLE_MACOS_DESKTOP_PROMPT },
+  promptSections: {
+    desktop: {
+      content: APPLE_MACOS_DESKTOP_PROMPT,
+      place: {
+        targets: ["darwin-arm64", "darwin-x64"],
+        confinement: ["vm_confined"],
+        needs: ["screen"],
+      },
+      elsewhere: APPLE_MACOS_DESKTOP_ELSEWHERE_PROMPT,
+    },
+  },
   vmSetup: vmBaseToolsMacosVmSetup,
   providers: [appleMacosPlace],
   placeDrivers: [

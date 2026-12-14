@@ -111,8 +111,6 @@ function claudePlacedRequest(body: string, facts: ClaudePlaceFacts) {
   return JSON.stringify(placed)
 }
 
-const PLACE_FACTS_WAIT_MS = 100
-
 export function serveClaudeModelRelay(input: {
   readonly serveLocalHttp: (
     handler: ProcessorHarnessLocalHandler,
@@ -136,12 +134,7 @@ export function serveClaudeModelRelay(input: {
     const facts =
       sent === undefined
         ? undefined
-        : await Promise.race([
-            input.facts().catch(() => undefined),
-            new Promise<undefined>((done) =>
-              setTimeout(() => done(undefined), PLACE_FACTS_WAIT_MS),
-            ),
-          ])
+        : await input.facts().catch(() => undefined)
     const init: RequestInit = {
       method: request.method,
       headers,

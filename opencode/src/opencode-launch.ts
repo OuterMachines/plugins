@@ -17,14 +17,8 @@ import {
   type ExecutorAfterCompaction,
   type ExecutorPorts,
   ExecutorRefusal,
-  hostedPlaceDescription,
 } from "@outer/processor/executor"
-import {
-  makeOpenCodePlaces,
-  OPENCODE_PLACE_DESCRIPTION,
-  OPENCODE_OFF_THE_MANAGER_COMPUTER,
-  OPENCODE_PLACE_TOOL_NAMES,
-} from "#opencode/opencode-places"
+import { makeOpenCodePlaces } from "#opencode/opencode-places"
 import { startOpenCodeServer } from "#opencode/opencode-server"
 import {
   makeOpenCodeStagedServer,
@@ -43,9 +37,6 @@ export function launchOpenCode(input: {
   readonly cwd: string
   readonly location?: string
   readonly outer: ReadonlyArray<OpenCodeOuterServer>
-  readonly keep: ReadonlyArray<string>
-  readonly hostingPlaces?: ReadonlyArray<string>
-  readonly codeMode: boolean
   readonly systemPrompt: string
   readonly outputLimit: number | null
   readonly afterCompaction?: () => ExecutorAfterCompaction | undefined
@@ -116,12 +107,6 @@ export function launchOpenCode(input: {
           })
     if (staged !== undefined)
       yield* Effect.forkIn(staged.warm, yield* Effect.scope)
-    const keep = input.keep.filter(
-      (name) => !OPENCODE_OFF_THE_MANAGER_COMPUTER.includes(name),
-    )
-    const offered = OPENCODE_PLACE_TOOL_NAMES.filter((name) =>
-      keep.includes(name),
-    )
     const places =
       reachable === undefined || input.directoryName !== "opencode"
         ? undefined
@@ -129,15 +114,11 @@ export function launchOpenCode(input: {
             places: reachable,
             log: ports.log,
             staged,
-            usesToolServer: offered.length > 0,
             folderNames: input.folderNames ?? [],
           })
-    const defaultPlace = places?.defaultPlace
-    const placeTools = places === undefined ? [] : offered
     const bridge = yield* startOpenCodeBridge({
       ports,
       afterCompaction: input.afterCompaction,
-      ...(places === undefined ? {} : { places, placeTools }),
     }).pipe(
       Effect.mapError(
         (cause) =>
@@ -153,19 +134,11 @@ export function launchOpenCode(input: {
       directories,
       plugin: {
         bridge: bridge.url,
-        modelEndpoint: endpoint.baseUrl,
-        keep,
         provider: route.provider,
         modelPackage: route.modelPackage,
         outerTools: input.outer.flatMap((server) => server.tools),
         omitOutputLimit: route.omitOutputLimit,
         outputLimit: input.outputLimit,
-        placeTools,
-        ...(defaultPlace === undefined ? {} : { defaultPlace }),
-        placeDescription: hostedPlaceDescription(
-          OPENCODE_PLACE_DESCRIPTION,
-          input.hostingPlaces,
-        ),
         shell: {
           drop: [
             ...OPENCODE_CHILD_ENVIRONMENT_NAMES,
@@ -175,7 +148,6 @@ export function launchOpenCode(input: {
         },
       },
       systemPrompt: input.systemPrompt,
-      codeMode: input.codeMode,
       outer: input.outer,
     })
     const localPort =
@@ -205,6 +177,6 @@ export function launchOpenCode(input: {
         home: directories.home,
       }),
     })
-    return { bridge, server, route, version: pack.version }
+    return { bridge, server, route, places, version: pack.version }
   })
 }

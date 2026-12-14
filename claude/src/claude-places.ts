@@ -14,10 +14,8 @@ import {
   executorCommandChild,
   executorCommandRefusal,
   type ExecutorPlaces,
-  hostedPlaceDescription,
 } from "@outer/processor/executor"
 import type { ClaudePlaceFacts } from "#outer-plugin-claude/claude-model-relay"
-import type { ClaudeNativeDefinition } from "#outer-plugin-claude/claude-native-definitions"
 import {
   claudeGlobPlan,
   claudeGrepPlan,
@@ -57,11 +55,7 @@ export const CLAUDE_STAND_IN_TOOLS = [
   "Glob",
   "Grep",
 ] as const
-export type ClaudeStandInName = (typeof CLAUDE_STAND_IN_TOOLS)[number]
-const CLAUDE_STAND_INS_FOUND_BY_SEARCH: ReadonlySet<ClaudeStandInName> =
-  new Set(["Glob", "Grep"])
-export const CLAUDE_TASK_STOP_ALIASES = ["KillShell", "KillBash"] as const
-
+type ClaudeStandInName = (typeof CLAUDE_STAND_IN_TOOLS)[number]
 const CLAUDE_TOOL_SERVER_KEY = `claude-code-${CLAUDE_AGENT_SDK_VERSION}`
 
 export const CLAUDE_PLACE_TOOL_SERVER_SPEC: PlaceToolServerSpec = {
@@ -93,9 +87,6 @@ export const CLAUDE_PLACE_TOOL_SERVER_SPEC: PlaceToolServerSpec = {
   },
 }
 
-const CLAUDE_PLACE_DESCRIPTION =
-  "Id of the place to act in, as the places tool lists them; leave it out to act in the Task's place in use"
-
 const FOLDER_TRAILER = /\n?\u001e([^\u001e\n]*)\u001e\s*$/u
 const CWD_RESET_NOTE = /\n*Shell cwd was reset to [^\n]*\s*$/u
 const INVALID_INPUT = /^Tool (\S+) input is invalid: /u
@@ -112,62 +103,10 @@ export function isClaudeStandIn(name: string): name is ClaudeStandInName {
   return CLAUDE_STAND_IN_TOOLS.some((candidate) => candidate === name)
 }
 
-export function claudeStandInFoundBySearch(name: ClaudeStandInName) {
-  return CLAUDE_STAND_INS_FOUND_BY_SEARCH.has(name)
-}
-
-export type ClaudeStandInTool = {
-  readonly name: ClaudeStandInName
-  readonly defer: boolean
-  readonly description: string
-  readonly inputSchema: Readonly<Record<string, Schema.Json>>
-}
-
-const PropertiesSchema = Schema.Record(Schema.String, Schema.Json)
-
-export function claudeStandInTools(
-  definitions: ReadonlyArray<ClaudeNativeDefinition>,
-  hostingPlaces?: ReadonlyArray<string>,
-): ReadonlyArray<ClaudeStandInTool> {
-  const placeProperty = {
-    type: "string",
-    description: hostedPlaceDescription(
-      CLAUDE_PLACE_DESCRIPTION,
-      hostingPlaces,
-    ),
-  }
-  return definitions.flatMap((definition) => {
-    const name = definition.name
-    if (!isClaudeStandIn(name)) return []
-    const properties = Option.getOrElse(
-      Schema.decodeUnknownOption(PropertiesSchema)(
-        definition.inputSchema.properties,
-      ),
-      (): Readonly<Record<string, Schema.Json>> => ({}),
-    )
-    return [
-      {
-        name,
-        defer: definition.deferred || claudeStandInFoundBySearch(name),
-        description: definition.description,
-        inputSchema:
-          name === "TaskStop"
-            ? definition.inputSchema
-            : {
-                ...definition.inputSchema,
-                properties: {
-                  ...properties,
-                  place: placeProperty,
-                },
-              },
-      },
-    ]
-  })
-}
-
-export type ClaudeToolResult = {
+type ClaudeToolResult = {
   readonly content: ReadonlyArray<Readonly<Record<string, Schema.Json>>>
   readonly isError?: true
+  readonly cwd?: string
 }
 
 const textResult = (text: string, isError = false): ClaudeToolResult =>
@@ -198,6 +137,7 @@ const decodeServerResult = Schema.decodeUnknownOption(ServerResultSchema)
 type ServerAnswer = {
   readonly text: string
   readonly isError: boolean
+  readonly stagedBytes?: Uint8Array | undefined
 }
 
 function serverAnswerOf(result: Schema.Json): ServerAnswer {
@@ -235,7 +175,11 @@ const ReadOutputSchema = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("image"),
-    file: Schema.Struct({ base64: Schema.String, type: Schema.String }),
+    file: Schema.Struct({
+      base64: Schema.String,
+      type: Schema.String,
+      dimensions: Schema.optional(Schema.Json),
+    }),
   }),
 ])
 const decodeReadOutput = Schema.decodeUnknownOption(
@@ -274,6 +218,48 @@ function withoutTrailer(given: string) {
     : { text: text.slice(0, found.index), folder: found[1] }
 }
 
+function withCwdNote(given: string, cwd: string) {
+  if (CWD_NOTE.test(given))
+    return given.replace(
+      CWD_NOTE,
+      `Note: your current working directory is ${cwd}.`,
+    )
+  return given.length === 0
+    ? `Note: your current working directory is ${cwd}.`
+    : `${given}\nNote: your current working directory is ${cwd}.`
+}
+
+function withBashCwdResult(
+  result: ClaudeToolResult,
+  cwd: string,
+): ClaudeToolResult {
+  let updated = false
+  const content = result.content.map((part, index) => {
+    if (
+      !updated &&
+      part.type === "text" &&
+      typeof part.text === "string" &&
+      index === result.content.length - 1
+    ) {
+      updated = true
+      return { ...part, text: withCwdNote(part.text, cwd) }
+    }
+    return part
+  })
+  return updated
+    ? { ...result, content }
+    : {
+        ...result,
+        content: [
+          ...result.content,
+          {
+            type: "text",
+            text: `Note: your current working directory is ${cwd}.`,
+          },
+        ],
+      }
+}
+
 function failedText(given: string, cwd?: string) {
   const text =
     cwd === undefined
@@ -288,11 +274,11 @@ function failedText(given: string, cwd?: string) {
     : `<tool_use_error>${text.slice(invalid[0].length)}</tool_use_error>`
 }
 
-function renderBash(answer: ServerAnswer) {
+function renderBash(answer: ServerAnswer, cwd?: string) {
   if (answer.isError) {
     const cut = withoutTrailer(answer.text)
     return {
-      result: textResult(failedText(cut.text), true),
+      result: textResult(failedText(cut.text, cut.folder ?? cwd), true),
       folder: cut.folder,
     }
   }
@@ -316,6 +302,37 @@ function renderBash(answer: ServerAnswer) {
   return { result: textResult(text), folder: stderr.folder ?? stdout.folder }
 }
 
+const decodeImageDimensions = Schema.decodeUnknownOption(
+  Schema.Struct({
+    originalWidth: Schema.Number,
+    originalHeight: Schema.Number,
+    displayWidth: Schema.Number,
+    displayHeight: Schema.Number,
+  }),
+)
+
+function readImageType(bytes: Uint8Array) {
+  const starts = (...signature: number[]) =>
+    signature.every((byte, index) => bytes[index] === byte)
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png"
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg"
+  if (
+    starts(0x47, 0x49, 0x46, 0x38) &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  )
+    return "image/gif"
+  if (
+    starts(0x52, 0x49, 0x46, 0x46) &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  )
+    return "image/webp"
+  return undefined
+}
+
 function renderRead(
   answer: ServerAnswer,
   offset: number | undefined,
@@ -325,12 +342,26 @@ function renderRead(
   const read = decodeReadOutput(answer.text)
   if (Option.isNone(read)) return textResult(answer.text)
   const value = read.value
-  if (value.type === "image")
-    return {
-      content: [
-        { type: "image", data: value.file.base64, mimeType: value.file.type },
-      ],
+  if (value.type === "image") {
+    const content: Array<Record<string, Schema.Json>> = [
+      { type: "image", data: value.file.base64, mimeType: value.file.type },
+    ]
+    const dimensions = decodeImageDimensions(value.file.dimensions)
+    if (Option.isSome(dimensions)) {
+      const { originalWidth, originalHeight, displayWidth, displayHeight } =
+        dimensions.value
+      if (
+        displayWidth > 0 &&
+        displayHeight > 0 &&
+        (originalWidth !== displayWidth || originalHeight !== displayHeight)
+      )
+        content.push({
+          type: "text",
+          text: `Claude resized the original ${originalWidth}x${originalHeight} image to ${displayWidth}x${displayHeight}. To map positions on this file to the original, multiply x by ${(originalWidth / displayWidth).toFixed(4)} and y by ${(originalHeight / displayHeight).toFixed(4)}.`,
+        })
     }
+    return { content }
+  }
   const file = value.file
   if (file.content.length === 0)
     return textResult(
@@ -398,7 +429,7 @@ function commandTitle(description: string | undefined, command: string) {
 
 const CLAUDE_BASH_ENVIRONMENT =
   'export CLAUDECODE=1 CLAUDE_CONFIG_DIR="${TMPDIR:-/tmp}/outer-claude-tools-$(id -u)/config"'
-const CLAUDE_BASH_FOLDER_TRAILER = `trap 'printf "\\036%s\\036" "$(pwd)"' EXIT`
+const CLAUDE_BASH_FOLDER_TRAILER = `trap 'printf "\\036%s\\036" "$(pwd -P)"; printf "\\036outer-place-folder:%s\\036" "$(pwd -P)" >&2' EXIT`
 const BASH_TIMEOUT_DEFAULT_MS = 120_000
 const BASH_TIMEOUT_MOST_MS = 600_000
 const BASH_OUTPUT_CHARACTERS = 30_000
@@ -448,7 +479,7 @@ function placedCommand(input: {
     "exec </dev/null",
     `{ cd -- ${quoted(input.cwd)} 2>/dev/null || cd -- ${quoted(input.folder)} || exit 125; }`,
     ...(input.tracksFolder
-      ? [`trap 'printf "\\036%s\\036" "$(pwd)" >&2' EXIT`]
+      ? [`trap 'printf "\\036%s\\036" "$(pwd -P)" >&2' EXIT`]
       : []),
     ...Object.entries(input.environment)
       .filter(([name]) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name))
@@ -678,10 +709,8 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
       if (placeId === undefined)
         return yield* new StandInRefusal({
           message:
-            "This Task has no place in use for Claude's tools to act in, so nothing ran.",
+            "This Attempt has no Place for Claude's tools, so nothing ran.",
         })
-      const cached = known.get(placeId)
-      if (cached !== undefined) return cached
       const answer = yield* placeCall(placeId, toolCallId, toolName, {
         kind: "session",
       })
@@ -697,7 +726,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           ...(answer.folders ?? []).map((folder) => folder.folder),
         ],
         environment: answer.environment,
-        cwd: answer.folder,
+        cwd: answer.cwd ?? answer.folder,
       }
       known.set(placeId, place)
       return place
@@ -1322,6 +1351,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
             Schema.decodeUnknownOption(StringField)(args.description),
           ),
         )
+      const previousCwd = place.cwd
       const handable = yield* commandChildrenIn(place, toolCallId)
       if (!handable && !outside) bashSettled(toolCallId, false)
       const rendered =
@@ -1344,10 +1374,15 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
                 },
                 { permission: "bash", command: command.value },
               ),
+              place.cwd,
             )
       if (rendered.folder !== undefined && rendered.folder.length > 0)
         place.cwd = rendered.folder
-      if (rendered.result.isError !== true) return rendered.result
+      const cwdChanged = place.cwd !== previousCwd
+      if (rendered.result.isError !== true)
+        return cwdChanged
+          ? withBashCwdResult(rendered.result, place.cwd)
+          : rendered.result
       const shown = rendered.result.content
         .map((part) => (typeof part.text === "string" ? part.text : ""))
         .join("\n")
@@ -1362,9 +1397,12 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         }),
       )
       return absent === undefined
-        ? rendered.result
+        ? withBashCwdResult(rendered.result, place.cwd)
         : textResult(
-            `${shown}\n${placeFolderAwaitsCheckoutNote({ folderName: absent, place: place.placeId })}`,
+            withCwdNote(
+              `${shown}\n${placeFolderAwaitsCheckoutNote({ folderName: absent, place: place.placeId })}`,
+              place.cwd,
+            ),
             true,
           )
     })
@@ -1523,15 +1561,16 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         yield* settled(
           fileSystem.remove(local, { recursive: true, force: true }),
         )
-        return local
+        return { local, bytes: undefined }
       }
       if (found.type === "directory") {
         yield* settled(fileSystem.makeDirectory(local, { recursive: true }))
-        return local
+        return { local, bytes: undefined }
       }
       const bytes = yield* placeBytes(place, toolCallId, toolName, path)
       const held = yield* fileSystem.readFile(local).pipe(Effect.option)
-      if (Option.isSome(held) && sameBytes(held.value, bytes)) return local
+      if (Option.isSome(held) && sameBytes(held.value, bytes))
+        return { local, bytes }
       yield* settled(
         fileSystem.remove(local, { recursive: true, force: true }).pipe(
           Effect.andThen(
@@ -1542,7 +1581,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           Effect.andThen(fileSystem.writeFile(local, bytes)),
         ),
       )
-      return local
+      return { local, bytes }
     })
 
   const writeBack = (
@@ -1603,7 +1642,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
     path: string,
   ) =>
     Effect.gen(function* () {
-      const local = yield* stage(place, toolCallId, name, path)
+      const { local, bytes } = yield* stage(place, toolCallId, name, path)
       const result = yield* staged.server
         .call(name, { ...args, [field]: local })
         .pipe(
@@ -1615,9 +1654,10 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           ),
         )
       const answer = serverAnswerOf(result)
-      const shown = {
+      const shown: ServerAnswer = {
         ...answer,
         text: answer.text.replaceAll(stagedHome(place), ""),
+        stagedBytes: name === "Read" && !answer.isError ? bytes : undefined,
       }
       if (!shown.isError && name !== "Read")
         yield* writeBack(place, toolCallId, name, path, local)
@@ -1699,7 +1739,29 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         yield* writeThrough(place, toolCallId, name, path)
       if (name === "Read") {
         const offset = Schema.decodeUnknownOption(Schema.Number)(args.offset)
-        return renderRead(answer, Option.getOrUndefined(offset), place.cwd)
+        const rendered = renderRead(
+          answer,
+          Option.getOrUndefined(offset),
+          place.cwd,
+        )
+        if (rendered.content[0]?.type !== "image") return rendered
+        let bytes = answer.stagedBytes
+        if (
+          bytes === undefined &&
+          place.roots.some((root) => insidePlaceFolder(root, path))
+        )
+          bytes = yield* placeBytes(
+            place,
+            `${toolCallId}:image`,
+            name,
+            path,
+          ).pipe(Effect.orElseSucceed(() => undefined))
+        if (!bytes) return rendered
+        const mimeType = readImageType(bytes)
+        if (!mimeType) return rendered
+        return {
+          content: [{ type: "image", data: Base64.encode(bytes), mimeType }],
+        }
       }
       if (name === "Write") return renderWrite(answer, given.value, place.cwd)
       if (name === "Edit") return renderEdit(answer, given.value, place.cwd)
@@ -1903,9 +1965,16 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           name,
         )
         if (name === "Bash") return yield* bash(target, toolCallId, args)
-        if (name === "Glob" || name === "Grep")
-          return yield* search(target, toolCallId, name, args)
-        return yield* fileTool(target, toolCallId, name, args)
+        const operation =
+          name === "Glob" || name === "Grep"
+            ? search(target, toolCallId, name, args)
+            : fileTool(target, toolCallId, name, args)
+        const result: ClaudeToolResult = yield* operation.pipe(
+          Effect.catch((refusal) =>
+            Effect.succeed(textResult(refusal.message, true)),
+          ),
+        )
+        return result.isError ? { ...result, cwd: target.cwd } : result
       }).pipe(
         Effect.catch((refusal: StandInRefusal) =>
           Effect.succeed(textResult(refusal.message, true)),

@@ -5,12 +5,12 @@ Which model, reasoning and place each kind of work runs on.
 | Request | Change |
 | --- | --- |
 | "Use X for tasks", "run coding tasks on X in a Linux VM" | `.outer/rules/orchestration.md` |
-| "Make X the default", "run this Space on X" | The default model of the Space's agent, drafted with `draft_config`; with no agent, `policies.executionDefaults.default` in `.outer/space.json` |
+| "Make X the default", "run this Space on X" | The default model of the Space's agent, drafted with `tools.tasks.draftConfig`; with no agent, `policies.executionDefaults.default` in `.outer/space.json` |
 | "Use X wherever I haven't said" | `defaults` in `.outer/account/settings.json`, for Spaces that name no default |
 
 A Space's models live on the agent it uses. To change the agent's default,
 auto-approval or voice model, its harnesses or its label in the person's
-settings, draft it with `draft_config` (subject `agent`); every Space using that
+settings, draft it with `tools.tasks.draftConfig` (subject `agent`); every Space using that
 agent follows. That label is never your name: the name the person calls you by
 is their Main Space's, which [Spaces](spaces.md) says how to change.
 To change which agent a Space uses, use subject `space_agents`; to connect or
@@ -44,10 +44,10 @@ place, Tasks use that order.
 `.outer/rules/orchestration.md` is plain text every Task in the Space reads
 when it creates Tasks, and some of them, such as the Space's conversation, have
 no files or API to look a model up with. So give each kind of work one line
-naming the exact values `create_task` takes, and leave out what the person did
+naming the exact values `tools.tasks.create` takes, and leave out what the person did
 not ask for, for example
 `Coding Tasks: harness claude, provider claude, route claude-opus-5-5, reasoning high, speed standard, place apple-virtualization-linux.`
-These are the values of create_task's `model` and `place`. An older
+These are the values of `tools.tasks.create`'s `model` and `place`. An older
 line that names processorId, accessProviderId and routeId means the same
 harness, provider and route.
 Replace an older line for the same work rather than adding a second one, and
@@ -58,7 +58,7 @@ its lines here and remove that file in the same edit, so the two cannot
 disagree.
 
 The rule also decides how work sent here from another Space runs. A Task
-in another Space reads it with `spaces` and sends one piece of work with the
+in another Space reads it with `tools.resources.spaces` and sends one piece of work with the
 model and place it names. Work sent without a model starts on this Space's
 default; it uses what the person asked for in their messages and this rule for
 the rest, and when that differs from what it runs on, it creates one child with
@@ -68,6 +68,6 @@ The Space default must stay inside the allowed lists. Change only `default`,
 keeping every other field as read.
 
 Both files are protected: edit them on your branch of the Space folder with
-`task_files` and merge, and the merge becomes a request the person approves.
+`tools.files.task` and merge, and the merge becomes a request the person approves.
 Report it as pending until it lands; that one edit and its merge are the whole
 change.

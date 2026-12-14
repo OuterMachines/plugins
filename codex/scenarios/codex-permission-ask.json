@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "Under the sandbox's ask policy a command Codex runs through its exec tool, and that holds a forced rm, which Codex counts as dangerous, raises a pending approval on the Task: the Attempt waits in place, the command has not run and no further model request is made; the person's approval through the API clears it, the command runs and its effect appears in the Task's own copy"
+    "shows": "A Codex program requests a command requiring approval. The same Attempt waits with no command effect or further model request. After approval the command runs once and produces the requested file."
   },
   "requires": ["space", "harness", "run"],
   "steps": [
@@ -131,20 +131,22 @@
         "requestId": { "$binding": "codex-ask-after-edit" },
         "actions": [
           {
-            "tool": "functions/exec",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "$concat": [
-                "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\":\"cd '",
-                {
-                  "$binding": "codex-ask-running",
-                  "pointer": "/place/folder"
-                },
-                "/",
-                "folder",
-                "' && rm -f ask-check.old && uname -s > ",
-                "scenario-ask.txt",
-                "\"}))"
-              ]
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": {
+                  "$concat": [
+                    "cd '",
+                    {
+                      "$binding": "codex-ask-running",
+                      "pointer": "/place/folder"
+                    },
+                    "/folder' && rm -f ask-check.old && uname -s > scenario-ask.txt"
+                  ]
+                }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]

@@ -16,6 +16,8 @@ type OpenCodeSearchPlan = {
   readonly render: (output: string) => OpenCodeSearchAnswer
 }
 
+const OMIT_SEARCH_LOGS =
+  "--glob=!**/outer-opencode-tools.??????/run-??????/data/opencode/shell/**"
 const SEARCH_LIMIT = 100
 const LINE_CHARACTERS = 2_000
 const SUBMATCHES = 100
@@ -218,6 +220,7 @@ export function openCodeGlobPlan(
           `--glob=${input.pattern}`,
           ...(hidden ? [] : ["--glob=!**/.*"]),
           "--glob=!**/.git/**",
+          OMIT_SEARCH_LOGS,
           "--sortr=modified",
         ],
         step: { kind: "names" },
@@ -325,6 +328,7 @@ export function openCodeGrepPlan(
           "--no-messages",
           ...include,
           "--glob=!**/.git/**",
+          OMIT_SEARCH_LOGS,
           "--sort=path",
           "-l",
           ...matchArgs,

@@ -56,6 +56,7 @@ import {
   Schema,
   Semaphore,
   Stream,
+  type Types,
 } from "effect"
 import * as Hex from "effect/encoding/Hex"
 import {
@@ -405,8 +406,10 @@ const makeFirecrackerDriver = Effect.gen(function* () {
   const boots = new Map<string, BootSetup | BootOpen>()
   const renewals = new Map<string, Fiber.Fiber<unknown>>()
   const leased = new Map<string, Reference>()
+  const disposable = new Set<string>()
   const spares = new Map<string, SpareHeld>()
   const builds = new Map<string, BuildHeld>()
+  let tracking = true
   const known = new Set<string>()
   const adopted = new Set<string>()
   const reopenFences = new Map<string, number>()
@@ -519,7 +522,11 @@ const makeFirecrackerDriver = Effect.gen(function* () {
   const sweeping = yield* Semaphore.make(1)
   const held = yield* makeFirecrackerHeldRecord(opening.privateStateRoot)
   const claim = (placeId: string) =>
-    sweeping.withPermits(1)(Effect.sync(() => known.add(placeId)))
+    sweeping.withPermits(1)(
+      Effect.sync(() => {
+        if (tracking) known.add(placeId)
+      }),
+    )
 
   const forget = (reference: Reference) =>
     Effect.suspend(() => {
@@ -556,7 +563,10 @@ const makeFirecrackerDriver = Effect.gen(function* () {
               reference,
             ).pipe(
               Effect.andThen(
-                Effect.sync(() => leased.delete(keyOf(reference))),
+                Effect.sync(() => {
+                  leased.delete(keyOf(reference))
+                  disposable.delete(keyOf(reference))
+                }),
               ),
               Effect.andThen(forget(reference)),
               Effect.andThen(
@@ -580,18 +590,12 @@ const makeFirecrackerDriver = Effect.gen(function* () {
         }),
       ),
     )
-  const holdLease = (reference: Reference) =>
-    Effect.gen(function* () {
-      if (renewals.has(keyOf(reference))) return
-      leased.set(keyOf(reference), reference)
-      const fiber = yield* Effect.forkIn(renew(reference), layerScope)
-      renewals.set(keyOf(reference), fiber)
-    })
   const dropLease = (reference: Reference) =>
     Effect.suspend(() => {
       const fiber = renewals.get(keyOf(reference))
       renewals.delete(keyOf(reference))
       leased.delete(keyOf(reference))
+      disposable.delete(keyOf(reference))
       return fiber === undefined ? Effect.void : Fiber.interrupt(fiber)
     })
   const releasePlace = (reference: Reference) =>
@@ -614,6 +618,36 @@ const makeFirecrackerDriver = Effect.gen(function* () {
       Effect.ensuring(endDial(reference, "its Firecracker VM was released")),
       Effect.asVoid,
     )
+  const holdLease = (reference: Reference, jobExpiresAt?: number) =>
+    Effect.gen(function* () {
+      const key = keyOf(reference)
+      if (renewals.has(key)) return
+      leased.set(key, reference)
+      if (jobExpiresAt !== undefined) disposable.add(key)
+      const renewing =
+        jobExpiresAt === undefined
+          ? renew(reference)
+          : renew(reference).pipe(
+              Effect.timeoutOption(
+                Math.max(0, jobExpiresAt - (yield* Clock.currentTimeMillis)),
+              ),
+              Effect.flatMap((ended) => {
+                if (Option.isSome(ended) || leased.get(key) !== reference)
+                  return Effect.void
+                renewals.delete(key)
+                return releasePlace(reference).pipe(
+                  Effect.catch((error) =>
+                    Effect.logWarning(
+                      "The expired job VM could not be released.",
+                      error.message,
+                    ),
+                  ),
+                )
+              }),
+            )
+      const fiber = yield* Effect.forkIn(renewing, layerScope)
+      renewals.set(key, fiber)
+    })
   const dialedIn = (instanceId: string, vm: string) =>
     host
       .dialInConnected({
@@ -952,7 +986,9 @@ const makeFirecrackerDriver = Effect.gen(function* () {
     Effect.gen(function* () {
       const place = input.request.place
       yield* claim(place.placeId)
-      const instanceKey = `vm:task:${input.request.preparation.taskId}:${input.request.preparation.identity}`
+      const instanceKey =
+        input.request.preparation.disposableJob?.reservationId ??
+        `vm:task:${input.request.preparation.taskId}:${input.request.preparation.identity}`
       const dial = yield* host.dialIn({ instanceKey })
       const dialEnds = host
         .endDialIn({
@@ -960,9 +996,14 @@ const makeFirecrackerDriver = Effect.gen(function* () {
           reason: "its Firecracker VM did not open",
         })
         .pipe(Effect.ignore)
-      const deadlineEpochMs =
+      const jobExpiresAt = input.request.preparation.disposableJob
+        ? input.request.preparation.expiresAtEpochMs
+        : undefined
+      const deadlineEpochMs = Math.min(
+        jobExpiresAt ?? Infinity,
         (yield* Clock.currentTimeMillis) +
-        FIRECRACKER_BROKER_REQUEST_LIFETIME_MS
+          FIRECRACKER_BROKER_REQUEST_LIFETIME_MS,
+      )
       const opened = yield* givingWayToKept(
         openedOnce(
           place,
@@ -1020,7 +1061,7 @@ const makeFirecrackerDriver = Effect.gen(function* () {
         relaySocketPath: dial.relaySocketPath,
         fence: opened.execFence,
       })
-      yield* holdLease(reference)
+      yield* holdLease(reference, jobExpiresAt)
       return yield* Effect.gen(function* () {
         if (opened.vmProcessId !== undefined)
           yield* host
@@ -1100,40 +1141,46 @@ const makeFirecrackerDriver = Effect.gen(function* () {
     readonly reference: Reference
     readonly target: PlaceDriverExecTarget
   }): Effect.Effect<PlaceDriverPrepared> =>
-    networkCards.ensure(input.reference).pipe(
-      Effect.map((egressFile) => ({
-        ...preparedOf(input),
-        ...(Option.isSome(egressFile)
-          ? { networkCard: { egressFile: egressFile.value } }
-          : {}),
-      })),
-    )
+    input.request.preparation.disposableJob
+      ? Effect.succeed(preparedOf(input))
+      : networkCards.ensure(input.reference).pipe(
+          Effect.map((egressFile) => ({
+            ...preparedOf(input),
+            ...(Option.isSome(egressFile)
+              ? { networkCard: { egressFile: egressFile.value } }
+              : {}),
+          })),
+        )
 
   const preparedOf = (input: {
     readonly request: PlaceDriverPreparation
     readonly opened: Admitted
     readonly reference: Reference
     readonly target: PlaceDriverExecTarget
-  }): PlaceDriverPrepared => ({
-    recoveryHandle: {
-      kind: FIRECRACKER_TASK_PLACE_KIND,
-      taskId: input.request.preparation.taskId,
-      identity: input.request.preparation.identity,
-      reference: input.reference,
-    },
-    value: {
-      providerId: FIRECRACKER_PROVIDER_ID,
-      placeId: input.reference.placeId,
-      generation: input.reference.generation,
-    },
-    environmentDigest: input.opened.environmentDigest,
-    placeStart: input.opened.start,
-    processId: `task-place:${input.request.place.placeId}:g${String(input.request.place.generation)}`,
-    target: input.target,
-    ...(dials.get(keyOf(input.reference)) === undefined
-      ? {}
-      : { instanceId: dials.get(keyOf(input.reference))?.instanceId }),
-  })
+  }): PlaceDriverPrepared => {
+    const prepared: Types.Mutable<PlaceDriverPrepared> = {
+      recoveryHandle: {
+        kind: FIRECRACKER_TASK_PLACE_KIND,
+        taskId: input.request.preparation.taskId,
+        identity: input.request.preparation.identity,
+        reference: input.reference,
+      },
+      value: {
+        providerId: FIRECRACKER_PROVIDER_ID,
+        placeId: input.reference.placeId,
+        generation: input.reference.generation,
+      },
+      environmentDigest: input.opened.environmentDigest,
+      placeStart: input.opened.start,
+      processId: `task-place:${input.request.place.placeId}:g${String(input.request.place.generation)}`,
+      target: input.target,
+    }
+    const dial = dials.get(keyOf(input.reference))
+    if (dial) prepared.instanceId = dial.instanceId
+    const job = input.request.preparation.disposableJob
+    if (job) prepared.disposableJob = job.reservationId
+    return prepared
+  }
 
   const requireExecServer = (
     opened: Admitted,
@@ -1357,7 +1404,15 @@ const makeFirecrackerDriver = Effect.gen(function* () {
         ),
       ),
     )
-  }).pipe(Effect.forkIn(layerScope))
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        tracking = false
+        known.clear()
+      }),
+    ),
+    Effect.forkIn(layerScope),
+  )
 
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
@@ -1376,6 +1431,7 @@ const makeFirecrackerDriver = Effect.gen(function* () {
       for (const reference of leased.values()) {
         if (
           keeps &&
+          !disposable.has(keyOf(reference)) &&
           (dials.has(keyOf(reference)) || keptDials.has(keyOf(reference)))
         )
           continue
@@ -1483,7 +1539,9 @@ const makeFirecrackerDriver = Effect.gen(function* () {
       Effect.gen(function* () {
         const bootId = yield* randomHex(16)
         yield* requireTaskProfile(input)
-        const kept = yield* resumeKept(input)
+        const kept = input.preparation.disposableJob
+          ? Option.none<BootOpen>()
+          : yield* resumeKept(input)
         if (Option.isSome(kept)) {
           boots.set(bootId, kept.value)
           return { bootId, setup: "ready" as const, target: kept.value.target }
@@ -1600,6 +1658,8 @@ const makeFirecrackerDriver = Effect.gen(function* () {
                 ),
               ),
             )
+          if (boot.request.preparation.disposableJob)
+            return yield* prepared(boot)
           yield* held.take({
             ...boot.reference,
             lease: boot.opened.lease,

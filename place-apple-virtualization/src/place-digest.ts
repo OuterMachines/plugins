@@ -1,6 +1,7 @@
 import { environmentDigestOf } from "@outer/services/place"
 
 export function applePlaceDigest(input: {
+  readonly disposable?: boolean
   readonly templateSealFingerprint: string
   readonly helperArtifactDigest: string
   readonly execServerDigest: string
@@ -9,6 +10,7 @@ export function applePlaceDigest(input: {
 }) {
   const copies = [...new Set(input.guestPackCopyDigests ?? [])].sort()
   const parts = {
+    ...(input.disposable ? { purpose: "disposable_job" } : {}),
     template: input.templateSealFingerprint,
     helper: input.helperArtifactDigest,
     execServer: input.execServerDigest,

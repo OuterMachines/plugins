@@ -23,6 +23,45 @@ export function pi(settings?: PiSettings) {
         trustTier: "internal",
         claimContract: "structured",
         modelRouteSources: ["model_graph_provider"],
+        modelDiscovery: true,
+        modelDiscoveryCredentialProviderIds: [
+          "ant-ling",
+          "anthropic",
+          "baseten",
+          "cerebras",
+          "deepseek",
+          "fireworks",
+          "github-copilot",
+          "google",
+          "groq",
+          "huggingface",
+          "kimi-coding",
+          "meta",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "qwen-token-plan",
+          "qwen-token-plan-cn",
+          "qwen-token-plan-individual",
+          "qwen-token-plan-individual-cn",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+        ],
         displayName: "Pi",
         capabilities: {
           materializedRunnerInput: true,
@@ -34,7 +73,20 @@ export function pi(settings?: PiSettings) {
           cancellation: true,
           structuredToolResults: true,
           projection: "native_materialized_input",
-          ownCodeMode: true,
+          compactionStopsWithItsPlace: true,
+          placeHosted: {
+            name: "Pi's file and shell tools",
+            tools: ["read", "bash", "edit", "write"],
+            targets: [
+              "darwin-arm64",
+              "darwin-x64",
+              "linux-arm64-glibc",
+              "linux-x64-glibc",
+              "linux-arm64-musl",
+              "linux-x64-musl",
+            ],
+            needs: ["commands", "task_folders"],
+          },
         },
         requiredConfinementClass: "kernel_confined",
         harnessId: "pi-coding-agent",
@@ -62,6 +114,11 @@ export function pi(settings?: PiSettings) {
                   limit: {
                     type: "number",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Optional Place id. Defaults to the Task's active Place.",
+                  },
                 },
                 required: ["path"],
               },
@@ -74,7 +131,8 @@ export function pi(settings?: PiSettings) {
             },
             {
               name: "bash",
-              description: "Runs a shell command in the Task's place.",
+              description:
+                "Runs a shell command in the Place named on the call or selected for this Attempt.",
               inputSchema: {
                 type: "object",
                 properties: {
@@ -83,6 +141,11 @@ export function pi(settings?: PiSettings) {
                   },
                   timeout: {
                     type: "number",
+                  },
+                  place: {
+                    type: "string",
+                    description:
+                      "Optional Place id. Defaults to the Task's active Place.",
                   },
                 },
                 required: ["command"],
@@ -118,6 +181,11 @@ export function pi(settings?: PiSettings) {
                       required: ["oldText", "newText"],
                     },
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Optional Place id. Defaults to the Task's active Place.",
+                  },
                 },
                 required: ["path", "edits"],
               },
@@ -126,6 +194,9 @@ export function pi(settings?: PiSettings) {
                 destructiveHint: true,
                 idempotentHint: false,
                 openWorldHint: false,
+              },
+              edits: {
+                paths: ["path"],
               },
             },
             {
@@ -140,6 +211,11 @@ export function pi(settings?: PiSettings) {
                   content: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Optional Place id. Defaults to the Task's active Place.",
+                  },
                 },
                 required: ["path", "content"],
               },
@@ -149,31 +225,19 @@ export function pi(settings?: PiSettings) {
                 idempotentHint: true,
                 openWorldHint: false,
               },
-            },
-            {
-              name: "codemode",
-              description:
-                "Runs a JavaScript program that calls Pi's tools and Outer's tools; each call goes through the same checks as a direct one.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  code: {
-                    type: "string",
-                  },
-                },
-                required: ["code"],
+              edits: {
+                paths: ["path"],
               },
-              annotations: {
-                readOnlyHint: false,
-                destructiveHint: false,
-                idempotentHint: false,
-                openWorldHint: false,
-              },
-              codeMode: true,
             },
           ],
         },
         setup: {
+          presence: [
+            {
+              kind: "executable",
+              name: "pi",
+            },
+          ],
           accountImport: {
             source: "pi",
             label: "Pi accounts",

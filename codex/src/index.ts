@@ -1,10 +1,6 @@
 import { codexCredentialFileFormat } from "#codex/account-import"
 import { openAiModelEndpointAdapter } from "@outer/plugin-helpers/model-endpoint"
-import {
-  CODEX_COMMAND_TOOL,
-  CODEX_PATCH_TOOL,
-  codexHarnessToolManifest,
-} from "#codex/native-tools"
+import { CODEX_PATCH_TOOL, codexHarnessToolManifest } from "#codex/native-tools"
 import { discoverCodexModels } from "#codex/models"
 import { definePlugin } from "@outer/authoring/plugin"
 import { Provider } from "@outer/authoring/runtime"
@@ -21,6 +17,8 @@ import {
 import { Effect } from "effect"
 import {
   CODEX_APPS_OPTION,
+  CODEX_IMAGES_OPTION,
+  CODEX_SEARCH_OPTION,
   CODEX_PLUGIN_ID,
   CODEX_PROCESSOR_ID,
 } from "#codex/config"
@@ -119,7 +117,6 @@ export {
   CODEX_WEB_SEARCH_TOOL,
   codexHarnessToolManifest,
 } from "#codex/native-tools"
-export { authorizeCodexHook } from "#codex/permission-hook"
 export {
   CODEX_HARNESS_ID,
   CODEX_PINNED_VERSION,
@@ -214,11 +211,9 @@ export const codexService = Provider.make({
       displayName: "Codex",
       capabilities: {
         ...ProcessorDynamicToolSurfaceCapabilities,
-        ownCodeMode: true,
-        compactionStopsWithItsPlace: true,
         placeHosted: {
-          name: "Codex's shell and apply_patch",
-          tools: [CODEX_COMMAND_TOOL, CODEX_PATCH_TOOL],
+          name: "Codex's apply_patch",
+          tools: [CODEX_PATCH_TOOL],
           targets: placeTargetsOfProvision(
             codexRuntimePackProvision.managedTargets.map(
               (managed) => managed.target,
@@ -286,7 +281,22 @@ export const codexService = Provider.make({
             description:
               "Lets Codex use the apps and connectors on this agent's ChatGPT sign-in, such as Gmail.",
             signIn: CODEX_CHATGPT_CREDENTIAL_PROVIDER_ID,
-            defaultOn: true,
+            defaultOn: false,
+          },
+          {
+            id: CODEX_SEARCH_OPTION,
+            label: "Use hosted web search",
+            description:
+              "Allow the selected OpenAI model to search the web through its provider when this Task permits web access.",
+            defaultOn: false,
+          },
+          {
+            id: CODEX_IMAGES_OPTION,
+            label: "Generate images",
+            description:
+              "Allow the selected ChatGPT model to create images when this Task permits image generation.",
+            signIn: CODEX_CHATGPT_CREDENTIAL_PROVIDER_ID,
+            defaultOn: false,
           },
         ],
       },

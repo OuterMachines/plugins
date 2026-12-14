@@ -1,4 +1,5 @@
 import {
+  DISPOSABLE_JOB_BROKER,
   type PlaceCapabilityReport,
   type PlaceProfile,
   decodePlaceCapabilityReport,
@@ -676,7 +677,13 @@ export function makeAppleVirtualizationPlaceProfile(input: {
       },
       guestOperatingSystem: descriptor.guestPlatform,
       guestArchitecture: descriptor.architecture,
-      brokers: ["egress:enforced", "host_control:declarative"],
+      brokers: [
+        ...(descriptor.guestPlatform === "linux"
+          ? [DISPOSABLE_JOB_BROKER]
+          : []),
+        "egress:enforced",
+        "host_control:declarative",
+      ],
       tools: [],
       devices: [
         ...(directNetwork ? [EXECUTION_DIRECT_NETWORK_DEVICE] : []),

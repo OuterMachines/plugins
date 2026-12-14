@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Claude Task works in the sandbox with a CI runner the unit joins to the Space among its places. Its Bash runs a 12-second command on the runner, a message reaches the Task while the command runs, so Claude Code moves the call to its background, and the model ends its turn. When the command ends, Claude Code's notice of it starts the second Attempt, and the person sends the Task a message while the model holds Claude Code's own request about the notice. The message is taken into that Attempt: the model is asked again with the person's message and the notice of the call together, the agent's answer ends the second Attempt, and the Task is not failed and starts no third Attempt. The runner's job then ends and its token is revoked",
+    "shows": "A message arrives while Claude runs a command in a joined Place. The Task continues the same command in a child and ends the turn. Completion wakes the parent, and it answers a new message in that same second Attempt.",
     "guards": "A fault that reached main, found on 2026-12-02: a person's message to a Claude Task whose Attempt Claude Code had started with a query of its own, about the notice of a call it had moved to its background, made Claude Code end that query to take the message, and the result of the ended query, naming none of the turn's messages, ended the turn: the Attempt and the Task ended failed with \"[ede_diagnostic] result_type=user\", and Claude Code asked the model about the message outside any turn, which Outer refused"
   },
   "requires": ["space", "harness"],
@@ -211,12 +211,14 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo swm-$(echo warm)",
-              "place": {
-                "$binding": "swm-place"
-              }
+              "source": "export default async function main(input) { return place(input.place).run(input.command) }",
+              "input": {
+                "command": "echo swm-$(echo warm)",
+                "place": { "$binding": "swm-place" }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -262,14 +264,14 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo swm-start; sleep 12; echo swm-$(echo end)",
-              "description": "Long install",
-              "timeout": 120000,
-              "place": {
-                "$binding": "swm-place"
-              }
+              "source": "export default async function main(input) { return place(input.place).run(input.command) }",
+              "input": {
+                "command": "echo swm-start; sleep 12; echo swm-$(echo end)",
+                "place": { "$binding": "swm-place" }
+              },
+              "yield_time_ms": 120000
             }
           }
         ]
@@ -352,7 +354,8 @@
         "match": {
           "messageIncludes": [
             "swm-message-arrives",
-            "was moved to the background as task"
+            "status: running",
+            "A new instruction arrived"
           ]
         },
         "timeoutMs": 10000
@@ -368,11 +371,73 @@
       "retain": "/0/requestId"
     },
     {
+      "id": "swm-resume",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "swm-moved" },
+        "actions": [
+          {
+            "tool": "mcp__outer__program_resume",
+            "input": {
+              "execution_id": {
+                "fromToolResult": "execution_id: (program_[^\\s]+)"
+              },
+              "yield_time_ms": 10000
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "swm-adopted",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "swm-task" },
+        "match": {
+          "messageIncludes": [
+            "status: completed",
+            "The command is already running in a child Task.",
+            "\"state\": \"running\"",
+            "\"exitCode\": null",
+            "\"taskId\": \"task:"
+          ]
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }],
+      "retain": "/0/requestId",
+      "capture": [
+        {
+          "pointer": "/0/conversation/messages/6/parts/0/text",
+          "pattern": "\"taskId\":\\s*\"(task:[^\"]+)\"",
+          "as": "swm-child-id"
+        }
+      ]
+    },
+    {
+      "id": "swm-attached",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "swm-task" } },
+      "assert": [
+        {
+          "pointer": "/dependencies/taskIds",
+          "expect": { "equals": [{ "$binding": "swm-child-id" }] }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } }
+      ]
+    },
+    {
       "id": "swm-turn-ends",
       "operation": "model.respond",
       "input": {
         "requestId": {
-          "$binding": "swm-moved"
+          "$binding": "swm-adopted"
         },
         "actions": [
           {
@@ -429,7 +494,7 @@
           "$binding": "swm-task"
         },
         "match": {
-          "messageIncludes": ["swm-end"]
+          "messageIncludes": ["swm-end", { "$binding": "swm-child-id" }]
         },
         "timeoutMs": 40000
       },

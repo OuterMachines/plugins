@@ -30,10 +30,17 @@ import {
   Stream,
 } from "effect"
 import * as BunServices from "@outer/utils/bun-services"
+import { createHash } from "node:crypto"
 
 const PLACE_PREFIX = "browser-"
 const PAIR_SECONDS = 600
 const OPENING_TOOLS = new Set(["navigate", "tabs"])
+const MAX_GROUP_LENGTH = 63
+
+const groupFor = (session: string) =>
+  session.length <= MAX_GROUP_LENGTH
+    ? session
+    : `Outer ${createHash("sha256").update(session).digest("base64url")}`
 
 const JsonRpcIdSchema = Schema.Union([Schema.String, Schema.Number])
 type JsonRpcId = Schema.Schema.Type<typeof JsonRpcIdSchema>
@@ -475,7 +482,7 @@ const program = Effect.gen(function* () {
   ): Effect.Effect<JsonObject, RelayError> =>
     Effect.gen(function* () {
       const browserId = meta.place.slice(PLACE_PREFIX.length)
-      const session = meta.rules.session
+      const group = groupFor(meta.rules.session)
       const { place: _place, ...rest } = args
       const opening =
         (name === "navigate" && args.tab === undefined) ||
@@ -511,7 +518,7 @@ const program = Effect.gen(function* () {
         const status = yield* relay.status
         const targets = status.targets ?? []
         const ownedByCaller = (target: (typeof targets)[number]) =>
-          target.group === session &&
+          target.group === group &&
           (target.browser === undefined || target.browser === browserId)
         for (const ref of tabRefs) {
           const found = targets.find((target) => String(target.tab) === ref)
@@ -535,7 +542,7 @@ const program = Effect.gen(function* () {
       }
       let forced: JsonObject = {
         ...rest,
-        group: session,
+        group,
         browser: browserId,
       }
       if (opening && meta.rules.allowedSites.length > 0) {
@@ -560,7 +567,7 @@ const program = Effect.gen(function* () {
   ): ToolOutput => {
     if (name !== "status" && name !== "tabs") return output
     const browserId = meta.place.slice(PLACE_PREFIX.length)
-    const session = meta.rules.session
+    const group = groupFor(meta.rules.session)
     const nextContent = output.content.map((item) => {
       if (item.type !== "text" || typeof item.text !== "string") return item
       const parsed = decodeJsonText(item.text)
@@ -592,7 +599,7 @@ const program = Effect.gen(function* () {
                 entry !== null &&
                 typeof entry === "object" &&
                 !Array.isArray(entry) &&
-                entry.group === session &&
+                entry.group === group &&
                 (entry.browser === undefined || entry.browser === browserId),
             ),
           }
@@ -657,7 +664,7 @@ const program = Effect.gen(function* () {
         return yield* new RelayError({ message: "Invalid end of session." })
       yield* relay.callTool(
         "tabs",
-        { action: "close", group: decoded.value.session },
+        { action: "close", group: groupFor(decoded.value.session) },
         `outer-end-${decoded.value.session}`,
       )
       return {}

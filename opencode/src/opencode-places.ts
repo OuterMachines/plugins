@@ -1,8 +1,4 @@
-import {
-  executorCommandChild,
-  executorCommandRefusal,
-  type ExecutorPlaces,
-} from "@outer/processor/executor"
+import type { ExecutorPlaces } from "@outer/processor/executor"
 import type {
   PlaceAnswer,
   PlaceOperation,
@@ -13,9 +9,7 @@ import {
   PLACE_JOB_STOP_MCP_METHOD,
   PLACE_TASK_ENDED_MCP_METHOD,
   placeFolderAwaitsCheckoutMessage,
-  placeFolderAwaitsCheckoutNote,
   placeFolderOfPath,
-  placeFoldersNamedIn,
 } from "@outer/gate/contracts/place-call"
 import {
   OPENCODE_RIPGREP_ENTRYPOINT,
@@ -32,51 +26,27 @@ import {
 } from "#opencode/opencode-search"
 import type { OpenCodeStagedServer } from "#opencode/opencode-staged"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
-import { Clock, Data, Effect, Option, Result, Schema, Semaphore } from "effect"
+import { Data, Effect, Option, Result, Schema, Semaphore } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import type { PlatformError } from "effect/PlatformError"
 import * as Base64 from "effect/encoding/Base64"
 
-const OPENCODE_DESCRIBE_WAIT = "100 millis"
-
 type Json = Schema.Schema.Type<typeof Schema.Json>
 
-export const OPENCODE_PLACE_TOOL_NAMES: ReadonlyArray<string> = [
-  "shell",
-  "read",
-  "glob",
-  "grep",
-  "edit",
-  "write",
-  "patch",
-]
-
-export const OPENCODE_OFF_THE_MANAGER_COMPUTER: ReadonlyArray<string> = [
-  "webfetch",
-  "websearch",
-]
-
-export function openCodeDefaultPlaceInstruction(
-  defaultPlace: string | undefined,
-) {
-  return defaultPlace === undefined
-    ? ""
-    : `Your tools act in ${defaultPlace}, this Task's place in use, in this Task's folder there: the working directory OpenCode names, which shell starts in.`
-}
-
-export const OPENCODE_NO_PLACE =
-  "This Task's place runs no command and holds no files, so OpenCode's tools have nowhere to act and nothing ran."
+export const OPENCODE_WORKSPACE_METHODS = {
+  read: "read",
+  write: "write",
+  edit: "edit",
+  patch: "patch",
+  glob: "glob",
+  grep: "grep",
+} as const
 
 export const OPENCODE_PLACE_DESCRIPTION =
-  "Id of the place to act in, as the places tool lists them; leave it out to act in the Task's place in use"
+  "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace."
 
 const OPENCODE_TOOL_SERVER_KEY = "opencode-tools"
-const OPENCODE_WATCH_TOOL = "watch"
 export const OPENCODE_WARM_TOOL = "outer-warm"
-const OPENCODE_TOOL_SERVER_CALL = "outer-opencode-tool-server"
-const TOOL_SERVER_USED_LATELY_MS = 120_000
-const MODEL_REQUEST_HEAD_START = "100 millis"
-const WATCH_WAIT_MS = 25_000
 
 type PlaceToolContext = {
   readonly sessionID: string
@@ -100,13 +70,13 @@ type PlaceExecuteRequest = {
 
 type OpenCodeSchemaAst = { readonly _tag: string }
 
-export type OpenCodeOutputSchema = { readonly ast: OpenCodeSchemaAst }
+type OpenCodeOutputSchema = { readonly ast: OpenCodeSchemaAst }
 
 type OpenCodeDecodedOutput = {
   readonly [field: string]: OpenCodeToolOutput | undefined
 }
 
-export type OpenCodeToolOutput = Json | OpenCodeDecodedOutput
+type OpenCodeToolOutput = Json | OpenCodeDecodedOutput
 
 type PlaceToolResult = {
   readonly output?: OpenCodeToolOutput
@@ -119,19 +89,16 @@ type PlaceFailure = {
   readonly message: string
 }
 
-export type OpenCodeSchemaCodec = {
+type OpenCodeSchemaCodec = {
   readonly isSchema: (
     candidate: OpenCodeOutputSchema | undefined,
   ) => candidate is OpenCodeOutputSchema
   readonly encodeUnknownPromise: (
     schema: OpenCodeOutputSchema,
   ) => (output: OpenCodeToolOutput | undefined) => Promise<Json>
-  readonly decodeUnknownPromise: (
-    schema: OpenCodeOutputSchema,
-  ) => (output: Json | undefined) => Promise<OpenCodeToolOutput>
 }
 
-export const OPENCODE_PLUGIN_CODEC_IMPORTS = 'import { Schema } from "effect"'
+const OPENCODE_PLUGIN_CODEC_IMPORTS = 'import { Schema } from "effect"'
 
 type OpenCodePlacePluginContext = {
   readonly options: { readonly home?: string }
@@ -319,6 +286,7 @@ export async function outerOpenCodePlaceShim(
   taskEnded: string,
   jobReported: string,
   jobStopped: string,
+  warmTool: string,
 ) {
   const childProcess = process.getBuiltinModule("node:child_process")
   const fs = process.getBuiltinModule("node:fs")
@@ -400,12 +368,15 @@ export async function outerOpenCodePlaceShim(
     .split(",")
     .filter((port) => /^[0-9]+$/u.test(port))
   const serve = (
+    folderPath: string,
+    mayRestart: boolean,
     remaining: ReadonlyArray<string>,
     resolve: (url: string) => void,
     reject: (cause: Error) => void,
   ) => {
     const [port = "0", ...rest] = remaining
     let answered = false
+    let ready = false
     const spawned = childProcess.spawn(
       executable,
       ["serve", "--stdio", "--hostname", "127.0.0.1", "--port", port],
@@ -422,15 +393,34 @@ export async function outerOpenCodePlaceShim(
       held = lines.pop() ?? ""
       for (const line of lines) {
         const url = parseAnswer(line).url
-        if (url !== undefined && url !== "") {
+        if (!answered && url !== undefined && url !== "") {
           answered = true
-          resolve(url.replace(/\/+$/u, ""))
+          const address = url.replace(/\/+$/u, "")
+          void warm(address, folderPath).then(
+            () => {
+              if (
+                child !== spawned ||
+                spawned.exitCode !== null ||
+                spawned.signalCode !== null
+              )
+                return
+              ready = true
+              resolve(address)
+            },
+            () => {
+              if (child === spawned) spawned.kill("SIGTERM")
+            },
+          )
         }
       }
     })
     spawned.once("exit", (code) => {
       if (!answered && rest.length > 0) {
-        serve(rest, resolve, reject)
+        serve(folderPath, mayRestart, rest, resolve, reject)
+        return
+      }
+      if (!ready && mayRestart) {
+        serve(folderPath, false, remaining, resolve, reject)
         return
       }
       reject(
@@ -441,9 +431,9 @@ export async function outerOpenCodePlaceShim(
       leave(70)
     })
   }
-  const started = () =>
+  const started = (folderPath: string) =>
     (server ??= new Promise<string>((resolve, reject) =>
-      serve(ports, resolve, reject),
+      serve(folderPath, true, ports, resolve, reject),
     ))
   class ServerRefusal extends Error {
     readonly unavailable: boolean
@@ -458,8 +448,9 @@ export async function outerOpenCodePlaceShim(
     folderPath: string,
     body?: Json,
     signal?: AbortSignal,
+    startingAddress?: string,
   ): Promise<ServerAnswer> => {
-    const url = await started()
+    const url = startingAddress ?? (await started(folderPath))
     const init: RequestInit = {
       method,
       headers: {
@@ -621,6 +612,50 @@ export async function outerOpenCodePlaceShim(
   const messageID = () => {
     messages += 1
     return `msg_${Date.now().toString(16).padStart(12, "0")}${String(messages).padStart(14, "0")}`
+  }
+  const warm = async (address: string, folderPath: string) => {
+    const created = await request(
+      "POST",
+      "/api/session",
+      folderPath,
+      {
+        location: { directory: folderPath },
+        title: "Outer place startup",
+      },
+      undefined,
+      address,
+    )
+    const sessionID = entriesOf(created.data).get("id")
+    if (typeof sessionID !== "string" || !sessionID)
+      throw new Error("OpenCode opened no startup session.")
+    for (let tries = 0; ; tries += 1) {
+      try {
+        await request(
+          "POST",
+          "/api/rpc/outer-place/execute",
+          folderPath,
+          {
+            input: {
+              sessionID,
+              messageID: messageID(),
+              tool: warmTool,
+              callId: warmTool,
+              input: {},
+              environment: {},
+            },
+          },
+          undefined,
+          address,
+        )
+        return
+      } catch (cause) {
+        if (
+          !(cause instanceof ServerRefusal && cause.unavailable && tries < 40)
+        )
+          throw cause
+        await pause(250)
+      }
+    }
   }
   const execute = async (
     name: string,
@@ -823,7 +858,7 @@ export function outerOpenCodePlacePluginSource() {
 }
 
 function outerOpenCodePlaceShimSource() {
-  return `await (${outerOpenCodePlaceShim.toString()})(${[PLACE_TASK_ENDED_MCP_METHOD, PLACE_JOB_MCP_METHOD, PLACE_JOB_STOP_MCP_METHOD].map((method) => JSON.stringify(method)).join(", ")})\n`
+  return `await (${outerOpenCodePlaceShim.toString()})(${[PLACE_TASK_ENDED_MCP_METHOD, PLACE_JOB_MCP_METHOD, PLACE_JOB_STOP_MCP_METHOD, OPENCODE_WARM_TOOL].map((method) => JSON.stringify(method)).join(", ")})\n`
 }
 
 const PLACE_SCRIPT = [
@@ -945,46 +980,11 @@ function escapeDepth(folderPath: string, path: string) {
   return -deepest
 }
 
-const BACKGROUND_TITLE_CHARACTERS = 80
-
-function shellQuoted(text: string) {
-  return `'${text.replaceAll("'", "'\\''")}'`
-}
-
-function backgroundCommandOf(request: {
-  readonly tool: string
-  readonly input: Readonly<Record<string, Json>>
-}) {
-  if (request.tool !== "shell" || request.input.background !== true)
-    return undefined
-  const command = stringOf(request.input.command)
-  if (command === undefined || command.trim().length === 0) return undefined
-  const workdir = stringOf(request.input.workdir)
-  const named = (stringOf(request.input.description) ?? "").trim()
-  const text = named.length > 0 ? named : (command.trim().split("\n")[0] ?? "")
-  return {
-    command:
-      workdir === undefined || workdir === ""
-        ? command
-        : `cd -- ${shellQuoted(workdir)} && ${command}`,
-    title:
-      text.length > BACKGROUND_TITLE_CHARACTERS
-        ? `${text.slice(0, BACKGROUND_TITLE_CHARACTERS - 1)}…`
-        : text.length === 0
-          ? "Command"
-          : text,
-  }
-}
-
 function openCodePlaceJudge(
   tool: string,
   input: Readonly<Record<string, Json>>,
   folderPath: string,
 ): PlaceToolCallJudge | undefined {
-  if (tool === "shell") {
-    const command = stringOf(input.command)
-    return command === undefined ? undefined : { permission: "bash", command }
-  }
   if (tool === "read" || tool === "glob" || tool === "grep")
     return { permission: "read", path: stringOf(input.path) ?? "." }
   if (tool === "edit" || tool === "write") {
@@ -1112,7 +1112,6 @@ export function makeOpenCodePlaces(input: {
   readonly places: ExecutorPlaces
   readonly log: (message: string) => void
   readonly staged?: OpenCodeStagedServer | undefined
-  readonly usesToolServer: boolean
   readonly folderNames: ReadonlyArray<string>
 }) {
   const known = new Map<string, OpenCodePlace>()
@@ -1132,9 +1131,6 @@ export function makeOpenCodePlaces(input: {
               toolCallId,
               toolName,
               operation,
-              ...(toolCallId === OPENCODE_TOOL_SERVER_CALL
-                ? { context: true }
-                : {}),
             },
             signal === undefined ? undefined : { signal },
           ),
@@ -1174,7 +1170,6 @@ export function makeOpenCodePlaces(input: {
       return place
     })
   const spec = openCodePlaceToolServerSpec()
-  const toolServerUsedAt = new Map<string, number>()
   const serverCall = (
     placeId: string,
     toolCallId: string,
@@ -1203,43 +1198,8 @@ export function makeOpenCodePlaces(input: {
         return yield* new OpenCodePlaceRefusal({
           message: `${placeId} did not run ${toolName}, so nothing ran there.`,
         })
-      toolServerUsedAt.set(placeId, yield* Clock.currentTimeMillis)
       return placeAnswerOf(answer.result)
-    }).pipe(
-      Effect.onError(() => Effect.sync(() => toolServerUsedAt.delete(placeId))),
-    )
-  let startingToolServer = false
-  const startToolServer = Effect.gen(function* () {
-    const placeId = input.places.defaultPlace
-    if (placeId === undefined || !input.usesToolServer || startingToolServer)
-      return
-    startingToolServer = true
-    yield* Effect.gen(function* () {
-      yield* Effect.sleep(MODEL_REQUEST_HEAD_START)
-      const usedAt = toolServerUsedAt.get(placeId)
-      const now = yield* Clock.currentTimeMillis
-      if (usedAt !== undefined && now - usedAt < TOOL_SERVER_USED_LATELY_MS)
-        return
-      const place = known.get(placeId)
-      if (place === undefined) return
-      yield* serverCall(
-        placeId,
-        OPENCODE_TOOL_SERVER_CALL,
-        "shell",
-        OPENCODE_WARM_TOOL,
-        { input: {}, folder: place.folder, environment: {} },
-        { permission: "read", path: place.folder },
-      )
-    }).pipe(
-      Effect.ignore,
-      Effect.ensuring(
-        Effect.sync(() => {
-          startingToolServer = false
-        }),
-      ),
-      Effect.forkDetach,
-    )
-  })
+    })
   const writeThrough = (
     placeId: string,
     toolCallId: string,
@@ -1281,28 +1241,6 @@ export function makeOpenCodePlaces(input: {
           ),
         ),
       { discard: true },
-    )
-  const watchBackground = (
-    placeId: string,
-    toolCallId: string,
-    folderPath: string,
-    shellID: string,
-  ) =>
-    placeCall(placeId, `${toolCallId}:watch`, "shell", {
-      kind: "mcp.watch",
-      server: { spec },
-      name: OPENCODE_WATCH_TOOL,
-      arguments: { folder: folderPath, shellID, waitMs: WATCH_WAIT_MS },
-      callId: `${toolCallId}:watch`,
-    }).pipe(
-      Effect.asVoid,
-      Effect.catch((refusal) =>
-        Effect.sync(() =>
-          input.log(
-            `Outer will not say when a background command in ${placeId} ends: ${refusal.message}`,
-          ),
-        ),
-      ),
     )
   const stagedKeys = new Map<string, string>()
   const stagedHome = (staged: OpenCodeStagedServer, placeId: string) => {
@@ -1622,34 +1560,55 @@ export function makeOpenCodePlaces(input: {
   ) =>
     Effect.gen(function* () {
       const home = stagedHome(staged, request.place)
-      const files: Array<StagedFile> = []
-      for (const entry of paths)
-        files.push(
-          yield* stage(
-            request.place,
-            home,
-            request.callId,
-            request.tool,
-            entry,
-            request.tool === "read",
-          ),
-        )
-      const answered = yield* staged
-        .execute({
-          tool: request.tool,
-          callId: request.callId,
-          folder: `${home}${place.folder}`,
-          input: stagedInputOf(request.tool, request.input, place.folder, home),
-          signal: request.signal,
-        })
-        .pipe(
-          Effect.mapError(
-            (failure) =>
-              new OpenCodePlaceRefusal({
+      const copies = Effect.forEach(paths, (entry) =>
+        stage(
+          request.place,
+          home,
+          request.callId,
+          request.tool,
+          entry,
+          request.tool === "read",
+        ),
+      )
+      const files: ReadonlyArray<StagedFile> = yield* copies
+      const execute = staged.execute({
+        tool: request.tool,
+        callId: request.callId,
+        folder: `${home}${place.folder}`,
+        input: stagedInputOf(request.tool, request.input, place.folder, home),
+        signal: request.signal,
+      })
+      const answered = yield* execute.pipe(
+        Effect.catchIf(
+          (failure) => failure.sessionLost === true && !request.signal.aborted,
+          () =>
+            Effect.gen(function* () {
+              const restored: ReadonlyArray<StagedFile> = yield* copies
+              for (const [index, file] of files.entries()) {
+                const copy = restored[index]
+                if (
+                  copy === undefined ||
+                  file.existed !== copy.existed ||
+                  (file.original === undefined
+                    ? copy.original !== undefined
+                    : copy.original === undefined ||
+                      !sameBytes(file.original, copy.original))
+                )
+                  return yield* new OpenCodePlaceRefusal({
+                    message: `${file.path} changed in ${request.place} while OpenCode was restarting. Read it again before retrying.`,
+                  })
+              }
+              return yield* execute
+            }),
+        ),
+        Effect.mapError((failure) =>
+          failure instanceof OpenCodePlaceRefusal
+            ? failure
+            : new OpenCodePlaceRefusal({
                 message: `OpenCode's ${request.tool} did not run: ${failure.message}`,
               }),
-          ),
-        )
+        ),
+      )
       const shown = recordOf(unstagedJson(answered, home))
       if (shown.result === undefined) {
         const errorType = stringOf(shown.errorType)
@@ -1755,140 +1714,32 @@ export function makeOpenCodePlaces(input: {
     answer: OpenCodePlaceAnswer,
   ) =>
     Effect.gen(function* () {
-      const inFolder = (value: Json | undefined) => {
-        const given = stringOf(value)
-        if (given === undefined) return undefined
-        return given.startsWith("/") ? given : `${place.folder}/${given}`
-      }
-      if (request.tool !== "shell") {
-        const given = stringOf(request.input.path)
-        const path = inFolder(request.input.path)
-        const folderName =
-          "error" in answer && path !== undefined
-            ? placeFolderOfPath({
-                folderNames: input.folderNames,
-                folder: place.folder,
-                path,
-              })
-            : undefined
-        if (folderName === undefined || given === undefined) return answer
-        const absent = yield* absentFolderAmong(
-          request.place,
-          place,
-          request.callId,
-          request.tool,
-          [folderName],
-        )
-        if (absent === undefined) return answer
-        return {
-          error: placeFolderAwaitsCheckoutMessage({
-            path: given,
-            folderName: absent,
-            place: request.place,
-            written: request.tool !== "read",
-          }),
-        }
-      }
-      const result = "result" in answer ? recordOf(answer.result) : {}
-      const exit = recordOf(result.metadata).exit
-      if ("result" in answer && (typeof exit !== "number" || exit === 0))
-        return answer
-      const shown =
-        "error" in answer
-          ? answer.error
-          : (stringOf(recordOf(result.output).output) ?? "")
+      const given = stringOf(request.input.path)
+      if (!given || !("error" in answer)) return answer
+      const path = given.startsWith("/") ? given : `${place.folder}/${given}`
+      const folderName = placeFolderOfPath({
+        folderNames: input.folderNames,
+        folder: place.folder,
+        path,
+      })
+      if (folderName === undefined) return answer
       const absent = yield* absentFolderAmong(
         request.place,
         place,
         request.callId,
         request.tool,
-        placeFoldersNamedIn({
-          folderNames: input.folderNames,
-          folder: place.folder,
-          texts: [
-            stringOf(request.input.command) ?? "",
-            inFolder(request.input.workdir) ?? "",
-            shown,
-          ],
-        }),
+        [folderName],
       )
       if (absent === undefined) return answer
-      const note = placeFolderAwaitsCheckoutNote({
-        folderName: absent,
-        place: request.place,
-      })
-      if ("error" in answer)
-        return { ...answer, error: `${answer.error}\n${note}` }
-      const content = Array.isArray(result.content) ? result.content : []
       return {
-        result: {
-          ...result,
-          content: [...content, { type: "text", text: note }],
-        },
+        error: placeFolderAwaitsCheckoutMessage({
+          path: given,
+          folderName: absent,
+          place: request.place,
+          written: request.tool !== "read",
+        }),
       }
     })
-  const commandChild = (
-    place: {
-      readonly folder: string
-      readonly environment: Readonly<Record<string, string>>
-    },
-    request: {
-      readonly tool: string
-      readonly callId: string
-      readonly place: string
-      readonly input: Readonly<Record<string, Json>>
-      readonly signal: AbortSignal
-    },
-    background: { readonly command: string; readonly title: string },
-  ) =>
-    Effect.gen(function* () {
-      const commands = input.places.command
-      if (commands === undefined) return undefined
-      const started = yield* Effect.promise(() =>
-        commands({
-          action: "start",
-          toolCallId: request.callId,
-          placeId: request.place,
-          command: background.command,
-          title: background.title,
-        }).catch((cause: unknown) => ({
-          ok: false as const,
-          message: `The command did not start: ${cause instanceof Error ? cause.message : String(cause)}`,
-        })),
-      )
-      const child = executorCommandChild(started)
-      if (child === undefined) {
-        input.log(
-          `OpenCode's background shell runs in OpenCode, since it could not be a command child: ${executorCommandRefusal(started)}`,
-        )
-        return undefined
-      }
-      const output =
-        child.outputName === null
-          ? ""
-          : ` Its output is being written to ${(place.environment.TMPDIR ?? `${place.folder}/temporary`).replace(/\/$/u, "")}/${child.outputName}.`
-      const told = `Command running in the background as Task ${child.title} (${child.shortId}).${output} Its result reaches you when it ends; update_task cancel with Task ${child.shortId} stops it. Never wait on it in a long foreground shell loop: use update_task open_port with waitSeconds for a server, or end your turn and let its result wake you.`
-      const answered = yield* serverCall(
-        request.place,
-        request.callId,
-        request.tool,
-        request.tool,
-        {
-          input: { command: `printf '%s\\n' ${shellQuoted(told)}` },
-          folder: place.folder,
-          environment: place.environment,
-        },
-        { permission: "read", path: place.folder },
-        request.signal,
-      )
-      return answered.result === undefined
-        ? { error: told }
-        : { result: answered.result }
-    }).pipe(
-      Effect.catch((refusal: OpenCodePlaceRefusal) =>
-        Effect.succeed({ error: refusal.message }),
-      ),
-    )
   const run = (request: {
     readonly tool: string
     readonly callId: string
@@ -1917,12 +1768,6 @@ export function makeOpenCodePlaces(input: {
             stagedRun(staged, place, request, paths),
           ),
         )
-      const background = backgroundCommandOf(request)
-      const child =
-        background === undefined
-          ? undefined
-          : yield* commandChild(place, request, background)
-      if (child !== undefined) return child
       const answered = yield* serverCall(
         request.place,
         request.callId,
@@ -1952,62 +1797,12 @@ export function makeOpenCodePlaces(input: {
         place.folder,
         editedPaths(request.tool, request.input),
       )
-      const metadata = recordOf(recordOf(answered.result).metadata)
-      const output = recordOf(recordOf(answered.result).output)
-      const shellID = stringOf(metadata.shellID) ?? stringOf(output.shellID)
-      if (
-        request.tool === "shell" &&
-        (metadata.status === "running" || output.status === "running") &&
-        shellID !== undefined
-      )
-        yield* watchBackground(
-          request.place,
-          request.callId,
-          place.folder,
-          shellID,
-        )
       return yield* explained(place, request, { result: answered.result })
     }).pipe(
       Effect.catch((refusal) => Effect.succeed({ error: refusal.message })),
       Effect.provide(NodeFileSystem.layer),
     )
-  const whereKind = (placeId: string, toolCallId: string, toolName: string) =>
-    where(placeId, toolCallId, toolName).pipe(
-      Effect.map((place) => ({ kind: place.kind })),
-      Effect.catch((refusal) =>
-        Effect.succeed({ kind: "refused" as const, message: refusal.message }),
-      ),
-    )
-  const describe = (toolCallId: string) =>
-    Effect.gen(function* () {
-      const placeId = input.places.defaultPlace
-      if (placeId === undefined) return {}
-      const place = yield* where(placeId, toolCallId, "place")
-      const list = input.places.list
-      const listed =
-        list === undefined
-          ? []
-          : yield* Effect.tryPromise(() => list()).pipe(
-              Effect.orElseSucceed(() => []),
-            )
-      const os = listed.find((entry) => entry.placeId === placeId)?.os
-      return {
-        folder: place.folder,
-        ...(os === null || os === undefined ? {} : { platform: os }),
-      }
-    }).pipe(
-      Effect.timeout(OPENCODE_DESCRIBE_WAIT),
-      Effect.orElseSucceed(() => ({})),
-    )
-  return {
-    run,
-    where: whereKind,
-    describe,
-    get defaultPlace() {
-      return input.places.defaultPlace
-    },
-    startToolServer,
-  }
+  return { run }
 }
 
 export type OpenCodePlaces = ReturnType<typeof makeOpenCodePlaces>

@@ -296,8 +296,9 @@
   },
   "bindings": {
     "contextBudget": {
-      "toolsBytes": 81500,
-      "systemBytes": 10500,
+      "warmNewBytes": 261,
+      "toolsBytes": 6000,
+      "systemBytes": 8000,
       "messagesBytes": 4000
     },
     "pricing": {
@@ -321,7 +322,8 @@
       "reasoning": { "kind": "omit" },
       "speed": { "kind": "standard" }
     },
-    "turn": { "toolName": "mcp__outer__create_task" },
+    "turn": { "toolName": "mcp__outer__program_run" },
+    "resume": { "toolName": "mcp__outer__program_resume" },
     "steer": { "attempt": 1 },
     "restart": { "attempts": [1, 1] },
     "home": { "private": "TMPDIR" },
@@ -329,10 +331,14 @@
       "writePullNew": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-pull-new.txt",
-              "content": "pull-new"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-pull-new.txt",
+                "content": "pull-new"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -342,10 +348,14 @@
       "writePullMine": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-pull-mine.txt",
-              "content": "pull-mine"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-pull-mine.txt",
+                "content": "pull-mine"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -355,10 +365,14 @@
       "writePullOwn": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-pull.txt",
-              "content": "pull-own"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-pull.txt",
+                "content": "pull-own"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -368,10 +382,14 @@
       "writePullFolder": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-pull.txt",
-              "content": "pull-folder"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-pull.txt",
+                "content": "pull-folder"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -381,10 +399,14 @@
       "writeA": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-a.txt",
-              "content": "scenario-a-ok"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-a.txt",
+                "content": "scenario-a-ok"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -394,10 +416,14 @@
       "writeB": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-b.txt",
-              "content": "scenario-b-ok"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-b.txt",
+                "content": "scenario-b-ok"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -407,11 +433,15 @@
       "readB": {
         "actions": [
           {
-            "tool": "read",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-b.txt",
-              "offset": 1,
-              "limit": 2000
+              "source": "export default async function main(input) { return tools.workspace.read(input) }",
+              "input": {
+                "path": "folder/scenario-b.txt",
+                "offset": 1,
+                "limit": 2000
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -420,10 +450,14 @@
       "writeC": {
         "actions": [
           {
-            "tool": "write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-c.txt",
-              "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": "folder/scenario-c.txt",
+                "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -433,11 +467,15 @@
       "readC": {
         "actions": [
           {
-            "tool": "read",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "path": "folder/scenario-c.txt",
-              "offset": 1,
-              "limit": 2000
+              "source": "export default async function main(input) { return tools.workspace.read(input) }",
+              "input": {
+                "path": "folder/scenario-c.txt",
+                "offset": 1,
+                "limit": 2000
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -447,51 +485,87 @@
       "checkout": {
         "actions": [
           {
-            "tool": "task_files",
-            "input": { "action": "checkout", "folders": "all" }
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.files.task(input) }",
+              "input": { "action": "checkout", "folders": "all" },
+              "yield_time_ms": 15000
+            }
           }
         ]
       },
       "merge": {
-        "actions": [{ "tool": "task_files", "input": { "action": "merge" } }]
+        "actions": [
+          {
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.files.task(input) }",
+              "input": { "action": "merge" },
+              "yield_time_ms": 15000
+            }
+          }
+        ]
       },
       "settle": {
-        "actions": [{ "tool": "update_task", "input": { "action": "settle" } }]
+        "actions": [
+          {
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.tasks.update(input) }",
+              "input": { "action": "settle" },
+              "yield_time_ms": 15000
+            }
+          }
+        ]
       },
       "message": {
         "actions": [
           {
-            "tool": "send_message",
-            "input": { "text": "outer-tool-effect-ok" }
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.tasks.sendMessage(input) }",
+              "input": { "text": "outer-tool-effect-ok" },
+              "yield_time_ms": 15000
+            }
           }
         ],
-        "text": "outer-tool-effect-ok"
+        "text": "outer-tool-effect-ok",
+        "confirmation": [
+          "status: completed",
+          "\"kind\": \"message_sent\"",
+          "\"kind\": \"conversation\"",
+          "\"replayed\": false"
+        ]
       },
       "createTask": {
         "actions": [
           {
-            "tool": "create_task",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "nodes": [
-                {
-                  "key": "child",
-                  "goal": {
-                    "statement": "Produce the child result.",
-                    "details": null
-                  },
-                  "executionSelection": {
-                    "processorId": "pi",
-                    "modelRouteRef": {
-                      "kind": "model_route",
-                      "accessProviderId": "pi-model",
-                      "routeId": "anthropic:claude-haiku-4-5"
+              "source": "export default async function main(input) { return tools.tasks.create(input) }",
+              "input": {
+                "nodes": [
+                  {
+                    "key": "child",
+                    "goal": {
+                      "statement": "Produce the child result.",
+                      "details": null
                     },
-                    "reasoning": { "kind": "omit" },
-                    "speed": { "kind": "standard" }
-                  },
-                  "place": "local-computer-sandboxed"
-                }
-              ]
+                    "executionSelection": {
+                      "processorId": "pi",
+                      "modelRouteRef": {
+                        "kind": "model_route",
+                        "accessProviderId": "pi-model",
+                        "routeId": "anthropic:claude-haiku-4-5"
+                      },
+                      "reasoning": { "kind": "omit" },
+                      "speed": { "kind": "standard" }
+                    },
+                    "place": "local-computer-sandboxed"
+                  }
+                ]
+              },
+              "yield_time_ms": 15000
             }
           }
         ],

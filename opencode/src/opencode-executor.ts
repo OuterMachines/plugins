@@ -3,18 +3,18 @@ import {
   openAiModelEndpointAdapter,
 } from "@outer/plugin-helpers/model-endpoint"
 import {
-  OPENCODE_CODE_MODE_TOOL,
   OPENCODE_DEFAULT_MODEL_ID,
   OPENCODE_HARNESS_ID,
   OPENCODE_PROCESSOR_ID,
 } from "#opencode/config"
 import type { OpenCodeBridge } from "#opencode/opencode-bridge"
-import {
-  OPENCODE_OUTER_CODE_MODE_SERVER_NAME,
-  openCodeOuterToolName,
-} from "#opencode/opencode-environment"
+import { openCodeOuterToolName } from "#opencode/opencode-environment"
 import { answerOpenCodeForm } from "#opencode/opencode-forms"
-import { openCodeDefaultPlaceInstruction } from "#opencode/opencode-places"
+import {
+  OPENCODE_WORKSPACE_METHODS,
+  type OpenCodePlaces,
+} from "#opencode/opencode-places"
+import { isProgramTool } from "@outer/processor/program-settle-rule"
 import { launchOpenCode } from "#opencode/opencode-launch"
 import { openOpenCodeLlmSession } from "#opencode/opencode-llm"
 import {
@@ -30,6 +30,7 @@ import {
 } from "#opencode/opencode-session"
 import {
   makeOpenCodeTranscriptProjector,
+  openCodeWorkspaceResult,
   type OpenCodeExecutionEnd,
   type OpenCodeTranscriptProjector,
 } from "#opencode/opencode-transcript"
@@ -51,6 +52,8 @@ import {
   OUTER_MCP_SERVER_NAME,
   type ExecutorPromptPart,
   outerToolsInstruction,
+  invokeWorkspaceTool,
+  workspaceRefusal,
 } from "@outer/processor/executor"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import * as NodePath from "@effect/platform-node/NodePath"
@@ -82,8 +85,6 @@ const OPENCODE_OUTER_TOOLS_WAIT = "20 seconds"
 const OPENCODE_BACKGROUND_NOTICE = "A background command finished"
 const OPENCODE_WENT_ON_BY_ITSELF =
   "OpenCode went on with this Task by itself after its last turn."
-const OPENCODE_SUBAGENT_WENT_ON =
-  "A subagent OpenCode started for this Task went on by itself after its last turn."
 
 const decodeOpenCodeInboxEvent = Schema.decodeUnknownOption(
   Schema.Struct({ inboxID: Schema.String }),
@@ -167,6 +168,7 @@ type OpenCodeSession = {
   compactionInboxId: string | undefined
   readonly scope: Scope.Closeable
   readonly server: OpenCodeServer
+  readonly places: OpenCodePlaces | undefined
   readonly outerToolNames: ReadonlyMap<string, string>
   readonly ports: ExecutorPorts
   readonly primaryDir: string
@@ -176,7 +178,6 @@ type OpenCodeSession = {
   turn: OpenCodeTurn | undefined
   woke: boolean
   lost: string | undefined
-  readonly subagents: Set<string>
   readonly inboxSettling: Map<string, Deferred.Deferred<boolean>>
   readonly inboxSettled: Map<string, boolean>
 }
@@ -487,35 +488,46 @@ function reopenOpenCodeSession(
   )
 }
 
-function openCodeOwnTools(configuration: ExecutorConfiguration) {
-  const codeMode =
-    configuration.ownCodeMode &&
-    configuration.nativeTools.includes(OPENCODE_CODE_MODE_TOOL)
-  return {
-    codeMode,
-    direct: configuration.tools.filter((tool) =>
-      codeMode
-        ? (tool.exposure ?? "direct") === "direct"
-        : tool.exposure !== "code_mode",
-    ),
-  }
+function programTools(configuration: ExecutorConfiguration) {
+  return configuration.tools.filter((tool) => isProgramTool(tool.name))
 }
 
 function openCodeInstructions(
   configuration: ExecutorConfiguration,
-  ports: Pick<ExecutorPorts, "places">,
 ): ReadonlyArray<ExecutorPromptPart> {
-  const place = openCodeDefaultPlaceInstruction(
-    ports.places?.defaultPlace,
-  ).trim()
-  return [
-    ...outerToolsInstruction(openCodeOwnTools(configuration).direct, (name) =>
-      openCodeOuterToolName(OUTER_MCP_SERVER_NAME, name),
-    ),
-    ...(place.length === 0
-      ? []
-      : [{ id: "opencode.place", text: place, change: "told" as const }]),
-  ]
+  return outerToolsInstruction(programTools(configuration), (name) =>
+    openCodeOuterToolName(OUTER_MCP_SERVER_NAME, name),
+  )
+}
+
+function workspaceFailure(name: string, message: string) {
+  if (/denied|forbidden|not allowed|read.only|permission/iu.test(message))
+    return workspaceRefusal(
+      "Workspace access denied. Check the Folder and Place permissions.",
+    )
+  if (/checkout|check out/iu.test(message))
+    return workspaceRefusal(
+      "Check out the Folder with tools.files.task before using the workspace.",
+    )
+  if (/no such file|not found|does not exist|ENOENT/iu.test(message))
+    return workspaceRefusal(
+      "Workspace file not found. Check the path and the selected Place.",
+    )
+  if (/interrupted/iu.test(message))
+    return workspaceRefusal(
+      "The operation was interrupted. Check its effect before trying it again.",
+    )
+  if (name === "edit" || name === "patch")
+    return workspaceRefusal(
+      "The edit failed. Check the current text and paths before trying again.",
+    )
+  if (name === "grep" && /regex/iu.test(message))
+    return workspaceRefusal(
+      "The search pattern is not a valid regular expression.",
+    )
+  return workspaceRefusal(
+    "The workspace operation failed. Check the path, arguments and selected Place.",
+  )
 }
 
 function openSession(
@@ -531,36 +543,30 @@ function openSession(
     const scope = yield* Scope.make()
     return yield* Effect.gen(function* () {
       const primaryDir = configuration.workspace.primaryDir
-      const { codeMode, direct } = openCodeOwnTools(configuration)
-      const outer = yield* Effect.forEach(
-        [
-          { name: OUTER_MCP_SERVER_NAME, codemode: false, tools: direct },
-          {
-            name: OPENCODE_OUTER_CODE_MODE_SERVER_NAME,
-            codemode: true,
-            tools: codeMode ? configuration.tools : [],
-          },
-        ].filter((server) => server.tools.length > 0),
-        (server) =>
-          Effect.tryPromise({
-            try: () => ports.outerMcp.serveHttp(),
-            catch: () =>
-              new ExecutorRefusal({
-                code: "opencode_outer_tools_unavailable",
-                message: "Outer could not open its MCP server for OpenCode.",
-              }),
-          }).pipe(
-            Effect.map((endpoint) => ({
-              name: server.name,
-              codemode: server.codemode,
-              endpoint,
-              tools: server.tools.map((tool) =>
-                openCodeOuterToolName(server.name, tool.name),
-              ),
-              specs: server.tools,
-            })),
-          ),
-      )
+      const programs = programTools(configuration)
+      const outer =
+        programs.length === 0
+          ? []
+          : [
+              {
+                name: OUTER_MCP_SERVER_NAME,
+                endpoint: yield* Effect.tryPromise({
+                  try: () =>
+                    ports.outerMcp.serveHttp({
+                      tools: programs.map((tool) => tool.name),
+                    }),
+                  catch: () =>
+                    new ExecutorRefusal({
+                      code: "opencode_outer_tools_unavailable",
+                      message:
+                        "Outer could not open its MCP server for OpenCode.",
+                    }),
+                }),
+                tools: programs.map((tool) =>
+                  openCodeOuterToolName(OUTER_MCP_SERVER_NAME, tool.name),
+                ),
+              },
+            ]
       let opened: OpenCodeSession | undefined
       const launched = yield* launchOpenCode({
         ports,
@@ -571,13 +577,6 @@ function openSession(
         cwd: primaryDir,
         location: primaryDir,
         outer,
-        keep: configuration.nativeTools.filter(
-          (name) => name !== OPENCODE_CODE_MODE_TOOL,
-        ),
-        ...(configuration.hostingPlaces === undefined
-          ? {}
-          : { hostingPlaces: configuration.hostingPlaces }),
-        codeMode,
         systemPrompt: configuration.systemPrompt,
         outputLimit: null,
         folderNames: configuration.workspace.folderNames ?? [],
@@ -624,13 +623,12 @@ function openSession(
         compactionInboxId: undefined,
         scope,
         server,
+        places: launched.places,
         outerToolNames: new Map(
-          outer.flatMap((served) =>
-            served.specs.map((tool) => [
-              openCodeOuterToolName(served.name, tool.name),
-              tool.name,
-            ]),
-          ),
+          programs.map((tool) => [
+            openCodeOuterToolName(OUTER_MCP_SERVER_NAME, tool.name),
+            tool.name,
+          ]),
         ),
         ports,
         primaryDir,
@@ -645,7 +643,6 @@ function openSession(
         turn: undefined,
         woke: false,
         lost: undefined,
-        subagents: new Set(),
         inboxSettling: new Map(),
         inboxSettled: new Map(),
       }
@@ -686,24 +683,13 @@ function openSession(
                   ),
                 )
             }
-            const created =
-              event.type === "session.created"
-                ? decodeOpenCodeSubagentCreated(event.data)
-                : Option.none()
-            if (
-              Option.isSome(created) &&
-              (created.value.parentID === sessionId ||
-                session.subagents.has(created.value.parentID))
-            )
-              session.subagents.add(created.value.sessionID)
             if (
               session.turn === undefined &&
               event.type === "session.step.started" &&
               Option.isSome(scoped) &&
-              (scoped.value.sessionID === sessionId ||
-                session.subagents.has(scoped.value.sessionID))
+              scoped.value.sessionID === sessionId
             )
-              askForOwnTurn(session, scoped.value.sessionID)
+              askForOwnTurn(session)
             session.turn?.projector.handle(event)
             if (event.type === "form.created")
               void Effect.runPromise(
@@ -758,16 +744,11 @@ const decodeOpenCodeListedText = Schema.decodeUnknownOption(
   Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) }),
 )
 
-const decodeOpenCodeSubagentCreated = Schema.decodeUnknownOption(
-  Schema.Struct({ sessionID: Schema.String, parentID: Schema.String }),
-)
-
-function openCodeWokeWith(session: OpenCodeSession, from: string) {
-  const subagent = from !== session.sessionId
+function openCodeWokeWith(session: OpenCodeSession) {
   return openCodeRequest(
     session.server,
     "GET",
-    `/api/session/${encodeURIComponent(from)}/message?order=desc&limit=${OPENCODE_MESSAGES_READ_TOGETHER}`,
+    `/api/session/${encodeURIComponent(session.sessionId)}/message?order=desc&limit=${OPENCODE_MESSAGES_READ_TOGETHER}`,
   ).pipe(
     Effect.flatMap(decodeOpenCodeMessagesPage),
     Effect.map((listed) => {
@@ -779,23 +760,18 @@ function openCodeWokeWith(session: OpenCodeSession, from: string) {
         if (decoded.type === "synthetic" && decoded.text !== undefined)
           told.unshift(decoded.text)
       }
-      const went = subagent
-        ? OPENCODE_SUBAGENT_WENT_ON
-        : OPENCODE_WENT_ON_BY_ITSELF
-      return told.length === 0 ? went : told.join("\n\n")
+      return told.length === 0 ? OPENCODE_WENT_ON_BY_ITSELF : told.join("\n\n")
     }),
-    Effect.orElseSucceed(() =>
-      subagent ? OPENCODE_SUBAGENT_WENT_ON : OPENCODE_WENT_ON_BY_ITSELF,
-    ),
+    Effect.orElseSucceed(() => OPENCODE_WENT_ON_BY_ITSELF),
   )
 }
 
-function askForOwnTurn(session: OpenCodeSession, from: string) {
+function askForOwnTurn(session: OpenCodeSession) {
   if (session.woke) return
   session.woke = true
   const requestTurn = session.ports.requestTurn
   void Effect.runPromise(
-    openCodeWokeWith(session, from).pipe(
+    openCodeWokeWith(session).pipe(
       Effect.flatMap((text) =>
         requestTurn === undefined
           ? Effect.succeed(false)
@@ -1186,7 +1162,34 @@ export function makeOpenCodeExecutor() {
     description: "Runs OpenCode's server as a native harness.",
     version: OPENCODE_PROCESSOR_VERSION,
     instructions: openCodeInstructions,
-    holdsBackgroundWork: (session) => session.subagents.size > 0,
+    workspace: {
+      methods: OPENCODE_WORKSPACE_METHODS,
+      invoke: (session, call) =>
+        invokeWorkspaceTool(session.ports, call, async (args, place) => {
+          if (
+            !session.places ||
+            !Object.hasOwn(OPENCODE_WORKSPACE_METHODS, call.name)
+          )
+            return workspaceRefusal("This workspace operation is unavailable.")
+          const answer = await Effect.runPromise(
+            session.places.run({
+              tool: call.name,
+              callId: call.toolCallId,
+              place,
+              input: args,
+              signal: call.signal,
+            }),
+          )
+          if ("error" in answer)
+            return workspaceFailure(call.name, answer.error)
+          return (
+            openCodeWorkspaceResult(call.name, answer.result) ??
+            workspaceRefusal(
+              "OpenCode did not return a workspace result. Check the effect before retrying.",
+            )
+          )
+        }),
+    },
     open: start(false),
     resume: start(true),
     holdsTurn: (session, turnId) =>

@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "kept-session",
-    "shows": "A standing Task on Codex takes one turn in which the model makes 120 shell calls, one after another, each printing its own numbered line; the model's script answers them so the unit does not. The Task's record then holds more than 300 entries since its last compaction, which is none. The code-mode plugin is then turned off, which changes the Task's tools, so Codex starts a new thread and its session is handed the Task's conversation from Outer's record. The next turn's request carries the first call, the last call and the first turn's reply: the whole record is handed over, however long, and nothing is cut from either end",
+    "shows": "A standing Codex Task runs 120 commands in sequence through program_run. Each prints a distinct numbered line. Its history spans at least 300 entries. After Code Mode is disabled, the next turn receives command output from the beginning, middle and end of that history and the prior reply, with no tools available.",
     "cannotAssert": "That a record over the 4,096 entries the rebuild used to refuse is handed over: making one takes longer than a unit may run. The rebuild now reads the Task's entries with no limit, which is read from the code"
   },
   "requires": ["space", "harness"],
@@ -43,484 +43,964 @@
       "input": {
         "actions": [
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-001\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-001" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-002" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-003" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-004" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-005" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-006" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-007" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-008" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-009" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-010" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-011" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-012" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-013" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-002\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-014" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-003\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-015" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-004\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-016" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-005\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-017" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-006\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-018" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-007\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-019" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-008\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-020" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-009\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-021" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-010\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-022" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-011\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-023" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-012\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-024" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-013\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-025" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-014\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-026" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-015\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-027" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-016\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-028" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-017\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-029" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-018\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-030" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-019\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-031" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-020\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-032" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-021\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-033" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-022\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-034" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-023\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-035" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-024\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-036" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-025\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-037" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-026\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-038" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-027\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-039" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-028\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-040" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-029\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-041" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-030\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-042" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-031\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-043" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-032\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-044" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-033\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-045" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-034\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-046" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-035\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-047" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-036\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-048" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-037\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-049" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-038\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-050" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-039\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-051" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-040\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-052" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-041\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-053" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-042\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-054" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-043\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-055" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-044\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-056" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-045\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-057" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-046\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-058" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-047\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-059" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-048\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-060" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-049\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-061" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-050\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-062" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-051\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-063" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-052\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-064" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-053\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-065" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-054\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-066" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-055\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-067" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-056\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-068" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-057\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-069" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-058\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-070" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-059\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-071" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-060\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-072" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-061\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-073" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-062\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-074" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-063\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-075" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-064\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-076" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-065\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-077" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-066\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-078" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-067\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-079" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-068\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-080" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-069\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-081" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-070\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-082" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-071\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-083" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-072\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-084" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-073\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-085" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-074\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-086" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-075\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-087" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-076\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-088" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-077\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-089" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-078\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-090" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-079\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-091" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-080\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-092" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-081\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-093" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-082\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-094" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-083\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-095" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-084\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-096" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-085\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-097" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-086\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-098" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-087\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-099" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-088\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-100" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-089\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-101" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-090\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-102" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-091\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-103" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-092\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-104" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-093\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-105" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-094\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-106" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-095\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-107" },
+              "yield_time_ms": 15000
+            }
           },
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-096\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-097\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-098\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-099\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-100\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-101\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-102\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-103\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-104\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-105\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-106\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-107\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-108\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-109\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-110\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-111\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-112\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-113\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-114\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-115\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-116\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-117\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-118\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-119\"}))"
-          },
-          {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"echo long-entry-120\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-108" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-109" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-110" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-111" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-112" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-113" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-114" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-115" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-116" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-117" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-118" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-119" },
+              "yield_time_ms": 15000
+            }
+          },
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo long-entry-120" },
+              "yield_time_ms": 15000
+            }
           },
           { "say": "codex-long-reply-one" }
         ]
@@ -654,16 +1134,24 @@
         "match": {
           "messageIncludes": [
             "codex-long-two",
-            "long-entry-001",
-            "long-entry-120",
+            "long-entry-001\\\\n",
+            "long-entry-024\\\\n",
+            "long-entry-048\\\\n",
+            "long-entry-072\\\\n",
+            "long-entry-096\\\\n",
+            "long-entry-120\\\\n",
             "codex-long-reply-one"
-          ],
-          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+          ]
         },
-        "timeoutMs": 90000
+        "timeoutMs": 90000,
+        "taskId": { "$binding": "xl-task" }
       },
       "retain": "/0/requestId",
-      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+      "assert": [
+        { "pointer": "", "expect": { "length": 1 } },
+        { "pointer": "/0/conversation/tools", "expect": { "length": 0 } },
+        { "pointer": "/0/conversation/hostedTools", "expect": { "length": 0 } }
+      ]
     },
     {
       "id": "xl-second",

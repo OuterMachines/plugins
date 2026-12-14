@@ -16,10 +16,7 @@ import { Effect, Predicate, Schema } from "effect"
 import { piExecutor } from "#pi/pi-executor"
 import { PI_PLACE_TOOL_NAMES } from "#pi/pi-places"
 import { EXEC_SERVER_TARGETS } from "@outer/gate/contracts/place"
-import {
-  PI_CODEMODE_TOOL,
-  PI_CODING_AGENT_ADAPTER_ID,
-} from "#pi/pi-native-tools"
+import { PI_CODING_AGENT_ADAPTER_ID } from "#pi/pi-native-tools"
 import {
   createPiModelGraphProvider,
   PI_MODEL_GRAPH_ID,
@@ -166,9 +163,7 @@ export const piProvider = Provider.make({
       displayName: "Pi",
       capabilities: {
         ...ProcessorNativeMaterializedCapabilities,
-        ownCodeMode: true,
         compactionStopsWithItsPlace: true,
-        codeModeTool: PI_CODEMODE_TOOL,
         placeHosted: {
           name: "Pi's file and shell tools",
           tools: [...PI_PLACE_TOOL_NAMES],
@@ -273,22 +268,6 @@ export const piCredentialProviderRegistry = Provider.make({
 export default definePlugin({
   prepare: {
     assets: [
-      {
-        kind: "copy",
-        fromPackage: "@earendil-works/pi-codemode",
-        path: "quickjs-wasi/quickjs.wasm",
-        target: "quickjs.wasm",
-        resolve: true,
-        when: ['(import.meta.dir + "/quickjs.wasm")'],
-        moduleLookup: "quickjs-wasi/quickjs.wasm",
-      },
-      {
-        kind: "bundle",
-        fromPackage: "@earendil-works/pi-codemode",
-        path: "dist/runtime/worker.js",
-        target: "worker.js",
-        when: ['(import.meta.dir + "/quickjs.wasm")'],
-      },
       {
         kind: "copy",
         fromPackage: "@silvia-odwyer/photon-node",

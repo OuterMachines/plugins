@@ -11,14 +11,13 @@ import type {
   ToolCallEventResult,
   ToolResultEventResult,
 } from "@earendil-works/pi-coding-agent"
-import { Duration, Effect, Option, Schema } from "effect"
+import { Option, Schema } from "effect"
 import {
   placeArgumentOf,
   PI_NO_PLACE,
   PI_PLACE_TOOL_NAMES,
   type PiPlaces,
 } from "#pi/pi-places"
-import { PI_CODEMODE_TOOL } from "#pi/pi-native-tools"
 
 function blocked(reason: string): ToolCallEventResult {
   return { block: true, reason }
@@ -55,7 +54,6 @@ function failedResult(message: string): ToolResultEventResult {
 type PiContextMessage = ContextEvent["messages"][number]
 
 const PI_FOLDER_INSTRUCTIONS_MESSAGE = "outer-folder-instructions"
-const PLACE_FOLDER_WAIT = Duration.millis(100)
 
 function messageHolds(message: PiContextMessage, text: string) {
   if (message.role !== "user" && message.role !== "custom") return false
@@ -102,12 +100,6 @@ export function outerGovernanceExtension(input: {
   readonly places: PiPlaces
 }): ExtensionFactory {
   return (pi) => {
-    let deliveredDirectory:
-      | { readonly place: string; readonly folder: string }
-      | undefined
-    pi.on("session_compact", () => {
-      deliveredDirectory = undefined
-    })
     pi.on("context", (event) => {
       const messages = withFolderInstructionsAfterCompaction(
         event.messages,
@@ -115,40 +107,9 @@ export function outerGovernanceExtension(input: {
       )
       return messages === undefined ? undefined : { messages }
     })
-    pi.on("input", async (event) => {
-      const place = input.places.target(undefined)
-      if (place === undefined) return { action: "continue" }
-      if (event.streamingBehavior !== "steer") {
-        input.places.clearFolders()
-      }
-      const folder =
-        event.streamingBehavior === "steer"
-          ? input.places.knownFolder(place)
-          : await Effect.runPromise(
-              input.places.folderIn(place, "working-directory").pipe(
-                Effect.timeoutOption(PLACE_FOLDER_WAIT),
-                Effect.map(Option.getOrUndefined),
-                Effect.orElseSucceed(() => undefined),
-              ),
-            )
-      if (
-        folder === undefined ||
-        input.places.target(undefined) !== place ||
-        (deliveredDirectory !== undefined &&
-          deliveredDirectory.place === place &&
-          deliveredDirectory.folder === folder)
-      )
-        return { action: "continue" }
-      deliveredDirectory = { place, folder }
-      return {
-        action: "transform",
-        text: `Working directory: ${folder}\n\n${event.text}`,
-        images: event.images,
-      }
-    })
     pi.on("before_agent_start", (event) => {
       event.systemPromptOptions.sections.cwd =
-        "The working directory for this Task is provided in the conversation."
+        "Relative paths start in the Task's workspace on the selected Place."
       event.systemPromptOptions.sections.docs =
         "Pi runs inside Outer here, with Pi's extensions, prompt templates, themes and terminal interface switched off, so Pi's own documentation and examples are not installed; Outer's instructions say what this Task can use."
     })
@@ -162,6 +123,8 @@ export function outerGovernanceExtension(input: {
         input.observe(event.toolName, event.toolCallId)
         return undefined
       }
+      if (event.parentToolCallId === undefined)
+        return blocked("Use program_run to work in this Task’s workspace.")
       const placed = PI_PLACE_TOOL_NAMES.includes(event.toolName)
       const place = placed
         ? input.places.target(placeArgumentOf(event.input))
@@ -192,15 +155,7 @@ export function outerGovernanceExtension(input: {
           }
           return undefined
         }
-        const placed =
-          event.toolName === PI_CODEMODE_TOOL
-            ? await Effect.runPromise(
-                input.places
-                  .contentInPlace(event.toolCallId, event.content)
-                  .pipe(Effect.orElseSucceed(() => undefined)),
-              )
-            : undefined
-        const content = placed ?? event.content
+        const content = event.content
         await input.ports.recordNativeToolResult({
           toolCallId: event.toolCallId,
         })
@@ -214,10 +169,7 @@ export function outerGovernanceExtension(input: {
               : { structuredContent: event.structuredContent }),
           },
         })
-        if (hooked.kind === "unchanged")
-          return placed === undefined
-            ? undefined
-            : { content: placed.map((part) => ({ ...part })) }
+        if (hooked.kind === "unchanged") return undefined
         if (hooked.kind === "failed") return failedResult(hooked.message)
         const changed = Schema.decodeUnknownOption(PiToolResultSchema)(
           hooked.result,

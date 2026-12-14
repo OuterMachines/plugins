@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-place-smolvm",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Runs Tasks in Linux microVMs with SmolVM.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "imports": {
+    "#smolvm/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./assets/*": "./assets/*",
+    "./place-driver": {
+      "types": "./src/place-driver.ts",
+      "development": "./src/place-driver.ts",
+      "default": "./dist/place-driver.mjs"
+    }
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/exec-server": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/process-environment": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@outermachines/visor": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  },
+  "outerPlugin": true
+}

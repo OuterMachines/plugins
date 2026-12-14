@@ -27,6 +27,7 @@ import {
 
 export {
   APPLE_VIRTUALIZATION_MACHINE_SAVE_FREE_FLOOR_BYTES,
+  APPLE_VIRTUALIZATION_SEAL_TIMEOUT_MS,
   AppleVirtualizationPackCacheError,
   type AppleVirtualizationMachineSaveIdentity,
   type AppleVirtualizationPackCacheIdentity,
@@ -99,9 +100,12 @@ export interface AppleVirtualizationPackCacheApi {
     requiredBytes: number,
     reserve: AppleVirtualizationPackCacheReserve,
   ) => Effect.Effect<string, AppleVirtualizationPackCacheError>
-  readonly beginMachineSave: (
+  readonly tryBeginMachineSave: (
     identity: AppleVirtualizationMachineSaveIdentity,
-  ) => Effect.Effect<Effect.Effect<void>, AppleVirtualizationPackCacheError>
+  ) => Effect.Effect<
+    Option.Option<Effect.Effect<void>>,
+    AppleVirtualizationPackCacheError
+  >
   readonly resolveMachine: (
     identity: AppleVirtualizationMachineSaveIdentity,
     options?: { readonly awaitSavingMs?: number },
@@ -187,7 +191,7 @@ export const makeAppleVirtualizationPackCache = (input: {
       root: snapshots.root,
       ref: snapshots.ref,
       stage: snapshots.stage,
-      beginMachineSave: snapshots.beginMachineSave,
+      tryBeginMachineSave: snapshots.tryBeginMachineSave,
       discard: snapshots.discard,
       resolve: (identity) =>
         snapshots

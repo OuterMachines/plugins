@@ -174,7 +174,7 @@ export const FEED_TOOLS: ReadonlyArray<ManagedMcpServerTool> = [
   {
     name: FEED_CREATE_TOOL,
     description:
-      "Create a shared swarm coordination feed handle. Children spawned with create_task automatically inherit this feed unless they opt out with handles: { inherit: false }.",
+      "Create a shared swarm coordination feed handle. Children spawned with tools.tasks.create automatically inherit this feed unless they opt out with handles: { inherit: false }.",
     inputSchema: jsonSchemaOf(FeedCreateInputSchema),
     annotations: {
       readOnlyHint: false,

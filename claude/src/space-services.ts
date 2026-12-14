@@ -37,9 +37,59 @@ export function claude(settings?: ClaudeSettings) {
           cancellation: true,
           structuredToolResults: true,
           projection: "mcp_tool_surface",
-          defersTools: true,
+          promptCacheSeconds: 3600,
+          placeHosted: {
+            name: "Claude Code's file and shell tools",
+            tools: [
+              "Bash",
+              "Read",
+              "Edit",
+              "Write",
+              "NotebookEdit",
+              "TaskStop",
+              "Glob",
+              "Grep",
+            ],
+            targets: [
+              "darwin-arm64",
+              "darwin-x64",
+              "linux-arm64-musl",
+              "linux-arm64-glibc",
+              "linux-x64-glibc",
+              "linux-x64-musl",
+            ],
+            needs: ["commands", "task_folders"],
+            runtimePack: "anthropic.claude-code",
+          },
+          placeToolServer: {
+            key: "claude-code-0.3.341",
+            argv: [
+              "/bin/sh",
+              "-c",
+              'state="${TMPDIR:-/tmp}/outer-claude-tools-$(id -u)"\nmkdir -p "$state/config" "$state/tmp" || exit 126\nexport CLAUDE_CONFIG_DIR="$state/config" CLAUDE_CODE_TMPDIR="$state/tmp"\nif [ -x "$1" ]; then OUTER_CLAUDE_EXECUTABLE="$1" exec "$1" mcp serve; fi\necho "Claude Code is not installed in this place." >&2\nexit 127',
+              "outer-claude-tools",
+              {
+                runtimePack: {
+                  packId: "anthropic.claude-code",
+                  entrypoint: "claude",
+                },
+              },
+            ],
+            environment: {
+              CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+              CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+              DISABLE_AUTOUPDATER: "1",
+              CLAUDE_AGENT_SDK_CLIENT_APP: "outer/claude-provider",
+            },
+          },
         },
         harnessId: "claude-code",
+        modelEndpointAdapters: [
+          {
+            id: "anthropic.messages.http",
+            version: "1",
+          },
+        ],
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "claude-code",
@@ -67,6 +117,11 @@ export function claude(settings?: ClaudeSettings) {
                   pages: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["file_path"],
               },
@@ -75,6 +130,9 @@ export function claude(settings?: ClaudeSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["file_path"],
               },
             },
             {
@@ -89,6 +147,11 @@ export function claude(settings?: ClaudeSettings) {
                   path: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["pattern"],
               },
@@ -97,6 +160,9 @@ export function claude(settings?: ClaudeSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["path"],
               },
             },
             {
@@ -118,6 +184,11 @@ export function claude(settings?: ClaudeSettings) {
                     type: "string",
                     enum: ["content", "files_with_matches", "count"],
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["pattern"],
               },
@@ -126,6 +197,9 @@ export function claude(settings?: ClaudeSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["path"],
               },
             },
             {
@@ -159,6 +233,11 @@ export function claude(settings?: ClaudeSettings) {
                   content: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["file_path", "content"],
               },
@@ -167,6 +246,9 @@ export function claude(settings?: ClaudeSettings) {
                 destructiveHint: true,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              edits: {
+                paths: ["file_path"],
               },
             },
             {
@@ -187,6 +269,11 @@ export function claude(settings?: ClaudeSettings) {
                   replace_all: {
                     type: "boolean",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["file_path", "old_string", "new_string"],
               },
@@ -195,6 +282,9 @@ export function claude(settings?: ClaudeSettings) {
                 destructiveHint: true,
                 idempotentHint: false,
                 openWorldHint: false,
+              },
+              edits: {
+                paths: ["file_path"],
               },
             },
             {
@@ -212,6 +302,11 @@ export function claude(settings?: ClaudeSettings) {
                   new_source: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["notebook_path", "new_source"],
               },
@@ -220,6 +315,9 @@ export function claude(settings?: ClaudeSettings) {
                 destructiveHint: true,
                 idempotentHint: false,
                 openWorldHint: false,
+              },
+              edits: {
+                paths: ["notebook_path"],
               },
             },
             {
@@ -236,6 +334,11 @@ export function claude(settings?: ClaudeSettings) {
                   },
                   description: {
                     type: "string",
+                  },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
                   },
                 },
                 required: ["command"],

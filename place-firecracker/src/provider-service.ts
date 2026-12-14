@@ -9,7 +9,11 @@ import {
   type PlaceSizeRange,
 } from "@outer/gate/contracts/place-requirements"
 import type { ExecutionSurfaceRuntimePackGuestSupply } from "@outer/gate/contracts/execution-surface-placement"
-import type { PlaceCapabilityReport, PlaceProfile } from "@outer/services/place"
+import {
+  DISPOSABLE_JOB_BROKER,
+  type PlaceCapabilityReport,
+  type PlaceProfile,
+} from "@outer/services/place"
 import { sha256Digest } from "@outermachines/visor/shared/crypto"
 import { strictBoundaryDecodeOptions } from "@outermachines/visor/firecracker/schema-boundary"
 import { type FirecrackerHostProbeApi } from "@outermachines/visor/firecracker/host-eligibility"
@@ -138,6 +142,7 @@ const makeProviderIdentity = (
       },
       brokers: [
         "credential:host_substitution",
+        DISPOSABLE_JOB_BROKER,
         "egress:enforced",
         "host_control:declarative",
       ],

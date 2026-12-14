@@ -129,9 +129,11 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo ts-one-ran"
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo ts-one-ran" },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -259,9 +261,11 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo ts-two-ran"
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "echo ts-two-ran" },
+              "yield_time_ms": 15000
             }
           }
         ]

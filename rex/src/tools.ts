@@ -9,7 +9,7 @@ export const REX_OLDEST_REVISION = 19
 const place = {
   type: "string",
   description:
-    "The Rex place to act in, as the places tool names it, such as rex or rex@<computer>. Leave it out for the first Rex attached to the Space.",
+    "The Rex place to act in, from tools.places.list({}), such as rex or rex@<computer>. Leave it out for the first Rex attached to the Space.",
 }
 
 const args = {
@@ -76,7 +76,7 @@ export const rexTools = [
   {
     name: REX_TOOL,
     description:
-      'Run a rex command that acts, on the Rex server of the place\'s computer, such as run, window new, split, send, send-key, focus or block close, as args: the command path first, then each flag on its own (--name value, --name=value or -x value; a boolean bare or =true/=false), and free text after "--", such as ["send", "-b", "Tests", "--", "npm test"]. Anything Outer cannot read for sure is refused, and so are rex do and Lua, and typing other than through send and send-key. Commands act in this Task\'s own Rex session, made on the first call that needs it, unless they name another session with -s; a call that names a session, or only reads Rex as a whole, such as ls or version, makes none. Under the Space\'s acting setting it asks the person first, showing what it will do and the whole command. Typing into a terminal that does not show what is typed, such as a password prompt, is refused: hand it over with rex_hand_over.',
+      'Run a rex command that acts, on the Rex server of the place\'s computer, such as run, window new, split, send, send-key, focus or block close, as args: the command path first, then each flag on its own (--name value, --name=value or -x value; a boolean bare or =true/=false), and free text after "--", such as ["send", "-b", "Tests", "--", "npm test"]. Anything Outer cannot read for sure is refused, and so are rex do and Lua, and typing other than through send and send-key. Commands act in this Task\'s own Rex session, made on the first call that needs it, unless they name another session with -s; a call that names a session, or only reads Rex as a whole, such as ls or version, makes none. Under the Space\'s acting setting it asks the person first, showing what it will do and the whole command. Typing into a terminal that does not show what is typed, such as a password prompt, is refused: hand it over with tools.rex.rex_hand_over.',
     inputSchema: {
       type: "object",
       properties: { args, place },
@@ -88,7 +88,7 @@ export const rexTools = [
   {
     name: REX_HAND_OVER_TOOL,
     description:
-      "Hand a terminal to the person, such as for a password, a passphrase or a sign-in only they should type. The card names the place and the terminal and waits until they press Continue; then read the terminal again with rex_look capture.",
+      "Hand a terminal to the person, such as for a password, a passphrase or a sign-in only they should type. The card names the place and the terminal and waits until they press Continue; then read the terminal again with tools.rex.rex_look and op capture.",
     inputSchema: {
       type: "object",
       properties: {

@@ -30,7 +30,7 @@ export const OUTER_WORDING: Wording = {
 
 export const OUTER_TOOL_TEXTS: ToolTexts = {
   terminal:
-    "The terminal's id from terminal_open or terminal_list; the id alone reaches it in whichever place it is.",
+    "The terminal's id from tools.terminals.terminal_open or tools.terminals.terminal_list; the id alone reaches it in whichever place it is.",
   open: "Open a terminal in a place: a shell, or a shell running command. It stays open between turns; later calls name only its id.",
   send: 'Type into a terminal. At its prompt send one whole command line as text with keys ["Enter"] (each line runs as its own bash -c; folder and variables carry; jobs, fg, bg, wait and kill %n work); a running program takes any text and keys such as "Enter", "C-c", "C-z", "Up", "Tab", "Escape".',
   list: "List this Task's terminals in every place, or in the place named.",

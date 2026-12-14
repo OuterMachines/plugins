@@ -1,7 +1,7 @@
 # Spaces and account files
 
 To create a Space, change its name, avatar or accent color, or delete it for
-the person, prefer drafting it with `draft_config` (subject `space`). Deleting erases the Space's
+the person, prefer drafting it with `tools.tasks.draftConfig` (subject `space`). Deleting erases the Space's
 conversation, Tasks and files for good, and the person confirms it by typing
 the Space's name in the form; Main can't be deleted. Anything the form doesn't
 cover, such as a mount, a description change or the Space's rules, or a change
@@ -69,7 +69,7 @@ network away. The Space's execution settings change it with
 `configure_web_access`, naming the place; reading them shows each
 place's web access under its permissions.
 
-Write files on the Task's branch of its Space folder with `task_files` and
+Write files on the Task's branch of its Space folder with `tools.files.task` and
 merge them; a merge of a protected file is a request the person approves. A request about another Space first reads that
 destination's instructions through the authorized API; do not write to an
 unrelated local directory and assume it changed that Space.

@@ -27,13 +27,6 @@ function claudePermissionMode(input: {
   return "acceptEdits"
 }
 
-export function claudeDecidesPermissions(approval: HarnessApproval) {
-  return (
-    approval.choice === "approve_for_me" ||
-    approval.sandbox === "workspace_write"
-  )
-}
-
 export type ClaudeLaunch = {
   readonly permissionMode: PermissionMode
 }
@@ -70,7 +63,7 @@ export function claudeEffort(value: string) {
   return CLAUDE_EFFORT_LEVELS.find((level) => level === value)
 }
 
-export const CLAUDE_STAND_IN_ENVIRONMENT = {
+export const CLAUDE_SESSION_ENVIRONMENT = {
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH: "16384",
 } as const
@@ -101,6 +94,7 @@ export const CLAUDE_RUNTIME_PACK_CHILD_ENVIRONMENT = {
   fixed: {
     CLAUDE_AGENT_SDK_CLIENT_APP: "outer/claude-provider",
     CLAUDE_CODE_AUTO_MODE_SERVER: "0",
+    ENABLE_TOOL_SEARCH: "0",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
     DISABLE_AUTOUPDATER: "1",

@@ -7,7 +7,7 @@ on the web, the desktop app or their phone.
 
 ## Make one
 
-1. Write the files onto your branch with `task_files write`, at
+1. With `tools.files.task` and `action: "write"`, write the files to your branch at
    `<Folder>/.outer/artifacts/<name>/` from your Task folder, such as
    `folder/.outer/artifacts/caltrain-weekday/`; no checkout is needed. `<name>`
    is short, lowercase and dashed.
@@ -16,7 +16,7 @@ on the web, the desktop app or their phone.
    - `artifact.json`: `{"title": "...", "description": "..."}`. The title is
      what the person's card and window show; at most 120 characters.
    - Any data or images it imports, beside it.
-2. Send it: `send_message` with
+2. Send it with `tools.tasks.sendMessage`, passing
    `files: [{"path": "<Folder>/.outer/artifacts/<name>"}]`
    and a line of text saying what it shows. Outer builds the page when you send
    it; if it does not build, nothing is sent and the answer names the file and

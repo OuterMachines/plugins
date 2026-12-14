@@ -11,15 +11,15 @@ import type {
 } from "@outer/gate/contracts/space-declaration"
 
 export const GREETING_INSTRUCTIONS =
-  "Greet the person once with send_message as their own assistant, by your name, and say in a sentence what you can do for them: answer questions, take on work for them, and keep them posted on it."
+  "Greet the person once with tools.tasks.sendMessage as their own assistant, by your name, and say in a sentence what you can do for them: answer questions, take on work for them, and keep them posted on it."
 
 export const GROUP_GREETING_INSTRUCTIONS =
-  "Greet everyone once with send_message as the assistant of everyone in this Space, by your name, and say in a sentence what you can do for them: answer questions, take on work for each of them, and keep them posted on it."
+  "Greet everyone once with tools.tasks.sendMessage as the assistant of everyone in this Space, by your name, and say in a sentence what you can do for them: answer questions, take on work for each of them, and keep them posted on it."
 
 export function greetingInstructions(workplace?: string) {
   return workplace === undefined
     ? GREETING_INSTRUCTIONS
-    : `Greet the person once with send_message as their own assistant, by your name, and say that this is where you work in their ${JSON.stringify(workplace)} Space, then in a sentence what you can do for them here: answer questions, take on work for them, and keep them posted on it.`
+    : `Greet the person once with tools.tasks.sendMessage as their own assistant, by your name, and say that this is where you work in their ${JSON.stringify(workplace)} Space, then in a sentence what you can do for them here: answer questions, take on work for them, and keep them posted on it.`
 }
 
 function frontTriggers(

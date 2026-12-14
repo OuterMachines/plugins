@@ -403,6 +403,19 @@ function toolSummaryText(input: {
     return output
   }
 
+  if (input.item.type === "dynamicToolCall") {
+    const content = input.item.contentItems
+    if (!Array.isArray(content)) return ""
+    return content
+      .flatMap((part) => {
+        const item = asRecord(part)
+        return item.type === "inputText" && typeof item.text === "string"
+          ? [item.text]
+          : []
+      })
+      .join("\n")
+  }
+
   if (input.item.type === "mcpToolCall") {
     const result = input.item.result
     const resultText = rawString(result)
@@ -454,18 +467,14 @@ function resolveTurnLocator(params: JsonRecord): TurnLocator {
   }
 }
 
-function buildToolDescriptor(
-  item: JsonRecord,
-  modelCommand?: string,
-): ToolDescriptor | undefined {
+function buildToolDescriptor(item: JsonRecord): ToolDescriptor | undefined {
   const itemType = trimmedString(item.type)
   if (!itemType) {
     return undefined
   }
 
   if (itemType === "commandExecution") {
-    const command =
-      modelCommand?.trim() || trimmedString(item.command) || "command"
+    const command = trimmedString(item.command) || "command"
     const commandInput: MutableJsonRecord = {}
     commandInput.command = command
     const cwd = trimmedString(item.cwd)
@@ -485,7 +494,7 @@ function buildToolDescriptor(
     }
   }
 
-  if (itemType === "mcpToolCall") {
+  if (itemType === "mcpToolCall" || itemType === "dynamicToolCall") {
     const server = trimmedString(item.server)
     const tool = trimmedString(item.tool) || "mcp_tool"
     const argumentsValue = item.arguments
@@ -568,7 +577,10 @@ function resolveCompletedToolTitle(input: {
     return trimmedString(input.item.command) || "Command"
   }
 
-  if (input.itemType === "mcpToolCall") {
+  if (
+    input.itemType === "mcpToolCall" ||
+    input.itemType === "dynamicToolCall"
+  ) {
     return trimmedString(input.item.tool) || input.toolPart.tool
   }
 
@@ -606,16 +618,13 @@ export class CodexTurnProjector {
   readonly completion: Promise<CodexTurnOutcome>
   readonly #turn: ActiveTurn
   readonly #emit: (event: TranscriptEventDraft) => void
-  readonly #modelCommands: Map<string, string> | undefined
 
   constructor(
     identity: CodexTurnIdentity,
     threadId: string,
     emit: (event: TranscriptEventDraft) => void,
-    modelCommands?: Map<string, string>,
   ) {
     this.#emit = emit
-    this.#modelCommands = modelCommands
     let settle: (outcome: CodexTurnOutcome) => void = () => undefined
     this.completion = new Promise<CodexTurnOutcome>((resolve) => {
       settle = resolve
@@ -1180,9 +1189,7 @@ export class CodexTurnProjector {
 
       await this.ensureAssistantItem(turn)
 
-      const modelCommand = this.#modelCommands?.get(itemId)
-      this.#modelCommands?.delete(itemId)
-      const descriptor = buildToolDescriptor(item, modelCommand)
+      const descriptor = buildToolDescriptor(item)
       if (!descriptor) {
         return
       }
@@ -1288,6 +1295,7 @@ export class CodexTurnProjector {
         itemType === "commandExecution" ||
         itemType === "fileChange" ||
         itemType === "mcpToolCall" ||
+        itemType === "dynamicToolCall" ||
         itemType === "webSearch" ||
         itemType === "imageView" ||
         itemType === "imageGeneration" ||

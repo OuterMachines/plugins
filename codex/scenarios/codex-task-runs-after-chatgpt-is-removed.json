@@ -8,9 +8,8 @@
   ],
   "artifacts": {
     "suite": "codex-sign-in",
-    "shows": "A person signed in to OpenAI with an API key signs in to ChatGPT as well, and a Codex Task answers on the ChatGPT sign-in and stands. The person removes the ChatGPT account, and the next Codex Task reaches the model on the API key, answers, and its one Attempt ends completed in the sandbox with that answer",
-    "guards": "A fault that reached main on 2026-11-19: the runner started a new Codex process for the API key although the one from before the ChatGPT sign-in still ran, and with both earlier processes kept by standing Tasks' sessions neither of the two loopback ports the runner keeps for Codex's places was free, so the next Task failed with \"Codex could not reach this Task's places: Outer could not open the loopback address Codex reaches its places through.\"",
-    "cannotAssert": "Which sign-in a model request used: a model wait gives the request's conversation and not its route. The unit reads it from Codex's own image tool, image_gen__imagegen, which Codex names in the description of functions/exec only on its ChatGPT sign-in: the first Task's request names it and the second's does not"
+    "shows": "The first sandboxed Task uses its ChatGPT account. After the person removes that account, the next Task uses its OpenAI API key. Both model requests expose only the two program tools. Each Task's observed model route verifies the sign-in used for its reply.",
+    "guards": "A fault that reached main on 2026-11-19: the runner started a new Codex process for the API key although the one from before the ChatGPT sign-in still ran, and with both earlier processes kept by standing Tasks' sessions neither of the two loopback ports the runner keeps for Codex's places was free, so the next Task failed with \"Codex could not reach this Task's places: Outer could not open the loopback address Codex reaches its places through.\""
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -121,7 +120,8 @@
           "$binding": "sr-chatgpt-task"
         },
         "match": {
-          "messageIncludes": ["sign-in-removed-one"]
+          "messageIncludes": ["sign-in-removed-one"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
         },
         "timeoutMs": 30000
       },
@@ -134,10 +134,49 @@
           }
         },
         {
-          "pointer": "/0/conversation/tools/0/description",
+          "pointer": "/0/conversation/tools/*/name",
           "expect": {
-            "contains": "image_gen__imagegen"
+            "contains": "program_run"
           }
+        },
+        {
+          "pointer": "/0/conversation/tools/*/name",
+          "expect": { "contains": "program_resume" }
+        },
+        { "pointer": "/0/conversation/tools", "expect": { "length": 2 } },
+        { "pointer": "/0/conversation/hostedTools", "expect": { "length": 0 } }
+      ]
+    },
+    {
+      "id": "sr-chatgpt-route",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "sr-chatgpt-task" } },
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        {
+          "pointer": "/modelCalls/calls/*/usedProviderAttempts",
+          "expect": { "contains": 1 }
+        },
+        {
+          "pointer": "/modelCalls/status",
+          "expect": { "equals": "available" }
+        },
+        { "pointer": "/modelCalls/truncated", "expect": { "equals": false } },
+        {
+          "pointer": "/modelCalls/calls/*/providerId",
+          "expect": { "contains": "codex" }
+        },
+        {
+          "pointer": "/modelCalls/calls/*/routeId",
+          "expect": { "contains": "chatgpt" }
+        },
+        {
+          "pointer": "/modelCalls/calls/*/routeId",
+          "expect": { "noneEquals": "openai-api-key" }
         }
       ]
     },
@@ -270,7 +309,8 @@
           "$binding": "sr-key-task"
         },
         "match": {
-          "messageIncludes": ["sign-in-removed-two"]
+          "messageIncludes": ["sign-in-removed-two"],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
         },
         "timeoutMs": 30000
       },
@@ -283,10 +323,49 @@
           }
         },
         {
-          "pointer": "/0/conversation/tools/0/description",
+          "pointer": "/0/conversation/tools/*/name",
           "expect": {
-            "matches": "^(?![\\s\\S]*image_gen__imagegen)"
+            "contains": "program_run"
           }
+        },
+        {
+          "pointer": "/0/conversation/tools/*/name",
+          "expect": { "contains": "program_resume" }
+        },
+        { "pointer": "/0/conversation/tools", "expect": { "length": 2 } },
+        { "pointer": "/0/conversation/hostedTools", "expect": { "length": 0 } }
+      ]
+    },
+    {
+      "id": "sr-key-route",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "sr-key-task" } },
+      "assert": [
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        {
+          "pointer": "/modelCalls/calls/*/usedProviderAttempts",
+          "expect": { "contains": 1 }
+        },
+        {
+          "pointer": "/modelCalls/status",
+          "expect": { "equals": "available" }
+        },
+        { "pointer": "/modelCalls/truncated", "expect": { "equals": false } },
+        {
+          "pointer": "/modelCalls/calls/*/providerId",
+          "expect": { "contains": "codex" }
+        },
+        {
+          "pointer": "/modelCalls/calls/*/routeId",
+          "expect": { "contains": "openai-api-key" }
+        },
+        {
+          "pointer": "/modelCalls/calls/*/routeId",
+          "expect": { "noneEquals": "chatgpt" }
         }
       ]
     },

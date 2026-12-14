@@ -6,6 +6,7 @@ import {
   type OpenCodeServer,
   openCodeRequest,
   startOpenCodeServer,
+  whileOpenCodeRuns,
 } from "#opencode/opencode-server"
 import type { ExecutorPorts } from "@outer/processor/executor"
 import {
@@ -28,7 +29,7 @@ const IDLE_STOP_MS = 30_000
 
 export class OpenCodeStagedFailure extends Data.TaggedError(
   "OpenCodeStagedFailure",
-)<{ readonly message: string }> {}
+)<{ readonly message: string; readonly sessionLost?: boolean }> {}
 
 const JsonRecordSchema = Schema.Record(Schema.String, Schema.Json)
 const recordOf = (value: Json | undefined): Readonly<Record<string, Json>> =>
@@ -187,6 +188,16 @@ export function makeOpenCodeStagedServer(input: {
       void server.exited.then(() => {
         started.ended = true
       })
+      yield* whileOpenCodeRuns(
+        server,
+        send(started, {
+          tool: OPENCODE_WARM_TOOL,
+          callId: OPENCODE_WARM_TOOL,
+          folder: folders.files,
+          input: {},
+          signal: new AbortController().signal,
+        }),
+      ).pipe(Effect.tapError(() => Scope.close(scope, Exit.void)))
       return started
     })
 
@@ -195,7 +206,18 @@ export function makeOpenCodeStagedServer(input: {
         if (running !== undefined && !running.ended) return running
         if (running !== undefined) yield* Scope.close(running.scope, Exit.void)
         running = undefined
-        const started = yield* start
+        const started = yield* start.pipe(
+          Effect.retry({
+            times: 1,
+            while: (failure) =>
+              !(failure instanceof OpenCodeStagedFailure) ||
+              failure.message.includes("rpc.unavailable"),
+          }),
+          Effect.mapError(
+            (failure) =>
+              new OpenCodeStagedFailure({ message: failure.message }),
+          ),
+        )
         running = started
         return started
       }),
@@ -226,15 +248,7 @@ export function makeOpenCodeStagedServer(input: {
       lastUsed = Date.now()
     }).pipe(Effect.andThen(Effect.forkIn(stopWhenIdle, input.scope)))
 
-    const warm = Effect.suspend(() =>
-      executeOnce({
-        tool: OPENCODE_WARM_TOOL,
-        callId: OPENCODE_WARM_TOOL,
-        folder: folders.files,
-        input: {},
-        signal: new AbortController().signal,
-      }),
-    ).pipe(Effect.andThen(used), Effect.ignore)
+    const warm = current.pipe(Effect.andThen(used), Effect.ignore)
 
     const asked = (
       started: Running,
@@ -282,7 +296,20 @@ export function makeOpenCodeStagedServer(input: {
       Effect.sync(() => {
         busy += 1
       }).pipe(
-        Effect.andThen(executeOnce(request)),
+        Effect.andThen(current),
+        Effect.flatMap((started) =>
+          whileOpenCodeRuns(started.server, send(started, request)).pipe(
+            Effect.mapError((failure) =>
+              failure instanceof OpenCodeStagedFailure
+                ? failure
+                : new OpenCodeStagedFailure({
+                    message:
+                      "OpenCode stopped while working on its temporary file copies.",
+                    sessionLost: true,
+                  }),
+            ),
+          ),
+        ),
         Effect.ensuring(
           Effect.sync(() => {
             busy -= 1
@@ -290,9 +317,8 @@ export function makeOpenCodeStagedServer(input: {
         ),
       )
 
-    const executeOnce = (request: OpenCodeStagedRequest) =>
+    const send = (started: Running, request: OpenCodeStagedRequest) =>
       Effect.gen(function* () {
-        const started = yield* current
         const sessionID = yield* sessionOf(started, request.folder).pipe(
           Effect.mapError(
             (cause) => new OpenCodeStagedFailure({ message: cause.message }),

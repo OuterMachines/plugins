@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Claude Task runs a 25-second command with its Bash in the sandbox and a message reaches it while the command runs, so Claude Code moves the call to its background. Outer hands the running process over to a new command child of the Task and answers the Bash call at once saying so, while the model still holds its answer to the message. The model then ends its turn; Claude Code's own notice of the call's answer reaches the model inside the same turn, which works on and then ends. The same process (the pid it printed first and last agree) runs to its end in the child and writes its file, and the Task is woken once more, by the child's result with its exit code and output file, not by Claude Code's own notice: two Attempts in all. The unit then sets the sandbox back to asking, as configure left it",
+    "shows": "A message reaches Claude while a command runs in the sandbox. Resuming the paused program returns the command child handle. The parent stays in the same Attempt for further work, then wakes once after the command ends. The same process writes the marker and reports the same PID before and after handover.",
     "guards": "A fault that reached a person on 2026-12-01: when the turn that made a Bash call ended while Claude Code had the call in its background, the runner cut the call off with the turn, so Claude Code reported the command as failed (\"The turn ended.\") the moment the turn ended, though the command went on in the place, and its result never reached the Task. And one that reached main, found on 2026-12-02: when a backgrounded call's answer reached Claude Code while the turn waited on the model and the model then ended its turn, Claude Code asked the model about it on its own after the turn, outside any of the Task's turns; that request never reached the model, the Task's next wake found Claude Code still waiting on it, and the Task stayed running with no model request"
   },
   "requires": ["space", "harness"],
@@ -111,11 +111,13 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo ho-pid-$$; sleep 25; echo ho-ran > \"$TMPDIR/ho-marker.txt\"; echo ho-end-pid-$$",
-              "description": "Long install",
-              "timeout": 120000
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": "echo ho-pid-$$; sleep 25; echo ho-ran > \"$TMPDIR/ho-marker.txt\"; echo ho-end-pid-$$"
+              },
+              "yield_time_ms": 120000
             }
           }
         ]
@@ -197,7 +199,8 @@
         "match": {
           "messageIncludes": [
             "ho-message-arrives",
-            "was moved to the background as task"
+            "status: running",
+            "A new instruction arrived"
           ]
         },
         "timeoutMs": 10000
@@ -244,26 +247,23 @@
       ]
     },
     {
-      "id": "hc-ends-turn",
+      "id": "hc-resume",
       "operation": "model.respond",
       "input": {
-        "requestId": {
-          "$binding": "hc-after-message"
-        },
+        "requestId": { "$binding": "hc-after-message" },
         "actions": [
           {
-            "say": "The command goes on."
+            "tool": "mcp__outer__program_resume",
+            "input": {
+              "execution_id": {
+                "fromToolResult": "execution_id: (program_[^\\s]+)"
+              },
+              "yield_time_ms": 10000
+            }
           }
         ]
       },
-      "assert": [
-        {
-          "pointer": "/responded",
-          "expect": {
-            "equals": true
-          }
-        }
-      ]
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
     },
     {
       "id": "hc-told",
@@ -275,10 +275,14 @@
         },
         "match": {
           "messageIncludes": [
-            "This command was handed over to Task Long install"
+            "status: completed",
+            "The command is already running in a child Task.",
+            "\"state\": \"running\"",
+            "\"exitCode\": null",
+            "\"taskId\": \"task:"
           ]
         },
-        "timeoutMs": 8000
+        "timeoutMs": 10000
       },
       "retain": "/0/requestId",
       "assert": [
@@ -323,11 +327,11 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "sleep 2; echo ho-other-work",
-              "description": "Other work",
-              "timeout": 60000
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": { "command": "sleep 2; echo ho-other-work" },
+              "yield_time_ms": 60000
             }
           }
         ]
@@ -430,7 +434,7 @@
         {
           "pointer": "/title",
           "expect": {
-            "equals": "Long install"
+            "equals": "Workspace command"
           }
         },
         {

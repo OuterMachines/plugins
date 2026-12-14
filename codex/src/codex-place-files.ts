@@ -132,7 +132,6 @@ export function holdCodexSkills(input: {
 export function keepGeneratedImageInPlace(input: {
   readonly places: NonNullable<ExecutorPorts["places"]>
   readonly placeId: string
-  readonly folder: string
   readonly saved: string
 }): Effect.Effect<
   string | undefined,
@@ -142,11 +141,15 @@ export function keepGeneratedImageInPlace(input: {
   return Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const pathApi = yield* Path.Path
+    const session = yield* placeCall(input.places, input.placeId, {
+      kind: "session",
+    })
+    if (session?.kind !== "session") return undefined
     const kept = `${MESSAGE_FILES_DIRECTORY}/${pathApi.basename(input.saved)}`
     const bytes = yield* fileSystem.readFile(input.saved)
     const answer = yield* placeCall(input.places, input.placeId, {
       kind: "file.write",
-      path: `${input.folder}/${kept}`,
+      path: `${session.folder}/${kept}`,
       content: Base64.encode(bytes),
     })
     return answer?.kind === "file.write" ? kept : undefined

@@ -110,7 +110,6 @@ export function codexCatalogArgs(input: {
   readonly runtimePacks: ProcessorHarnessRuntimePacks
   readonly spawn: Omit<ProcessorHarnessSpawnInput, "args">
   readonly folder: string
-  readonly offersTools: boolean
 }) {
   return Effect.gen(function* () {
     const catalog = yield* Schema.decodeUnknownEffect(
@@ -128,14 +127,15 @@ export function codexCatalogArgs(input: {
     yield* (yield* FileSystem).writeFileString(
       file,
       JSON.stringify({
-        models: input.offersTools
-          ? models
-          : models.map((model) => ({
-              ...model,
-              tool_mode: null,
-              apply_patch_tool_type: null,
-              experimental_supported_tools: [],
-            })),
+        models: models.map((model) => ({
+          ...model,
+          tool_mode: null,
+          use_responses_lite: false,
+          multi_agent_version: null,
+          supports_search_tool: false,
+          apply_patch_tool_type: null,
+          experimental_supported_tools: [],
+        })),
       }),
     )
     return ["-c", `model_catalog_json=${JSON.stringify(file)}`]

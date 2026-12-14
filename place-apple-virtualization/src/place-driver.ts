@@ -28,6 +28,7 @@ import {
   Layer,
   Option,
   Queue,
+  Redacted,
   Ref,
   Schema,
   Scope,
@@ -232,7 +233,9 @@ export const makeAppleVirtualizationPlaceDriver = (
             environment: { ...request.environment },
             timeoutMs: request.timeoutMs,
           }),
-        credential: host.accountSecret,
+        credential: host.accountSecret.pipe(
+          Effect.map(Option.map(Redacted.make)),
+        ),
         sshClientKey: Effect.succeed(Option.none()),
       }
       const makeParts = makeAppleVirtualizationDriverParts(
@@ -965,7 +968,7 @@ export const makeAppleVirtualizationPlaceDriver = (
             ...[...places.values()].map((held) =>
               Ref.get(keepsTaskVms).pipe(
                 Effect.flatMap((keeps) =>
-                  keeps
+                  keeps && held.vm.prepared.disposableJob === undefined
                     ? held.vm.keepRunning.pipe(
                         Effect.andThen(Scope.close(held.scope, Exit.void)),
                       )

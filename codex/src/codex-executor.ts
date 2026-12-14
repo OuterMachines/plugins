@@ -6,9 +6,8 @@ import {
   type CodexServerRequest,
 } from "#codex/codex-app-server"
 import {
-  codexCodeModeThreadConfig,
+  codexCodeModeOff,
   listCodexFeatures,
-  requireCodexCodeModeApplied,
   requireCodexCodeModeOff,
 } from "#codex/codex-code-mode"
 import {
@@ -36,15 +35,8 @@ import {
 } from "#codex/codex-harness"
 import { CODEX_BASE_INSTRUCTIONS } from "#codex/codex-instructions"
 import { openCodexLlmSession } from "#codex/codex-llm"
-import {
-  type CodexPlaceJudge,
-  type CodexPlaces,
-  type CodexPlaceDirectory,
-  closeCodexPlaceBridge,
-  codexPlaceDirectory,
-  openCodexPlaces,
-  codexPlaceIdsInstruction,
-} from "#codex/codex-places"
+import { codexPatch } from "#codex/codex-patch"
+import { answerCodexProgram, codexPrograms } from "#codex/codex-programs"
 import { codexCatalogArgs } from "#codex/codex-model-catalog"
 import {
   CODEX_SKILLS_DIRECTORY,
@@ -56,7 +48,11 @@ import {
   captureCodexCheckpoint,
   restoreCodexCheckpoint,
 } from "#codex/codex-checkpoint"
-import { codexAppCall } from "#codex/codex-apps"
+import {
+  type CodexAppHost,
+  codexAppCall,
+  codexAppsSession,
+} from "#codex/codex-apps"
 import {
   asRecord,
   buildMcpElicitationResponse,
@@ -66,28 +62,20 @@ import {
 } from "#codex/codex-transcript"
 import {
   CODEX_APPS_OPTION,
+  CODEX_SEARCH_OPTION,
+  CODEX_IMAGES_OPTION,
   CODEX_PROCESSOR_ID,
   CODEX_PROCESSOR_VERSION,
 } from "#codex/config"
 import {
   CODEX_APP_TOOL,
-  CODEX_APPS_MCP_SERVER,
-  CODEX_COMMAND_TOOL,
+  CODEX_PATCH_TOOL,
+  CODEX_WEB_SEARCH_TOOL,
   CODEX_IMAGE_GENERATION_TOOL,
   CODEX_TERMINAL_FEATURE,
-  codexDeferredToolsInstruction,
-  codexDefersOuterTool,
-  codexOuterToolSpelling,
   codexToolThreadConfig,
 } from "#codex/native-tools"
-import {
-  codexApprovalDecision,
-  type CodexHookCommands,
-  type CodexHookDecisions,
-  codexPermissionHookArgs,
-  codexPermissionHookTrust,
-  startCodexPermissionHook,
-} from "#codex/permission-hook"
+import { CodexHostedCalls } from "#codex/hosted-actions"
 import type { HarnessApproval } from "@outer/gate/contracts/space-place-permission"
 import { FOLDER_INSTRUCTIONS_LARGEST_MAX_BYTES } from "@outer/gate/contracts/folder-instructions"
 import { MESSAGE_FILES_DIRECTORY } from "@outer/gate/contracts/message-send"
@@ -112,22 +100,14 @@ import {
   ExecutorRefusal,
   type ExecutorSteer,
   type ExecutorTurnInput,
-  outerToolsInstruction,
+  invokeWorkspaceTool,
+  workspaceRefusal,
 } from "@outer/processor/executor"
 import type { ProcessorHarnessRuntimePacks } from "@outer/processor/harness-runtime"
 import { canonicalJson } from "@outer/utils/canonical-json"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
 import * as NodePath from "@effect/platform-node/NodePath"
-import {
-  Deferred,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Schema,
-  Scope,
-  Semaphore,
-} from "effect"
+import { Deferred, Effect, Exit, Layer, Option, Schema, Scope } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { Path } from "effect/Path"
 
@@ -192,26 +172,9 @@ function imageCopiesKept(images: CodexImageCopies) {
   })
 }
 
-function expectingImageCopies(
+function codexProviderEndpoint(
   ports: ExecutorPorts,
-  images: CodexImageCopies,
-): ExecutorPorts {
-  return {
-    ...ports,
-    authorizeNativeTool: async (request) => {
-      const decision = await ports.authorizeNativeTool(request)
-      if (
-        request.toolName === CODEX_IMAGE_GENERATION_TOOL &&
-        decision.decision === "allow"
-      )
-        images.expected += 1
-      return decision
-    },
-  }
-}
-
-function modelRequestsAfterImageCopies(
-  ports: ExecutorPorts,
+  hosted: CodexHostedCalls,
   endpoint: { readonly baseUrl: string },
   images: CodexImageCopies,
 ) {
@@ -223,22 +186,25 @@ function modelRequestsAfterImageCopies(
           const url = new URL(request.url)
           if (request.method === "POST" && url.pathname.endsWith("/responses"))
             await imageCopiesKept(images)
-          return fetch(`${target}${url.pathname}${url.search}`, {
-            method: request.method,
-            headers: request.headers,
-            body:
-              request.method === "GET" || request.method === "HEAD"
-                ? undefined
-                : await request.arrayBuffer(),
-            redirect: "manual",
-            signal: request.signal,
-          })
+          const body =
+            request.method === "GET" || request.method === "HEAD"
+              ? undefined
+              : await request.arrayBuffer()
+          return hosted.send(ports, request, url.pathname, body, () =>
+            fetch(`${target}${url.pathname}${url.search}`, {
+              method: request.method,
+              headers: request.headers,
+              body,
+              redirect: "manual",
+              signal: request.signal,
+            }),
+          )
         }),
       catch: (cause) =>
         new CodexEnvironmentError({
           reason: "endpoint_unavailable",
           message:
-            "Outer could not open the model endpoint that waits for Codex's generated images.",
+            "Outer could not open the endpoint that checks Codex's provider operations.",
           cause,
         }),
     }),
@@ -258,7 +224,6 @@ type CodexThreadRoute = {
     params: JsonValue | undefined,
   ) => Promise<void>
   readonly answer: (request: CodexServerRequest) => Promise<JsonRecord>
-  readonly keep: (threadId: string) => Promise<void>
 }
 
 type CodexHost = {
@@ -266,15 +231,10 @@ type CodexHost = {
   readonly connection: CodexAppServerConnection
   readonly observedVersion: string
   readonly authMode: CodexAuthMode | undefined
-  readonly hookPermissions: JsonRecord
   readonly allowedWebSearchModes: ReadonlyArray<string> | null
   readonly routes: Map<string, CodexThreadRoute>
   readonly loaded: Set<string>
   readonly closing: Map<string, Deferred.Deferred<void>>
-  readonly offersTools: boolean
-  readonly placesAdded: Set<string>
-  readonly placeTurns: Semaphore.Semaphore
-  readonly placeDirectory: CodexPlaceDirectory
   readonly versionCeiling: string | null
   readonly codexHome: string
 }
@@ -286,19 +246,18 @@ type CodexSession = {
   readonly host: CodexHost
   readonly turns: CodexTurns
   readonly compactions: CodexCompactions
-  readonly hookDecisions: CodexHookDecisions
-  readonly hookCommands: CodexHookCommands
   readonly threadId: string
   readonly name: { unsent: string | undefined }
   readonly settings: { applied: string | undefined }
   readonly model: string | undefined
   readonly effort: string | undefined
-  readonly places: CodexSessionPlaces
+  readonly apps?: CodexAppHost
 }
 
 type CodexRequestContext = {
   readonly ports: ExecutorPorts
-  readonly hookDecisions: CodexHookDecisions
+  readonly programs: ReadonlySet<string>
+  readonly thread: CodexThreadSession
   readonly turns: CodexTurns
 }
 
@@ -321,21 +280,10 @@ type CodexThreadSettings = CodexApprovalOverrides & {
   readonly collaborationMode?: CodexCollaborationMode
 }
 
-type CodexSessionPlaces = {
-  places: CodexPlaces | undefined
-  opened: boolean
-}
-
-type CodexThreadEnvironment = {
-  readonly environmentId: string
-  readonly cwd: string
-}
-
 type CodexTurnStartParams = Partial<CodexThreadSettings> & {
   readonly threadId: string
   readonly input: ReadonlyArray<JsonRecord>
   readonly clientUserMessageId: string
-  readonly environments?: ReadonlyArray<CodexThreadEnvironment>
 }
 
 const CODEX_TURN_MESSAGE_PREFIX = "outer-turn:"
@@ -374,6 +322,7 @@ const CODEX_ITEMS_AFTER_A_REPLY: ReadonlySet<string> = new Set([
   "commandExecution",
   "fileChange",
   "mcpToolCall",
+  "dynamicToolCall",
   "webSearch",
   "imageView",
   "imageGeneration",
@@ -406,12 +355,15 @@ type CodexThreadParams = {
 }
 
 type CodexThreadStartParams = CodexThreadParams & {
+  readonly dynamicTools: ReturnType<typeof codexPrograms>
+  readonly environments: ReadonlyArray<never>
   readonly baseInstructions: string
   readonly experimentalRawEvents: false
   readonly persistExtendedHistory: true
 }
 
 type CodexThreadInput = {
+  readonly programs: ReturnType<typeof codexPrograms>
   readonly config: JsonRecord
   readonly cwd: string
   readonly developerInstructions: string
@@ -477,30 +429,21 @@ function codexTurnInput(
   return [{ type: "text", text: prompt, text_elements: [] }, ...parts, ...media]
 }
 
-const CODEX_NATIVE_ITEM_TYPES = new Set([
-  "commandExecution",
-  "fileChange",
-  "imageView",
-  "imageGeneration",
-])
-
 function keepGeneratedImage(
   params: JsonValue | undefined,
   ports: ExecutorPorts,
-  placed: CodexSessionPlaces,
 ): Effect.Effect<string | undefined, never, FileSystem | Path> {
   return Effect.gen(function* () {
     const item = asRecord(asRecord(params).item)
     const saved = trimmedString(item.savedPath)
     if (item.type !== "imageGeneration" || saved === undefined) return undefined
-    const primary = placed.places?.placeOf(undefined)
     const places = ports.places
-    return places === undefined || primary === undefined
+    const placeId = places?.defaultPlace
+    return places === undefined || placeId === undefined
       ? undefined
       : yield* keepGeneratedImageInPlace({
           places,
-          placeId: primary.place.placeId,
-          folder: primary.cwd,
+          placeId,
           saved,
         })
   })
@@ -513,9 +456,7 @@ function codexCompletedNativeCallId(
   if (method !== "item/completed") return undefined
   const item = asRecord(asRecord(params).item)
   const type = trimmedString(item.type)
-  return type !== undefined &&
-    (CODEX_NATIVE_ITEM_TYPES.has(type) ||
-      (type === "mcpToolCall" && item.server === CODEX_APPS_MCP_SERVER))
+  return type === "webSearch" || type === "imageGeneration"
     ? trimmedString(item.id)
     : undefined
 }
@@ -701,6 +642,8 @@ function startCodexThread(host: CodexHost, input: CodexThreadInput) {
     const params: CodexThreadStartParams = {
       ...codexThreadParams(input),
       baseInstructions: CODEX_BASE_INSTRUCTIONS,
+      dynamicTools: input.programs,
+      environments: [],
       experimentalRawEvents: false,
       persistExtendedHistory: true,
     }
@@ -787,23 +730,29 @@ function answerServerRequest(
   request: CodexServerRequest,
 ): Promise<JsonRecord> {
   switch (request.method) {
+    case "item/tool/call": {
+      const turn = context.turns.current
+      if (!turn || turn.canceled)
+        return Promise.resolve({
+          success: false,
+          errorMessage: "The Task turn ended.",
+        })
+      return Effect.runPromise(Deferred.await(turn.started)).then((turnId) => {
+        if (context.turns.current !== turn || turn.canceled)
+          return { success: false, errorMessage: "The Task turn ended." }
+        return answerCodexProgram({
+          params: request.params,
+          threadId: context.thread.session,
+          turnId,
+          programs: context.programs,
+          ports: context.ports,
+          running: turn.toolCalls,
+        })
+      })
+    }
     case "item/commandExecution/requestApproval":
     case "item/fileChange/requestApproval":
-      return Effect.runPromise(
-        codexApprovalDecision({
-          ports: context.ports,
-          decisions: context.hookDecisions,
-          method: request.method,
-          params: request.params,
-        }).pipe(
-          Effect.tap((decision) =>
-            Effect.sync(() => {
-              if (decision.decision === "decline")
-                context.ports.log(`Codex ${request.method} was declined.`)
-            }),
-          ),
-        ),
-      )
+      return Promise.resolve({ decision: "decline" })
     case "item/permissions/requestApproval":
       return Promise.resolve({ permissions: {} })
     case "mcpServer/elicitation/request":
@@ -834,13 +783,6 @@ function threadOf(method: string, params: JsonValue | undefined) {
     : trimmedString(record.threadId)
 }
 
-function helperThreadOf(params: JsonValue | undefined) {
-  const item = asRecord(asRecord(params).item)
-  return item.type === "subAgentActivity"
-    ? trimmedString(item.agentThreadId)
-    : undefined
-}
-
 function codexThreadClosed(
   threads: Pick<CodexHost, "loaded" | "closing">,
   params: JsonValue | undefined,
@@ -864,12 +806,6 @@ async function routeNotification(
   const threadId = threadOf(method, params)
   const route = threadId === undefined ? undefined : routes.get(threadId)
   if (threadId === undefined || route === undefined) return
-  const helper = helperThreadOf(params)
-  if (helper !== undefined && !routes.has(helper)) {
-    routes.set(helper, route)
-    await route.keep(helper)
-  }
-  await route.keep(threadId)
   await route.notify(method, params)
 }
 
@@ -922,7 +858,6 @@ function codexHostKey(
       contentAddress: resolution.contentAddress,
       source: resolution.source,
       executorClass: configuration.executorClass,
-      offersTools: configuration.offersTools,
       audioModel: codexAudioModel(configuration) ?? null,
       authMode:
         route === undefined
@@ -1041,7 +976,6 @@ function startCodexHost(
         spawn,
         folder: ports.folder,
         audioModel: codexAudioModel(configuration),
-        offersTools: configuration.offersTools,
       }).pipe(
         Effect.mapError((cause) =>
           processorFailure(
@@ -1056,11 +990,7 @@ function startCodexHost(
             new CodexAppServerConnection(
               ports.runtimePacks.spawn({
                 ...spawn,
-                args: [
-                  ...codexPermissionHookArgs(CODEX_HOST_UNROUTED_URL),
-                  ...catalogArgs,
-                  "app-server",
-                ],
+                args: [...catalogArgs, "app-server"],
               }),
               {
                 onNotification: (method, params) =>
@@ -1084,33 +1014,14 @@ function startCodexHost(
       )
       if (posture.kind === "brokered")
         yield* verifyBrokeredHandshake(posture, handshake)
-      const hookPermissions = yield* codexPermissionHookTrust(
-        yield* connection.request("hooks/list", { cwds: [ports.folder] }),
-      ).pipe(
-        Effect.mapError((cause) =>
-          processorFailure(
-            "Codex did not acknowledge the place permission hook.",
-            cause,
-          ),
-        ),
-      )
-      const placeDirectory = codexPlaceDirectory(ports.claimLocalHttpPort)
-      yield* Effect.addFinalizer(() =>
-        Effect.promise(() => closeCodexPlaceBridge(placeDirectory)),
-      )
       return {
         scope,
         connection,
         observedVersion: handshake.observedVersion,
         authMode: posture.kind === "brokered" ? posture.authMode : undefined,
-        hookPermissions,
         allowedWebSearchModes: yield* readCodexWebSearchModes(connection),
         routes,
         ...threads,
-        offersTools: configuration.offersTools,
-        placesAdded: new Set(),
-        placeTurns: yield* Semaphore.make(1),
-        placeDirectory,
         versionCeiling: dependencies.versionCeiling,
         codexHome,
       } satisfies CodexHost
@@ -1121,8 +1032,24 @@ function startCodexHost(
   })
 }
 
+function programSurface(configuration: ExecutorConfiguration) {
+  return JSON.stringify(
+    codexPrograms(configuration.tools)
+      .map((tool) => tool.name)
+      .sort(),
+  )
+}
+
 function savedCodexThread(configuration: ExecutorConfiguration) {
   return Effect.gen(function* () {
+    const surface = yield* Executor.harnessSession.saved(
+      configuration,
+      "codex-programs",
+    )
+    if (surface !== programSurface(configuration))
+      return yield* Executor.cannotResume(
+        "The available program tools changed, so Codex needs a new thread.",
+      )
     const threadId = yield* Executor.harnessSession.saved(
       configuration,
       "codex",
@@ -1147,10 +1074,10 @@ function sessionNotification(input: {
   readonly ports: ExecutorPorts
   readonly turns: CodexTurns
   readonly compactions: CodexCompactions
-  readonly placed: CodexSessionPlaces
   readonly images: CodexImageCopies
+  readonly hosted: CodexHostedCalls
 }) {
-  const { host, ports, turns, compactions, placed, images } = input
+  const { host, ports, turns, compactions, images } = input
   return async (method: string, params: JsonValue | undefined) => {
     const turn = turns.current
     if (method === "item/autoApprovalReview/completed")
@@ -1206,6 +1133,12 @@ function sessionNotification(input: {
       )
     }
     if (!turn) return
+    const providerFailure = input.hosted.observe(method, params)
+    if (
+      method === "item/started" &&
+      asRecord(asRecord(params).item).type === "imageGeneration"
+    )
+      images.expected += 1
     for (const steer of steersShown(turn, method, params))
       await Effect.runPromise(Deferred.succeed(steer.shown, true))
     if (method === "thread/tokenUsage/updated" && host.authMode !== undefined)
@@ -1213,7 +1146,7 @@ function sessionNotification(input: {
     const kept =
       method === "item/completed"
         ? await Effect.runPromise(
-            keepGeneratedImage(params, ports, placed).pipe(
+            keepGeneratedImage(params, ports).pipe(
               Effect.provide(codexLayer),
               Effect.ensuring(
                 Effect.sync(() => {
@@ -1230,15 +1163,18 @@ function sessionNotification(input: {
     const completed = codexCompletedNativeCallId(method, params)
     if (completed !== undefined)
       await ports.recordNativeToolResult({ toolCallId: completed })
-    await turn.projector.handleNotification(
-      method,
-      kept === undefined
-        ? params
-        : {
-            ...asRecord(params),
-            item: { ...asRecord(asRecord(params).item), savedPath: kept },
-          },
-    )
+    if (kept === undefined && providerFailure === undefined)
+      return turn.projector.handleNotification(method, params)
+    const item = { ...asRecord(asRecord(params).item) }
+    if (kept !== undefined) item.savedPath = kept
+    if (providerFailure !== undefined) {
+      item.status = "failed"
+      item.error = { message: providerFailure }
+    }
+    await turn.projector.handleNotification(method, {
+      ...asRecord(params),
+      item,
+    })
   }
 }
 
@@ -1251,9 +1187,6 @@ function releaseCodexThread(
     for (const [id, routed] of host.routes)
       if (routed === route) host.routes.delete(id)
     if (!host.connection.alive) return
-    yield* host.connection
-      .request("thread/backgroundTerminals/clean", { threadId })
-      .pipe(Effect.ignore)
     const closed = yield* Deferred.make<void>()
     host.closing.set(threadId, closed)
     const left = yield* host.connection
@@ -1266,82 +1199,6 @@ function releaseCodexThread(
         Effect.timeoutOption(THREAD_CLOSE_WAIT_MS),
       )
     if (host.closing.get(threadId) === closed) host.closing.delete(threadId)
-  })
-}
-
-function codexPlaceJudge(ports: ExecutorPorts): CodexPlaceJudge {
-  return ({ place, toolCallId, command, outsideSandbox }) =>
-    ports
-      .authorizeNativeTool({
-        toolName: CODEX_COMMAND_TOOL,
-        ...(toolCallId === undefined ? {} : { toolCallId }),
-        arguments:
-          outsideSandbox === true
-            ? { command, outsideSandbox: true }
-            : { command },
-        placeId: place.place.placeId,
-      })
-      .then((decision) => {
-        if (decision.decision === "deny")
-          return { allowed: false as const, message: decision.message }
-        const changed = decision.changedArguments?.command
-        return typeof changed === "string"
-          ? { allowed: true as const, command: changed }
-          : { allowed: true as const }
-      })
-}
-
-function openSessionPlaces(input: {
-  readonly host: CodexHost
-  readonly ports: ExecutorPorts
-  readonly thread: () => string | undefined
-  readonly ownsThread: (threadId: string) => boolean
-  readonly placed: CodexSessionPlaces
-  readonly scope: Scope.Closeable
-  readonly hostingPlaces: ReadonlyArray<string> | undefined
-  readonly folderNames: ReadonlyArray<string>
-}) {
-  return Effect.gen(function* () {
-    const places = yield* openCodexPlaces({
-      folderNames: input.folderNames,
-      ports: input.ports,
-      thread: input.thread,
-      ownsThread: input.ownsThread,
-      judge: codexPlaceJudge(input.ports),
-      directory: input.host.placeDirectory,
-      ...(input.hostingPlaces === undefined
-        ? {}
-        : { hostingPlaces: input.hostingPlaces }),
-    })
-    if (places === undefined) return undefined
-    yield* Scope.addFinalizer(
-      input.scope,
-      Effect.promise(() => places.close()),
-    )
-    return places
-  }).pipe(
-    Effect.mapError((cause) =>
-      processorFailure(
-        `Codex could not reach this Task's places: ${cause.message}`,
-        cause,
-      ),
-    ),
-  )
-}
-
-function holdSessionPlaces(host: CodexHost, placed: CodexSessionPlaces) {
-  return Effect.gen(function* () {
-    const places = placed.places
-    if (places === undefined) return
-    for (const place of places.places) {
-      if (host.placesAdded.has(place.id)) continue
-      yield* host.connection.request("environment/add", {
-        environmentId: place.id,
-        execServerUrl: places.url(place),
-        authBearerToken: places.token,
-      })
-      host.placesAdded.add(place.id)
-    }
   })
 }
 
@@ -1367,49 +1224,38 @@ function openCodexSession(
       const { primaryDir: cwd } = configuration.workspace
       const route = configuration.route
       const images: CodexImageCopies = { expected: 0, kept: [] }
+      const options = configuration.settings.options
+      const imageGeneration =
+        host.authMode === "chatgpt" &&
+        options?.[CODEX_IMAGES_OPTION] === true &&
+        configuration.nativeTools.includes(CODEX_IMAGE_GENERATION_TOOL)
+      const webSearch =
+        options?.[CODEX_SEARCH_OPTION] === true &&
+        configuration.nativeTools.includes(CODEX_WEB_SEARCH_TOOL)
+      const apps =
+        host.authMode === "chatgpt" &&
+        options?.[CODEX_APPS_OPTION] === true &&
+        configuration.nativeTools.includes(CODEX_APP_TOOL)
+      const programs = codexPrograms(configuration.tools)
+      const names = new Set(programs.map((tool) => tool.name))
       const acquired =
         host.authMode === undefined || route === undefined
           ? undefined
           : yield* acquireCodexModelEndpoint(ports.model, route.routeId)
+      const enabled = new Set([
+        ...(imageGeneration ? [CODEX_IMAGE_GENERATION_TOOL] : []),
+        ...(webSearch ? [CODEX_WEB_SEARCH_TOOL] : []),
+      ])
+      const hosted = new CodexHostedCalls(enabled)
       const endpoint =
-        acquired === undefined || ports.places?.defaultPlace === undefined
+        enabled.size === 0 || acquired === undefined
           ? acquired
-          : yield* modelRequestsAfterImageCopies(ports, acquired, images)
+          : yield* codexProviderEndpoint(ports, hosted, acquired, images)
       const threadRoute =
         host.authMode === undefined || endpoint === undefined
           ? {}
           : codexThreadModelRoute(endpoint.baseUrl, host.authMode)
       const thread: CodexThreadSession = { session: undefined }
-      const hookDecisions: CodexHookDecisions = new Map()
-      const hookCommands: CodexHookCommands = new Map()
-      const apps =
-        host.authMode === "chatgpt" &&
-        configuration.settings.options?.[CODEX_APPS_OPTION] === true &&
-        configuration.nativeTools.includes(CODEX_APP_TOOL)
-      const placed: CodexSessionPlaces = {
-        places: undefined,
-        opened: false,
-      }
-      const permissionServer = yield* startCodexPermissionHook(
-        expectingImageCopies(ports, images),
-        hookDecisions,
-        hookCommands,
-        new Set(
-          configuration.tools
-            .map((tool) => tool.name)
-            .map(codexOuterToolSpelling(configuration.tools)),
-        ),
-        () => thread.session,
-        () => placed.places,
-        apps
-          ? (hookToolName) =>
-              codexAppCall(host.connection, thread.session, hookToolName)
-          : undefined,
-      ).pipe(
-        Effect.mapError((cause) =>
-          processorFailure("Codex place permission hook failed.", cause),
-        ),
-      )
       const connection = host.connection
       const effective = asRecord(
         asRecord(
@@ -1419,31 +1265,10 @@ function openCodexSession(
           }),
         ).config,
       )
-      const serveOuterTools = (deferred: boolean) => {
-        const tools = configuration.tools
-          .filter((tool) => codexDefersOuterTool(tool) === deferred)
-          .map((tool) => tool.name)
-        return tools.length === 0
-          ? Effect.succeed(undefined)
-          : Effect.tryPromise({
-              try: () => ports.outerMcp.serveHttp({ tools }),
-              catch: (cause) =>
-                processorFailure(
-                  "Outer could not open its MCP server for Codex.",
-                  cause,
-                ),
-            })
-      }
-      const outerServer = yield* serveOuterTools(false)
-      const outerDeferredServer = yield* serveOuterTools(true)
       const toolConfig = codexToolThreadConfig({
-        nativeTools: configuration.nativeTools,
-        apps,
-        offersTools: host.offersTools,
+        imageGeneration,
+        webSearch,
         mcpServers: Object.keys(asRecord(effective.mcp_servers)),
-        permissionServer,
-        outerServer,
-        outerDeferredServer,
       })
       const chosenModel = Executor.modelOf(configuration).id.trim()
       const model = chosenModel && chosenModel !== "codex" ? chosenModel : ""
@@ -1456,18 +1281,20 @@ function openCodexSession(
         ...configuration,
         systemPrompt: [
           configuration.systemPrompt,
-          yield* codexSkillContext(connection, cwd, ports, scope),
-          configuration.nativeTools.includes(CODEX_IMAGE_GENERATION_TOOL)
-            ? `An image you make with the image generation tool is copied into ${MESSAGE_FILES_DIRECTORY}/ under the file name Codex reports for it. Your person sees it only when you send it with send_message, naming ${MESSAGE_FILES_DIRECTORY}/<name> in its files. The folder Codex says it saved the image in is on the computer you think on, which none of your places holds: open, copy or send the image only at ${MESSAGE_FILES_DIRECTORY}/<name>.`
+          imageGeneration
+            ? yield* codexSkillContext(connection, cwd, ports, scope)
+            : "",
+          imageGeneration
+            ? `An image you make with the image generation tool is copied into ${MESSAGE_FILES_DIRECTORY}/ under the file name Codex reports for it. Your person sees it only when you send it through tools.tasks.sendMessage, naming ${MESSAGE_FILES_DIRECTORY}/<name> in its files. The folder Codex says it saved the image in is on the computer you think on, which none of your places holds: open, copy or send the image only at ${MESSAGE_FILES_DIRECTORY}/<name>.`
             : "",
         ]
           .filter((part) => part.trim().length > 0)
           .join("\n\n"),
       }
       const input: CodexThreadInput = {
+        programs,
         config: {
           ...selection,
-          ...host.hookPermissions,
           ...toolConfig,
           ...threadRoute,
           project_root_markers: CODEX_PROJECT_ROOT_MARKERS,
@@ -1477,7 +1304,9 @@ function openCodexSession(
           thread_unload_delay_secs: 0,
           "skills.include_instructions": false,
           include_collaboration_mode_instructions: false,
-          ...codexCodeModeThreadConfig(configuration.ownCodeMode),
+          ...codexCodeModeOff,
+          include_environment_context: false,
+          include_apps_instructions: false,
         },
         cwd,
         developerInstructions: configured.systemPrompt,
@@ -1487,53 +1316,23 @@ function openCodexSession(
       const compactions: CodexCompactions = {}
       const context: CodexRequestContext = {
         ports,
-        hookDecisions,
+        programs: names,
+        thread,
         turns,
       }
-      const kept = new Set<string>()
       const sessionRoute: CodexThreadRoute = {
         notify: sessionNotification({
           host,
           ports,
           turns,
           compactions,
-          placed,
+          hosted,
           images,
         }),
         answer: (request) => answerServerRequest(context, request),
-        keep: (threadId) =>
-          kept.has(threadId)
-            ? Promise.resolve()
-            : host.connection.request("thread/read", { threadId }).pipe(
-                Effect.flatMap((read) => {
-                  const conversation = openedThread(read)?.path
-                  return conversation === undefined
-                    ? Effect.void
-                    : conversationFile(configuration, conversation).pipe(
-                        Effect.flatMap((own) =>
-                          keepConversationInProcessorFolder(conversation, own),
-                        ),
-                      )
-                }),
-                Effect.andThen(
-                  Effect.sync(() => {
-                    kept.add(threadId)
-                  }),
-                ),
-                Effect.catch((cause) =>
-                  Effect.sync(() =>
-                    ports.log(
-                      `Codex's helper thread ${threadId} is not yet kept in this Task's folder: ${cause.message}`,
-                    ),
-                  ),
-                ),
-                Effect.provide(codexLayer),
-                Effect.runPromise,
-              ),
       }
       const routed = (threadId: string) =>
         Effect.gen(function* () {
-          kept.add(threadId)
           host.routes.set(threadId, sessionRoute)
           yield* Scope.addFinalizer(
             scope,
@@ -1547,6 +1346,13 @@ function openCodexSession(
         yield* keepConversationInProcessorFolder(started.path, own).pipe(
           Effect.andThen(
             Executor.harnessSession.save(configuration, "codex", started.id),
+          ),
+          Effect.andThen(
+            Executor.harnessSession.save(
+              configuration,
+              "codex-programs",
+              programSurface(configuration),
+            ),
           ),
           Effect.andThen(
             Executor.harnessSession.save(
@@ -1586,9 +1392,7 @@ function openCodexSession(
           configuration.checkpoint,
         )
       const features = yield* listCodexFeatures(connection, threadId)
-      yield* configuration.ownCodeMode
-        ? requireCodexCodeModeApplied(features)
-        : requireCodexCodeModeOff(features)
+      yield* requireCodexCodeModeOff(features)
       yield* requireCodexToolFeatures(features, toolConfig)
       yield* requireCodexWebSearchMode(
         host.allowedWebSearchModes,
@@ -1601,12 +1405,19 @@ function openCodexSession(
         host,
         turns,
         compactions,
-        hookDecisions,
-        hookCommands,
         threadId,
         name: { unsent: configuration.title },
         settings: { applied: undefined },
-        places: placed,
+        ...(apps
+          ? {
+              apps: yield* codexAppsSession({
+                connection,
+                cwd,
+                config: input.config,
+                scope,
+              }),
+            }
+          : {}),
         model:
           model ||
           trimmedString(effective.model) ||
@@ -1656,7 +1467,7 @@ function codexSkillContext(
         })
         return [
           "# Skills available to this Task",
-          "Use a listed skill when the goal names it or matches its description. Read its SKILL.md with task_files read before applying it; after checkout it is at the listed path in the folder your tools start in.",
+          "Use a listed skill when the goal names it or matches its description. Read its SKILL.md with tools.files.task before applying it. After checkout it is at the listed Task-relative path.",
           ...inPlace.map(
             ({ skill, copy }) =>
               `- ${skill.name}: ${skill.description} (file: ${CODEX_SKILLS_DIRECTORY}/${copy.name}/${pathApi.basename(skill.path)})`,
@@ -1727,7 +1538,6 @@ function codexTurnStart(
   session: CodexSession,
   input: ExecutorTurnInput,
   media: ReadonlyArray<JsonRecord>,
-  environments: ReadonlyArray<CodexThreadEnvironment> | undefined,
 ): CodexTurnStart {
   const threadSettings = codexThreadSettings(session, input)
   const settings = JSON.stringify(threadSettings)
@@ -1735,7 +1545,6 @@ function codexTurnStart(
     threadId: session.threadId,
     input: codexTurnInput(input.text, input.parts, media),
     clientUserMessageId: codexTurnMessageId(input.turnId),
-    ...(environments === undefined ? {} : { environments }),
   }
   return {
     params:
@@ -1932,7 +1741,6 @@ function runCodexTurn(
       { runId: input.turnId, cwd: configuration.workspace.primaryDir },
       session.threadId,
       emit,
-      session.hookCommands,
     )
     const turn: CodexTurn = {
       emit,
@@ -1946,53 +1754,13 @@ function runCodexTurn(
     }
     turns.current = turn
     const outcome = yield* Effect.gen(function* () {
-      const openedBefore = session.places.opened
-      if (!session.places.opened) {
-        session.places.places = yield* openSessionPlaces({
-          host,
-          ports: session.ports,
-          thread: () => session.threadId,
-          ownsThread: (threadId) => {
-            if (session.threadId === undefined) return false
-            if (threadId === session.threadId) return true
-            const ownRoute = host.routes.get(session.threadId)
-            return (
-              ownRoute !== undefined && host.routes.get(threadId) === ownRoute
-            )
-          },
-          placed: session.places,
-          scope: session.scope,
-          hostingPlaces: configuration.hostingPlaces,
-          folderNames: configuration.workspace.folderNames ?? [],
-        })
-        session.places.opened = true
-      }
-      session.places.places?.attach(
-        session.ports,
-        codexPlaceJudge(session.ports),
-      )
-      const taskPlaces = session.places.places
-      const primary = taskPlaces?.placeOf(undefined)
-      if (primary !== undefined) taskPlaces?.listAhead(primary)
-      if (openedBefore && primary !== undefined && taskPlaces !== undefined)
-        yield* taskPlaces.reach(primary)
       const media = yield* codexMessageMedia(
         input.files ?? [],
         configuration.workspace.primaryDir,
         session.ports.log,
       )
-      const environments =
-        session.places.places?.places.map((place) => ({
-          environmentId: place.id,
-          cwd: place.cwd,
-        })) ?? []
-      const start = codexTurnStart(session, input, media, environments)
-      const starting = holdSessionPlaces(host, session.places).pipe(
-        Effect.andThen(host.connection.request("turn/start", start.params)),
-      )
-      const started = yield* (
-        taskPlaces === undefined ? starting : taskPlaces.startingTurn(starting)
-      ).pipe(Semaphore.withPermit(host.placeTurns))
+      const start = codexTurnStart(session, input, media)
+      const started = yield* host.connection.request("turn/start", start.params)
       const turnId = trimmedString(asRecord(asRecord(started).turn).id)
       if (!turnId)
         return yield* processorFailure("Codex did not return a turn id.")
@@ -2021,12 +1789,9 @@ function runCodexTurn(
         Effect.gen(function* () {
           yield* Deferred.succeed(turn.started, undefined)
           for (const controller of turn.toolCalls) controller.abort()
-          session.places.places?.detach(session.ports)
           turns.current = undefined
           for (const steer of turn.steers.splice(0))
             yield* Deferred.succeed(steer.shown, false)
-          session.hookDecisions.clear()
-          session.hookCommands.clear()
           yield* Deferred.succeed(turn.done, undefined)
         }),
       ),
@@ -2110,11 +1875,6 @@ function interruptCodexTurn(session: CodexSession) {
         yield* connection
           .request("turn/interrupt", { threadId: session.threadId, turnId })
           .pipe(refused("the interrupt"))
-      yield* connection
-        .request("thread/backgroundTerminals/clean", {
-          threadId: session.threadId,
-        })
-        .pipe(refused("to end the turn's commands"))
       yield* Deferred.await(turn.done)
     }).pipe(
       Effect.timeoutOrElse({
@@ -2151,22 +1911,33 @@ export function makeCodexExecutor(
     readsFolderInstructions: true,
     steersTakenEnterTheTurn: true,
     promptReaches: "new_conversation",
-    instructions: (configuration, ports) => [
-      ...outerToolsInstruction(
-        configuration.tools.filter((tool) => !codexDefersOuterTool(tool)),
-        codexOuterToolSpelling(configuration.tools),
-      ),
-      ...codexDeferredToolsInstruction(configuration.tools),
-      ...(ports.places?.defaultPlace === undefined
-        ? []
-        : [
-            {
-              id: "codex.places",
-              text: codexPlaceIdsInstruction(),
-              change: "told" as const,
-            },
-          ]),
-    ],
+    workspace: {
+      methods: { apply_patch: CODEX_PATCH_TOOL, apps: CODEX_APP_TOOL },
+      enabled: (name, settings) =>
+        name !== CODEX_APP_TOOL ||
+        settings.options?.[CODEX_APPS_OPTION] === true,
+      invoke: async (session, call) => {
+        if (call.name === CODEX_APP_TOOL)
+          return session.apps
+            ? codexAppCall(session.apps, session.ports, call)
+            : workspaceRefusal("ChatGPT app access is disabled.")
+        if (call.name !== CODEX_PATCH_TOOL)
+          return workspaceRefusal("Unknown workspace operation.")
+        return invokeWorkspaceTool(
+          session.ports,
+          call,
+          (args, place) =>
+            codexPatch({
+              ports: session.ports,
+              call,
+              args,
+              place,
+              folderNames: session.configuration.workspace.folderNames ?? [],
+            }),
+          "edit",
+        )
+      },
+    },
     description: "Runs Codex's app-server as a native harness.",
     version: CODEX_PROCESSOR_VERSION,
     host: {

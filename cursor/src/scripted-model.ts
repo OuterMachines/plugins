@@ -363,6 +363,31 @@ export const cursorScriptedModelAdapter: ScriptedModelAdapterFactory = {
             `Bearer ${SCRIPTED_ACCESS_TOKEN}`
           )
             return HttpServerResponse.empty({ status: 401 })
+          const allowed = request.headers["x-cursor-agent-allowed-tools"]
+            ?.split(",")
+            .map((name) => name.trim())
+            .filter((name) => name.length > 0)
+          const native =
+            allowed === undefined
+              ? nativeTools
+              : allowed
+                  .filter((name) => name !== "mcp_tool_call")
+                  .map((name) => {
+                    const declared = nativeTools.find(
+                      (tool) =>
+                        (tool.name === "write" ? "edit" : tool.name) +
+                          "_tool_call" ===
+                        name,
+                    )
+                    return (
+                      declared ?? {
+                        name,
+                        schema: {},
+                        freeform: false,
+                        deferred: false,
+                      }
+                    )
+                  })
           const requestId = yield* wire.streamRequestId(bytes)
           const run = yield* Deferred.await(
             yield* waiting(runs, requestId),
@@ -406,7 +431,7 @@ export const cursorScriptedModelAdapter: ScriptedModelAdapterFactory = {
                 ],
               },
             ],
-            tools: nativeTools,
+            tools: native,
           }
           const end = (error?: ConnectError, metadata = new Headers()) =>
             encodeEnvelope(
@@ -720,12 +745,15 @@ export const cursorScriptedModelAdapter: ScriptedModelAdapterFactory = {
                             .requestContext.tools ?? [],
                       },
                     )
-                    tools = offered
+                    tools =
+                      allowed === undefined || allowed.includes("mcp_tool_call")
+                        ? offered
+                        : []
                     conversation = {
                       ...conversation,
                       tools: [
-                        ...nativeTools,
-                        ...offered.map((tool) => ({
+                        ...native,
+                        ...tools.map((tool) => ({
                           name: text(tool.toolName) || text(tool.name),
                           schema: toolSchema(tool),
                           freeform: false,

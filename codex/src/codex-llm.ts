@@ -1,3 +1,5 @@
+import { codexCatalogArgs } from "#codex/codex-model-catalog"
+import { codexCodeModeOff } from "#codex/codex-code-mode"
 import {
   CodexAppServerConnection,
   codexHandshake,
@@ -41,6 +43,8 @@ const CODEX_LLM_TOOL_FEATURES = [
 ] as const
 
 const CODEX_LLM_THREAD_CONFIG = {
+  ...codexCodeModeOff,
+  "tools.update_plan.enabled": false,
   web_search: "disabled",
   include_permissions_instructions: false,
   include_apps_instructions: false,
@@ -132,17 +136,25 @@ export function openCodexLlmSession(
       )
       const cwd = session.workspace.primaryDir
       const projectors = new Set<CodexTurnProjector>()
+      const spawn = {
+        grantRef: resolution.grantRef,
+        cwd,
+        env: posture.spawn.env,
+        ...(posture.spawn.placeholderSlots
+          ? { placeholderSlots: posture.spawn.placeholderSlots }
+          : {}),
+      }
+      const catalog = yield* codexCatalogArgs({
+        runtimePacks: ports.runtimePacks,
+        spawn,
+        folder: session.workspace.processorDir,
+      })
       const connection = yield* Effect.try({
         try: () =>
           new CodexAppServerConnection(
             ports.runtimePacks.spawn({
-              grantRef: resolution.grantRef,
-              args: ["app-server"],
-              cwd,
-              env: posture.spawn.env,
-              ...(posture.spawn.placeholderSlots
-                ? { placeholderSlots: posture.spawn.placeholderSlots }
-                : {}),
+              ...spawn,
+              args: [...catalog, "app-server"],
             }),
             {
               onNotification: async (method, params) => {

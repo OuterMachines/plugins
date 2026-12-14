@@ -1,15 +1,14 @@
 import type { HarnessApproval } from "@outer/gate/contracts/space-place-permission"
 import { anthropicModelEndpointAdapter } from "@outer/plugin-helpers/model-endpoint"
-import { claudeToolPermission } from "#outer-plugin-claude/claude-tool-permission"
+import { isProgramTool } from "@outer/processor/program-settle-rule"
 import {
   type ClaudeCodeDirectories,
   type ClaudeLaunch,
-  claudeDecidesPermissions,
   claudeLaunch,
   claudeRelaunches,
   claudeSpareLaunch,
   CLAUDE_PROCESSOR_ID,
-  CLAUDE_STAND_IN_ENVIRONMENT,
+  CLAUDE_SESSION_ENVIRONMENT,
   claudeCodeDirectories,
   claudeCodeEnvironment,
   claudeCredentialRoute,
@@ -32,8 +31,6 @@ import {
   CLAUDE_AGENT_SDK_VERSION,
   CLAUDE_CODE_RUNTIME_PACK_ENTRYPOINT,
   CLAUDE_CODE_RUNTIME_PACK_ID,
-  CLAUDE_CODE_SUBAGENT_TOOL,
-  CLAUDE_COMMAND_TOOL,
   CLAUDE_HELPER_HANDBACK_TOOL,
 } from "#outer-plugin-claude/claude-native-tools"
 import { CLAUDE_HARNESS_PROMPT } from "#outer-plugin-claude/claude-instructions"
@@ -41,16 +38,10 @@ import { openClaudeLlmSession } from "#outer-plugin-claude/claude-llm"
 import { makeClaudeStagedServer } from "#outer-plugin-claude/claude-staged-tools"
 import {
   type ClaudeBrainTask,
-  CLAUDE_STAND_IN_TOOLS,
-  claudeStandInFoundBySearch,
-  CLAUDE_TASK_STOP_ALIASES,
-  claudeStandInTools,
-  type ClaudeStandInTool,
   isClaudeStandIn,
   makeClaudePlaces,
   type ClaudePlaces,
 } from "#outer-plugin-claude/claude-places"
-import { claudeNativeDefinitions } from "#outer-plugin-claude/claude-native-definitions"
 import {
   type ClaudePlaceFacts,
   ClaudePlaceFactsSchema,
@@ -67,9 +58,7 @@ import {
   claudeTurnMessageUuidBase,
 } from "#outer-plugin-claude/claude-session"
 import {
-  CLAUDE_TOOL_SEARCH_TOOL,
   type ClaudeToolUseCorrelation,
-  claudeDeferredTools,
   claudeTranscriptToolName,
   makeOuterMcpBridge,
   makeClaudeToolUseCorrelation,
@@ -89,7 +78,6 @@ import {
   type SpareProcess,
 } from "@anthropic-ai/claude-agent-sdk/core"
 import type {
-  ProcessorHarnessChangedToolArguments,
   ProcessorHarnessModelDescriptor,
   ProcessorMessageFile,
   ProcessorRunResult,
@@ -109,6 +97,8 @@ import {
   OUTER_MCP_TOOL_PREFIX,
   type ExecutorPromptPart,
   outerToolsInstruction,
+  invokeWorkspaceTool,
+  workspaceRefusal,
 } from "@outer/processor/executor"
 import type { ProcessorHarnessModelTransportRuntime } from "@outer/processor/harness-runtime"
 import { canonicalJsonBytes } from "@outer/utils/canonical-json"
@@ -313,7 +303,7 @@ type ClaudeSession = {
   approval: HarnessApproval
   readonly runningAsRoot: boolean
   readonly places: ClaudePlaces
-  readonly facts: () => Promise<ClaudePlaceFacts>
+  readonly facts: () => Promise<ClaudePlaceFacts | undefined>
   readonly brainTasks: Map<string, ClaudeBrainTask>
   readonly backgroundCalls: Map<string, string>
   idle: boolean
@@ -370,84 +360,48 @@ function preToolUseDecision(
   }
 }
 
-function preToolUseChanged(
-  updatedInput: ProcessorHarnessChangedToolArguments,
-): HookJSONOutput {
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "allow",
-      updatedInput: { ...updatedInput },
-    },
-  }
-}
+const CLAUDE_WORKSPACE_METHODS = {
+  read: "Read",
+  write: "Write",
+  edit: "Edit",
+  glob: "Glob",
+  grep: "Grep",
+  notebookEdit: "NotebookEdit",
+} as const
 
-function claudeToolResultHooks(input: {
-  readonly ports: Pick<ExecutorPorts, "hookNativeToolResult">
-}): HookCallbackMatcher {
-  return {
-    hooks: [
-      async (hookInput) => {
-        if (hookInput.hook_event_name !== "PostToolUse") return {}
-        if (hookInput.tool_name.startsWith("mcp__")) return {}
-        const hooked = await input.ports.hookNativeToolResult({
-          toolCallId: hookInput.tool_use_id,
-          result: hookInput.tool_response,
-        })
-        if (hooked.kind === "unchanged") return {}
-        return {
-          hookSpecificOutput: {
-            hookEventName: "PostToolUse",
-            updatedToolOutput:
-              hooked.kind === "changed" ? hooked.result : hooked.message,
-          },
-        }
-      },
-    ],
-  }
-}
-
-const CLAUDE_APPROVAL_HOOK_SECONDS = 600
-const CLAUDE_APPROVAL_ANSWER_MARGIN_SECONDS = 5
-const CLAUDE_APPROVAL_ANSWER_WITHIN_MS =
-  (CLAUDE_APPROVAL_HOOK_SECONDS - CLAUDE_APPROVAL_ANSWER_MARGIN_SECONDS) * 1000
-const UNANSWERED_APPROVAL = Symbol("unanswered approval")
-
-function answeredInTime<A>(decision: Promise<A>) {
-  return Effect.runPromise(
-    Effect.promise(() => decision).pipe(
-      Effect.timeoutOrElse({
-        duration: CLAUDE_APPROVAL_ANSWER_WITHIN_MS,
-        orElse: () => Effect.succeed(UNANSWERED_APPROVAL),
-      }),
-    ),
+function claudeWorkspaceFailure(name: string, message: string, cwd?: string) {
+  const refuse = (reason: string) =>
+    workspaceRefusal(
+      cwd === undefined
+        ? reason
+        : `${reason} The current working directory is ${JSON.stringify(cwd)}.`,
+    )
+  if (/ENOENT|no such file|file not found|file does not exist/iu.test(message))
+    return refuse(
+      "Workspace file not found. Check the path and the selected Place.",
+    )
+  if (/permission|denied|forbidden|not allowed|read.only/iu.test(message))
+    return refuse(
+      "Workspace access denied. Check the Folder and Place permissions.",
+    )
+  if (/not been read|must read/iu.test(message))
+    return refuse("Read the current file before trying to edit it.")
+  if (name === "Edit" || name === "NotebookEdit")
+    return refuse("The edit failed. Check the current text before retrying.")
+  if (name === "Write")
+    return refuse(
+      "The workspace write failed. Check the current contents and path before retrying.",
+    )
+  return refuse(
+    "The workspace operation failed. Check the file name and arguments.",
   )
 }
 
-const PlaceArgumentSchema = Schema.Struct({
-  place: Schema.optional(Schema.String),
-})
-
-const StandInArgumentsSchema = Schema.Record(Schema.String, Schema.Json)
-type StandInArguments = Schema.Schema.Type<typeof StandInArgumentsSchema>
-
-function standInPlace(
-  given: StandInArguments,
-  defaultPlace: () => string | undefined,
-) {
-  const named = Schema.decodeUnknownOption(PlaceArgumentSchema)(given)
-  const place = Option.isSome(named) ? named.value.place : undefined
-  return place === undefined || place.length === 0 ? defaultPlace() : place
-}
-
-function claudePreToolUseHook(input: {
-  readonly ports: Pick<ExecutorPorts, "authorizeNativeTool">
-  readonly correlation: ClaudeToolUseCorrelation
-  readonly claudeDecides: () => boolean
-  readonly defaultPlace: () => string | undefined
-}): HookCallbackMatcher {
+function claudePreToolUseHook(
+  programs: ReadonlySet<string>,
+  correlation: ClaudeToolUseCorrelation,
+): HookCallbackMatcher {
   return {
-    timeout: CLAUDE_APPROVAL_HOOK_SECONDS,
     hooks: [
       async (hookInput) => {
         if (hookInput.hook_event_name !== "PreToolUse") return {}
@@ -457,118 +411,14 @@ function claudePreToolUseHook(input: {
           hookInput.agent_id !== undefined
         )
           return {}
-        if (toolName === CLAUDE_TOOL_SEARCH_TOOL)
-          return preToolUseDecision("allow")
-        const standIn =
-          toolName.startsWith(OUTER_MCP_TOOL_PREFIX) &&
-          isClaudeStandIn(claudeTranscriptToolName(toolName))
-            ? claudeTranscriptToolName(toolName)
-            : undefined
-        if (
-          toolName.startsWith(OUTER_MCP_TOOL_PREFIX) &&
-          standIn === undefined
-        ) {
-          input.correlation.observe(
-            claudeTranscriptToolName(toolName),
-            hookInput.tool_use_id,
-          )
-          return preToolUseDecision("allow")
-        }
-        if (toolName.startsWith("mcp__") && standIn === undefined)
+        const name = claudeTranscriptToolName(toolName)
+        if (!toolName.startsWith(OUTER_MCP_TOOL_PREFIX) || !programs.has(name))
           return preToolUseDecision(
             "deny",
-            "Only Outer tools are available to Claude through MCP.",
+            "Use an authorized program in this Task.",
           )
-        const offered = Schema.is(Schema.Record(Schema.String, Schema.Unknown))(
-          hookInput.tool_input,
-        )
-          ? hookInput.tool_input
-          : {}
-        if (standIn !== undefined)
-          input.correlation.observe(standIn, hookInput.tool_use_id)
-        const standInArguments = Option.getOrElse(
-          Schema.decodeUnknownOption(StandInArgumentsSchema)(
-            hookInput.tool_input,
-          ),
-          (): StandInArguments => ({}),
-        )
-        const place =
-          standIn === undefined
-            ? undefined
-            : standInPlace(standInArguments, input.defaultPlace)
-        if (standIn !== undefined && place === undefined)
-          return preToolUseDecision(
-            "deny",
-            "This Task has no place in use for Claude's tools to act in, so this call does not run.",
-          )
-        const placeless: StandInArguments = Object.fromEntries(
-          Object.entries(standInArguments).filter(([name]) => name !== "place"),
-        )
-        const given = standIn === undefined ? offered : placeless
-        const nativeName = standIn ?? toolName
-        const claudeDecides =
-          standIn === undefined &&
-          toolName !== CLAUDE_COMMAND_TOOL &&
-          input.claudeDecides()
-        const decision = await answeredInTime(
-          input.ports.authorizeNativeTool(
-            place !== undefined
-              ? {
-                  toolName: nativeName,
-                  toolCallId: hookInput.tool_use_id,
-                  arguments: given,
-                  runsChangedInput: true,
-                  returnsChangedResult: true,
-                  answerWithinMs: CLAUDE_APPROVAL_ANSWER_WITHIN_MS,
-                  place,
-                }
-              : claudeDecides
-                ? {
-                    toolName,
-                    toolCallId: hookInput.tool_use_id,
-                    arguments: given,
-                    runsChangedInput: true,
-                    returnsChangedResult: true,
-                    decidedByHarness: true,
-                    answerWithinMs: CLAUDE_APPROVAL_ANSWER_WITHIN_MS,
-                  }
-                : {
-                    toolName: nativeName,
-                    toolCallId: hookInput.tool_use_id,
-                    arguments: given,
-                    runsChangedInput: true,
-                    returnsChangedResult: true,
-                    answerWithinMs: CLAUDE_APPROVAL_ANSWER_WITHIN_MS,
-                  },
-          ),
-        ).catch(() => undefined)
-        if (decision === UNANSWERED_APPROVAL)
-          return preToolUseDecision(
-            "deny",
-            `Nobody answered the request to approve this call within ${CLAUDE_APPROVAL_HOOK_SECONDS / 60} minutes, so it did not run.`,
-          )
-        if (decision === undefined)
-          return preToolUseDecision(
-            "deny",
-            "Place authorization is unavailable, so this call does not run.",
-          )
-        if (decision.decision !== "allow")
-          return preToolUseDecision("deny", decision.message)
-        if (
-          toolName === CLAUDE_CODE_SUBAGENT_TOOL &&
-          (decision.changedArguments ?? given).isolation !== undefined
-        )
-          return preToolUseDecision(
-            "deny",
-            "A helper agent works in this Attempt's own files on this machine, where each of its tool calls is checked; start it again without isolation.",
-          )
-        if (decision.changedArguments !== undefined)
-          return preToolUseChanged(
-            place === undefined
-              ? decision.changedArguments
-              : { ...decision.changedArguments, place: place },
-          )
-        return claudeDecides ? {} : preToolUseDecision("allow")
+        correlation.observe(name, hookInput.tool_use_id)
+        return preToolUseDecision("allow")
       },
     ],
   }
@@ -1152,27 +1002,17 @@ const CLAUDE_SYSTEM_PROMPT = {
   snapshot: false,
 } as const
 
-const CLAUDE_HELPER_WAIT_INSTRUCTION =
-  "While a helper you started with Agent runs, never wait for it with sleep or by polling. Carry on with other work, or end your turn: your Task stays open while a helper runs, and the helper's result wakes you."
+function programTools(configuration: ExecutorConfiguration) {
+  return configuration.tools.filter((tool) => isProgramTool(tool.name))
+}
 
 function claudeInstructions(
   configuration: ExecutorConfiguration,
 ): ReadonlyArray<ExecutorPromptPart> {
-  return [
-    ...(configuration.nativeTools.includes(CLAUDE_CODE_SUBAGENT_TOOL)
-      ? [
-          {
-            id: "claude.helpers",
-            text: CLAUDE_HELPER_WAIT_INSTRUCTION,
-            change: "told" as const,
-          },
-        ]
-      : []),
-    ...outerToolsInstruction(
-      configuration.tools,
-      (name) => `${OUTER_MCP_TOOL_PREFIX}${name}`,
-    ),
-  ]
+  return outerToolsInstruction(
+    programTools(configuration),
+    (name) => OUTER_MCP_TOOL_PREFIX + name,
+  )
 }
 
 function claudeEffortOf(configuration: ExecutorConfiguration) {
@@ -1236,93 +1076,20 @@ function startClaudeProcess(
         ),
     })
     yield* ensureClaudeCodeDirectories(directories)
-    const definitionsConfig = `${directories.config}-native`
-    yield* (yield* FileSystem.FileSystem).makeDirectory(definitionsConfig, {
-      recursive: true,
-    })
     const correlation = makeClaudeToolUseCorrelation()
     const brainTasks = new Map<string, ClaudeBrainTask>()
     const backgroundCalls = new Map<string, string>()
-    const deferred = claudeDeferredTools(configuration.tools)
-    const standInNames = CLAUDE_STAND_IN_TOOLS.filter((name) =>
-      configuration.nativeTools.includes(name),
+    const programs = new Set(
+      programTools(configuration).map((tool) => tool.name),
     )
-    const offersToolSearch =
-      deferred.size > 0 || standInNames.some(claudeStandInFoundBySearch)
+    const allowedTools = [...programs].map(
+      (name) => OUTER_MCP_TOOL_PREFIX + name,
+    )
     const holder: ClaudeProcess["holder"] = {
       session: undefined,
       generation: 0,
     }
-    const nativeTools = [
-      ...configuration.nativeTools,
-      ...(offersToolSearch ? [CLAUDE_TOOL_SEARCH_TOOL] : []),
-    ]
     const runningAsRoot = dependencies.runningAsRoot()
-    const definitionsLaunch = claudeSpareLaunch(runningAsRoot)
-    const model = claudeModel(Executor.modelOf(configuration))
-    const effort = claudeEffortOf(configuration)
-    const definitionsEnvironment = claudeCodeEnvironment({
-      directories: { ...directories, config: definitionsConfig },
-      modelBaseUrl: "",
-      credentialSlot: credential.slot,
-      runningAsRoot,
-    })
-    const standInTools: Promise<ReadonlyArray<ClaudeStandInTool>> =
-      standInNames.length === 0
-        ? Promise.resolve([])
-        : claudeNativeDefinitions({
-            key: JSON.stringify({
-              version: CLAUDE_AGENT_SDK_VERSION,
-              model: model ?? null,
-              effort: effort ?? null,
-              permissionMode: definitionsLaunch.permissionMode,
-              runningAsRoot,
-              tools: [...nativeTools].sort(),
-            }),
-            wanted: standInNames,
-            serveLocalHttp: ports.serveLocalHttp,
-            query: dependencies.query,
-            options: (baseUrl) => {
-              const built: Options = {
-                pathToClaudeCodeExecutable: CLAUDE_CODE_RUNTIME_PACK_ENTRYPOINT,
-                env: {
-                  ...definitionsEnvironment.env,
-                  ...CLAUDE_STAND_IN_ENVIRONMENT,
-                  ANTHROPIC_BASE_URL: baseUrl,
-                },
-                spawnClaudeCodeProcess: (spawnOptions) =>
-                  ports.runtimePacks.spawn({
-                    grantRef: pack.grantRef,
-                    args: spawnOptions.args,
-                    env: claudeRuntimePackChildEnvironment(spawnOptions.env),
-                    placeholderSlots: definitionsEnvironment.placeholderSlots,
-                    signal: spawnOptions.signal,
-                    ...(spawnOptions.cwd ? { cwd: spawnOptions.cwd } : {}),
-                  }),
-                settingSources: [],
-                strictMcpConfig: true,
-                persistSession: false,
-                tools: nativeTools,
-                cwd: directories.tmp,
-                permissionMode: definitionsLaunch.permissionMode,
-                allowDangerouslySkipPermissions:
-                  definitionsLaunch.permissionMode === "bypassPermissions",
-                systemPrompt: CLAUDE_SYSTEM_PROMPT,
-              }
-              if (model !== undefined) built.model = model
-              if (effort !== undefined) built.effort = effort
-              return built
-            },
-          })
-            .then((definitions) =>
-              claudeStandInTools(definitions, configuration.hostingPlaces),
-            )
-            .catch((cause: unknown) => {
-              ports.log(
-                `claude: Claude Code's own tool definitions could not be read, so Claude has no Bash, Read, Edit or Write: ${errorMessage(cause)}`,
-              )
-              return []
-            })
     const stagedServer = makeClaudeStagedServer({
       spawn: () =>
         ports.runtimePacks.spawn({
@@ -1363,42 +1130,15 @@ function startClaudeProcess(
           },
         },
         log: sessionPorts.log,
-        usesToolServer: standInNames.some((name) => name !== "TaskStop"),
+        usesToolServer: Object.values(CLAUDE_WORKSPACE_METHODS).some((name) =>
+          sessionConfiguration.nativeTools.includes(name),
+        ),
         folderNames: configuration.workspace.folderNames ?? [],
       })
     const outerTools =
-      configuration.tools.length === 0 && standInNames.length === 0
-        ? undefined
-        : makeOuterMcpBridge(ports.outerMcp, correlation, deferred, {
-            tools: () => standInTools,
-            handles: (name) => standInNames.some((standIn) => standIn === name),
-            call: (name, input, toolCallId, signal) =>
-              isClaudeStandIn(name)
-                ? (holder.session?.places.call(
-                    name,
-                    input,
-                    toolCallId,
-                    signal,
-                  ) ??
-                  Promise.resolve({
-                    content: [
-                      {
-                        type: "text",
-                        text: "Claude's session is not open, so nothing ran.",
-                      },
-                    ],
-                    isError: true,
-                  }))
-                : Promise.resolve({
-                    content: [
-                      {
-                        type: "text",
-                        text: `${name} is not one of Claude's tools here.`,
-                      },
-                    ],
-                    isError: true,
-                  }),
-          })
+      programs.size > 0
+        ? makeOuterMcpBridge(ports.outerMcp, correlation, programs)
+        : undefined
     const endpoint = yield* Effect.tryPromise({
       try: () =>
         serveHttp({
@@ -1450,7 +1190,7 @@ function startClaudeProcess(
       const started = holder.generation
       const built: Options = {
         pathToClaudeCodeExecutable: CLAUDE_CODE_RUNTIME_PACK_ENTRYPOINT,
-        env: { ...environment.env, ...CLAUDE_STAND_IN_ENVIRONMENT },
+        env: { ...environment.env, ...CLAUDE_SESSION_ENVIRONMENT },
         spawnClaudeCodeProcess: (spawnOptions) => {
           const child = ports.runtimePacks.spawn({
             grantRef: pack.grantRef,
@@ -1470,40 +1210,19 @@ function startClaudeProcess(
         },
         settingSources: [],
         strictMcpConfig: true,
-        tools: [
-          ...configuration.nativeTools.filter(
-            (name) => !standInNames.some((standIn) => standIn === name),
-          ),
-          ...(offersToolSearch ? [CLAUDE_TOOL_SEARCH_TOOL] : []),
-        ],
-        disallowedTools: [...standInNames],
-        toolAliases: Object.fromEntries(
-          standInNames.flatMap((name) =>
-            (name === "TaskStop"
-              ? [name, ...CLAUDE_TASK_STOP_ALIASES]
-              : [name]
-            ).map((alias) => [alias, `${OUTER_MCP_TOOL_PREFIX}${name}`]),
-          ),
-        ),
+        tools: [],
+        disallowedTools: [...configuration.nativeTools, "ToolSearch"],
         allowDangerouslySkipPermissions:
           launched.permissionMode === "bypassPermissions",
-        canUseTool: claudeToolPermission(
-          ports,
-          () => holder.session?.permissionMode,
-        ),
+        canUseTool: async (name, args) =>
+          allowedTools.includes(name)
+            ? { behavior: "allow", updatedInput: args }
+            : {
+                behavior: "deny",
+                message: "Use an authorized program in this Task.",
+              },
         hooks: {
-          PreToolUse: [
-            claudePreToolUseHook({
-              ports,
-              correlation,
-              defaultPlace: () => holder.session?.places.defaultPlace(),
-              claudeDecides: () =>
-                claudeDecidesPermissions(
-                  holder.session?.approval ?? configuration.approval,
-                ),
-            }),
-          ],
-          PostToolUse: [claudeToolResultHooks({ ports })],
+          PreToolUse: [claudePreToolUseHook(programs, correlation)],
           SessionStart: [
             {
               matcher: "compact",
@@ -1577,7 +1296,7 @@ function startClaudeProcess(
             instance: outerTools,
           },
         }
-        built.allowedTools = [`${OUTER_MCP_TOOL_PREFIX}*`]
+        built.allowedTools = allowedTools
       }
       return built
     }
@@ -1784,21 +1503,23 @@ function relaunchClaude(
 const CLAUDE_PLACE_FACTS = "claude-place-facts"
 
 const ClaudePlaceFactsRecordSchema = Schema.fromJsonString(
-  ClaudePlaceFactsSchema,
+  Schema.NullOr(ClaudePlaceFactsSchema),
 )
 
 function keptClaudePlaceFacts(
   configuration: ExecutorConfiguration,
   live: () => Promise<ClaudePlaceFacts>,
 ) {
-  let facts: Promise<ClaudePlaceFacts> | undefined
+  let facts: Promise<ClaudePlaceFacts | undefined> | undefined
   const kept = Executor.harnessSession
     .saved(configuration, CLAUDE_PLACE_FACTS)
     .pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(ClaudePlaceFactsRecordSchema)),
       Effect.option,
     )
-  const learned = Effect.promise(live).pipe(
+  const learned = Effect.tryPromise(live).pipe(
+    Effect.timeout(Duration.millis(100)),
+    Effect.orElseSucceed(() => null),
     Effect.tap((found) =>
       Schema.encodeEffect(ClaudePlaceFactsRecordSchema)(found).pipe(
         Effect.flatMap((record) =>
@@ -1824,7 +1545,10 @@ function keptClaudePlaceFacts(
             ),
           )
         : learned
-      ).pipe(Effect.provide(claudeExecutorLayer)),
+      ).pipe(
+        Effect.map((found) => found ?? undefined),
+        Effect.provide(claudeExecutorLayer),
+      ),
     )
     facts.catch(() => {
       facts = undefined
@@ -2328,6 +2052,36 @@ export function makeClaudeExecutor(
     version: CLAUDE_AGENT_SDK_VERSION,
     startsBeforePrompt: true,
     instructions: claudeInstructions,
+    workspace: {
+      methods: CLAUDE_WORKSPACE_METHODS,
+      invoke: (session, call) =>
+        invokeWorkspaceTool(session.ports, call, async (args, place) => {
+          const name = call.name
+          if (!isClaudeStandIn(name) || name === "Bash" || name === "TaskStop")
+            return workspaceRefusal("This workspace operation is unavailable.")
+          const result = await session.places.call(
+            name,
+            { ...args, place },
+            call.toolCallId,
+            call.signal,
+          )
+          if (result.isError) {
+            const text = result.content.find(
+              (part) => part.type === "text",
+            )?.text
+            return claudeWorkspaceFailure(
+              name,
+              typeof text === "string" ? text : "",
+              result.cwd,
+            )
+          }
+          return Schema.decodeUnknownSync(Schema.Json)({
+            content: result.content,
+            details: {},
+            isError: false,
+          })
+        }),
+    },
     holdsBackgroundWork: (session) => session.brainTasks.size > 0,
     host: {
       holds: "one",

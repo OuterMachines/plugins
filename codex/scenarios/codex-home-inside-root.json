@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "The harness's own shell prints where HOME and a second directory variable the harness file names (its private configuration directory where its shell can see one, otherwise TMPDIR) lead, with no approval asked: both lead inside this environment's root, following links such as the short $TMPDIR link to the Task's temporary folder that CODEX_HOME lies under, and resolving the nearest folder that exists when one has not been made, as the place's exec server never makes its CODEX_HOME, so the harness is not running on the person's real home"
+    "shows": "A Codex program prints HOME and the second private directory from inside its Place. Both paths are inside the isolated environment root."
   },
   "requires": ["space", "harness", "run"],
   "steps": [
@@ -73,13 +73,19 @@
         "requestId": { "$binding": "codex-home-request" },
         "actions": [
           {
-            "tool": "functions/exec",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "$concat": [
-                "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\":\"for v in HOME ",
-                { "$binding": "harness", "pointer": "/home/private" },
-                "; do p=\\\"$(printenv \\\"$v\\\")\\\"; d=\\\"$p\\\"; r=\\\"\\\"; while [ -n \\\"$d\\\" ] && [ ! -d \\\"$d\\\" ]; do r=\\\"/${d##*/}$r\\\"; d=\\\"${d%/*}\\\"; done; if [ -n \\\"$d\\\" ]; then printf '%s=%s%s/\\\\n' \\\"$v\\\" \\\"$(cd -P \\\"$d\\\" && pwd)\\\" \\\"$r\\\"; else printf '%s=%s (no such folder)\\\\n' \\\"$v\\\" \\\"$p\\\"; fi; done\"}))"
-              ]
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": {
+                  "$concat": [
+                    "for v in HOME ",
+                    { "$binding": "harness", "pointer": "/home/private" },
+                    "; do p=\"$(printenv \"$v\")\"; d=\"$p\"; r=\"\"; while [ -n \"$d\" ] && [ ! -d \"$d\" ]; do r=\"/${d##*/}$r\"; d=\"${d%/*}\"; done; if [ -n \"$d\" ]; then printf '%s=%s%s/\\n' \"$v\" \"$(cd -P \"$d\" && pwd)\" \"$r\"; else printf '%s=%s (no such folder)\\n' \"$v\" \"$p\"; fi; done"
+                  ]
+                }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]

@@ -27,7 +27,6 @@
     "@outer/services": "workspace:*",
     "@outer/utils": "workspace:*",
     "@earendil-works/pi-ai": "catalog:",
-    "@earendil-works/pi-codemode": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",
     "@effect/platform-node": "catalog:",
     "effect": "catalog:"

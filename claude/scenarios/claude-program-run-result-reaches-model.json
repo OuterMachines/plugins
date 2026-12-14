@@ -19,7 +19,9 @@
         "input": {
           "body": {
             "key": "claude-program-task",
-            "space": { "$binding": "space" },
+            "space": {
+              "$binding": "space"
+            },
             "roots": true,
             "trees": [
               {
@@ -39,33 +41,57 @@
         },
         "select": "/data/created/0/taskId"
       },
-      "assert": [{ "pointer": "", "expect": { "present": true } }]
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
     },
     {
       "id": "claude-program-request",
       "operation": "wait",
       "input": {
         "kind": "model",
-        "taskId": { "$binding": "claude-program-task" },
-        "match": { "messageIncludes": ["[claude-program]"] },
+        "taskId": {
+          "$binding": "claude-program-task"
+        },
+        "match": {
+          "messageIncludes": ["[claude-program]"]
+        },
         "timeoutMs": 30000
       },
       "assert": [
-        { "pointer": "", "expect": { "length": 1 } },
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        },
         {
           "pointer": "/0/conversation/tools/*/name",
-          "expect": { "contains": "mcp__outer__program_run" }
+          "expect": {
+            "contains": "mcp__outer__program_run"
+          }
         }
       ]
     },
     {
       "id": "claude-program-running",
       "operation": "inspect",
-      "input": { "taskId": { "$binding": "claude-program-task" } },
+      "input": {
+        "taskId": {
+          "$binding": "claude-program-task"
+        }
+      },
       "assert": [
         {
           "pointer": "/attempt/placeId",
-          "expect": { "equals": "local-computer-sandboxed" }
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
         }
       ]
     },
@@ -80,35 +106,63 @@
         "actions": [
           {
             "tool": "mcp__outer__program_run",
-            "input": { "source": "return \"claude-program-ok-\" + (1 + 1)" }
+            "input": {
+              "source": "return \"claude-program-ok-\" + (1 + 1)",
+              "yield_time_ms": 15000
+            }
           }
         ]
       },
-      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
     },
     {
       "id": "claude-program-after-run",
       "operation": "wait",
       "input": {
         "kind": "model",
-        "taskId": { "$binding": "claude-program-task" },
+        "taskId": {
+          "$binding": "claude-program-task"
+        },
         "match": {
           "messageIncludes": ["[claude-program]", "Run one Tool Program"]
         },
         "timeoutMs": 30000
       },
-      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
     },
     {
       "id": "claude-program-result",
       "operation": "model.pending",
       "input": {
-        "taskId": { "$binding": "claude-program-task" },
+        "taskId": {
+          "$binding": "claude-program-task"
+        },
         "match": {
           "messageIncludes": ["[claude-program]", "claude-program-ok-2"]
         }
       },
-      "assert": [{ "pointer": "/count", "expect": { "equals": 1 } }]
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 1
+          }
+        }
+      ]
     },
     {
       "id": "claude-program-answer",
@@ -118,20 +172,38 @@
           "$binding": "claude-program-after-run",
           "pointer": "/0/requestId"
         },
-        "actions": [{ "say": "Ran the program." }]
+        "actions": [
+          {
+            "say": "Ran the program."
+          }
+        ]
       },
-      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
     },
     {
       "id": "claude-program-done",
       "operation": "wait",
       "input": {
         "kind": "task",
-        "taskId": { "$binding": "claude-program-task" },
+        "taskId": {
+          "$binding": "claude-program-task"
+        },
         "timeoutMs": 20000
       },
       "assert": [
-        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } },
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
         {
           "pointer": "/attempt/attemptId",
           "expect": {

@@ -22,7 +22,7 @@ export const codeModeModelTools = [
   {
     name: "program_run",
     description:
-      "Run TypeScript Tool Program source using the admitted hidden callable catalog.",
+      "Run TypeScript source or a saved Task file with optional JSON input.",
     inputSchema: modelToolSchema(CodeModeProgramRunInput),
   },
   {
@@ -79,7 +79,7 @@ export default definePlugin({
           runtime: {
             modelTools: codeModeModelTools,
             runnerConfig: {
-              initialYieldMs: 50,
+              initialYieldMs: 15_000,
               maxToolCalls: 128,
               maxConcurrentToolCalls: 8,
               maxOutputBytes: 262_144,
@@ -103,7 +103,7 @@ export default definePlugin({
                 return {
                   label: "Code Mode",
                   runnerConfig: {
-                    initialYieldMs: 50,
+                    initialYieldMs: 15_000,
                     maxToolCalls: 128,
                     maxConcurrentToolCalls: 8,
                     maxOutputBytes: 262_144,

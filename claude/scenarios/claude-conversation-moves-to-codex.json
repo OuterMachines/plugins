@@ -307,7 +307,7 @@
             "moved-from-claude-two",
             "moved-from-claude-reply-one"
           ],
-          "toolName": "functions/exec"
+          "toolName": "program_run"
         },
         "timeoutMs": 90000
       },
@@ -432,7 +432,7 @@
             "moved-from-claude-reply-one",
             "moved-from-claude-reply-two"
           ],
-          "toolName": "mcp__outer__Write"
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
         },
         "timeoutMs": 90000
       },

@@ -1,6 +1,6 @@
 ---
 name: outer-api
-description: Discover and invoke Outer Gateway API operations through the supplied client. Every Attempt has the API as the person it works for; a change asks for approval the way a shell command does.
+description: Discover and invoke Outer Gateway API operations through the outer client as the Task's person.
 ---
 
 Run the client as `outer`: the Attempt's PATH starts with the folder holding

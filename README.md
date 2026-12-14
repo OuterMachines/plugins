@@ -77,6 +77,8 @@ Each one works as the Google account a Space chooses, through Google's hosted MC
 | Plugin | What it does |
 |:-------|:-------------|
 | [GitHub accounts](github/) | Adds GitHub accounts by token. |
+| [Notte](notte/) | Browse websites, extract data and capture screenshots in a Notte cloud browser. |
+| [TraceRoot](traceroot/) | Inspect traces, findings and evaluation runs in a TraceRoot project through its hosted MCP server. |
 | [Jujutsu](jujutsu/) | Jujutsu repositories as a Space's folders. |
 | [Tailscale for Agents](tailscale-for-agents/) | Connects a Space's agents to its tailnet, with a separate ephemeral identity for each place. |
 | [Hex Transcription](hex/) | Transcribes dictation on your computer with Hex's local speech models, so the audio never leaves it. |

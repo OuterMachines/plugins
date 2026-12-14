@@ -168,6 +168,36 @@ function toolResultContent(
   )
 }
 
+const workspaceAnswer = Schema.decodeUnknownOption(
+  Schema.Struct({
+    content: Schema.optional(Schema.Union([Schema.String, ContentSchema])),
+    metadata: Schema.optional(Schema.Json),
+    output: Schema.optional(Schema.Json),
+  }),
+)
+
+export function openCodeWorkspaceResult(name: string, value: Schema.Json) {
+  const result = workspaceAnswer(value)
+  if (Option.isNone(result)) return undefined
+  const { content, output, metadata } = result.value
+  const parts =
+    typeof content === "string"
+      ? [{ type: "input_text", text: content }]
+      : toolResultContent(content)
+  if (parts.length === 0 && output === undefined) return undefined
+  const details: Record<string, Schema.Json> = {}
+  if (name !== "read" && output !== undefined) details.output = output
+  if (metadata !== undefined) details.metadata = metadata
+  return Schema.decodeUnknownSync(Schema.Json)({
+    content:
+      parts.length > 0
+        ? parts
+        : [{ type: "input_text", text: JSON.stringify(output) }],
+    details,
+    isError: false,
+  })
+}
+
 export type OpenCodeTranscriptProjector = ReturnType<
   typeof makeOpenCodeTranscriptProjector
 >

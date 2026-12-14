@@ -1,6 +1,6 @@
 ---
 name: outer-docs
-description: Understand and configure Outer itself, including Spaces, account files, Folders, places, skills, saved workflows, plugins, sharing, and artifacts (pages made for the person). Use for requests to create or change an Outer workspace, explain its behavior, inspect why a configuration has not applied, or make a chart, dashboard or other page for the person to open.
+description: Understand and configure Outer (Spaces, account files, Folders, places, skills, workflows, plugins, sharing, artifacts) or inspect config.
 ---
 
 # Outer Docs
@@ -9,10 +9,14 @@ Use the current Space's instructions and the relevant reference below. Read the
 current configuration before editing it. This guidance applies to any authorized
 Task, including a child Task; it adds no permission or root-only restriction.
 
+In `program_run`, call known operations directly. For unfamiliar names, use
+`await tools.search({query: "folders"})` and use the exact path it returns.
+
 When the person wants a Space, a Folder, a Space's agents or default model, a
 model provider, a computer, a computer's network options, a plugin or a
-Space's place created,
-changed, attached, detached, turned on or off in a Space, removed or deleted, draft it with `draft_config`: the person gets a form in your message,
+Space's place created, changed, attached, detached, turned on or off in a
+Space, removed or deleted, draft it with `tools.tasks.draftConfig`.
+The person gets a form in your message,
 pre-filled with what you know, and makes the change as themselves. Don't ask for
 the details in text first; leave out what you don't know, say in `note`, in one
 line, why the change is proposed, and end your turn: the form shows its fields,
@@ -51,7 +55,7 @@ edit to an account file is a request too.
 | `.outer/rules/<name>.md` | Space rules every Task reads, one purpose per file; `orchestration.md` is the model, reasoning and place Tasks are created with | [Rules](references/rules.md), [Orchestration](references/orchestration.md) |
 | `.outer/plugins/<plugin id>/<file>` | The Space's own changes to one plugin: a root's added text or an edited saved workflow | [Plugins](references/plugins.md) |
 | `.outer/skills/<name>/SKILL.md` | The Space's own skills | [Skills](references/skills.md) |
-| `.outer/workflows/<name>.js` and `<name>.samples.json` | Saved workflows and their dry-run samples | [Workflows](references/workflows.md) |
+| `.outer/workflows/<name>.ts` or `<name>.js`, plus `<name>.samples.json` | Saved workflows and their dry-run samples | [Workflows](references/workflows.md) |
 | `.outer/artifacts/<name>/page.tsx` and `artifact.json` | Pages made for the person, sent as artifacts | [Artifacts](references/artifacts.md) |
 | `.outer/account/settings.json` | The person's defaults and budgets | [Account](references/account.md) |
 | `.outer/account/mcp.json` | The person's MCP servers | [Account](references/account.md) |

@@ -35,10 +35,7 @@ import {
   Result,
   Schema,
 } from "effect"
-import * as Crypto from "@outer/utils/crypto"
 import * as Base64 from "effect/encoding/Base64"
-import * as Hex from "effect/encoding/Hex"
-import * as NodeCrypto from "@outer/utils/node-crypto"
 
 export const PI_PLACE_TOOL_NAMES: ReadonlyArray<string> = [
   "read",
@@ -175,129 +172,6 @@ export function makePiPlaces(places: ExecutorPlaces | undefined) {
       : folderIn(placeId, toolCallId)
   }
 
-  const verifyTmpRegularFile = (local: string) =>
-    Effect.tryPromise({
-      try: async () => {
-        const os = await import("node:os")
-        const fsp = await import("node:fs/promises")
-        const nodePath = await import("node:path")
-        const tmpReal = await fsp.realpath(os.tmpdir())
-        const stat = await fsp.lstat(local)
-        if (!stat.isFile() || stat.isSymbolicLink()) return undefined
-        const fileReal = await fsp.realpath(local)
-        if (nodePath.dirname(fileReal) !== tmpReal) return undefined
-        return { path: fileReal, size: stat.size }
-      },
-      catch: () => new Error("invalid temp file"),
-    }).pipe(Effect.orElseSucceed(() => undefined))
-
-  const readBoundedTmpFile = (
-    filePath: string,
-    size: number,
-    maxBytes: number,
-  ) =>
-    Effect.tryPromise({
-      try: async () => {
-        const fsp = await import("node:fs/promises")
-        const fsConstants = (await import("node:fs")).constants
-        const handle = await fsp.open(
-          filePath,
-          fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
-        )
-        try {
-          const readLen = Math.min(size, maxBytes)
-          const start = Math.max(0, size - readLen)
-          const buf = Buffer.alloc(readLen)
-          let got = 0
-          while (got < readLen) {
-            const res = await handle.read(buf, got, readLen - got, start + got)
-            if (res.bytesRead <= 0) break
-            got += res.bytesRead
-          }
-          return new Uint8Array(buf.buffer, buf.byteOffset, got)
-        } finally {
-          await handle.close()
-        }
-      },
-      catch: () => new Error("failed to read bounded temp file"),
-    })
-
-  const keptInPlace = (input: {
-    readonly toolCallId: string
-    readonly local: string
-  }) =>
-    Effect.gen(function* () {
-      const placeId = places?.defaultPlace
-      if (placeId === undefined) return undefined
-      const placeFolder = yield* folder(input.toolCallId)
-      if (placeFolder === undefined) return undefined
-      const verified = yield* verifyTmpRegularFile(input.local)
-      if (verified === undefined) return undefined
-      const fileSystem = yield* FileSystem.FileSystem
-      const bytes = yield* readBoundedTmpFile(
-        verified.path,
-        verified.size,
-        PLACE_FULL_OUTPUT_MAX_BYTES,
-      )
-      const digest = yield* (yield* Crypto.Crypto).digest("SHA-256", bytes)
-      const extension = verified.path.match(/\.[a-z0-9]{1,8}$/u)?.[0] ?? ""
-      const placed = `${placeFolder}/${PLACE_TOOL_FILES_FOLDER}/${Hex.encode(digest)}${extension}`
-      yield* call({
-        placeId,
-        toolCallId: `${input.toolCallId}:tool-file`,
-        toolName: "write",
-        operation: {
-          kind: "file.write",
-          path: placed,
-          content: Base64.encode(bytes),
-        },
-      })
-      yield* fileSystem.remove(verified.path, { force: true })
-      return placed
-    }).pipe(
-      Effect.provide(NodeFileSystem.layer),
-      Effect.provide(NodeCrypto.layer),
-      Effect.option,
-      Effect.map(Option.getOrUndefined),
-    )
-
-  const contentInPlace = <Part extends PiToolPart>(
-    toolCallId: string,
-    content: ReadonlyArray<Part>,
-  ) =>
-    Effect.gen(function* () {
-      if (places?.defaultPlace === undefined) return undefined
-      const locals = [
-        ...new Set(
-          content.flatMap((part) =>
-            part.type === "text"
-              ? [...part.text.matchAll(LOCAL_CODEMODE_FILE)].map(
-                  (found) => found[0],
-                )
-              : [],
-          ),
-        ),
-      ]
-      if (locals.length === 0) return undefined
-      const moved = new Map<string, string>()
-      for (const local of locals) {
-        const placed = yield* keptInPlace({ toolCallId, local })
-        if (placed !== undefined) moved.set(local, placed)
-      }
-      if (moved.size === 0) return undefined
-      return content.map((part) =>
-        part.type === "text"
-          ? {
-              ...part,
-              text: [...moved].reduce(
-                (text, [local, placed]) => text.replaceAll(local, placed),
-                part.text,
-              ),
-            }
-          : part,
-      )
-    })
-
   return {
     call,
     target,
@@ -310,7 +184,6 @@ export function makePiPlaces(places: ExecutorPlaces | undefined) {
     clearFolders: () => {
       folders.clear()
     },
-    contentInPlace,
   }
 }
 
@@ -975,7 +848,6 @@ type PiToolPart =
 const PLACE_FULL_OUTPUT_MAX_BYTES = PLACE_KEPT_OUTPUT_MAX_BYTES
 const PLACE_FULL_OUTPUT_WAIT_MS = 60_000
 const LOCAL_FULL_OUTPUT = /\S*pi-bash-[0-9a-f]+\.log/
-const LOCAL_CODEMODE_FILE = /\/\S*\/pi-codemode-[0-9a-f]+\.[a-z0-9]{1,8}/gu
 const PLACE_TOOL_FILES_FOLDER = ".outer/files/tool-files"
 
 function keptOutputInPlace(
@@ -1188,6 +1060,7 @@ export function piPlaceToolsExtension(input: {
       fromHome: path !== undefined && startsAtHome(path),
     })
     pi.registerTool({
+      exposure: "deferred",
       name: read.name,
       label: read.label,
       description: read.description,
@@ -1206,6 +1079,7 @@ export function piPlaceToolsExtension(input: {
         const call = placeCall(place, toolCallId, read.name, signal, given.path)
         return createReadToolDefinition(placeRoot(place), {
           operations: placeReadOperations(call),
+          autoResizeImages: false,
         }).execute(
           toolCallId,
           given,
@@ -1216,6 +1090,7 @@ export function piPlaceToolsExtension(input: {
       },
     })
     pi.registerTool({
+      exposure: "deferred",
       name: bash.name,
       label: bash.label,
       description: bash.description,
@@ -1251,6 +1126,7 @@ export function piPlaceToolsExtension(input: {
       },
     })
     pi.registerTool({
+      exposure: "deferred",
       name: edit.name,
       label: edit.label,
       description: edit.description,
@@ -1304,6 +1180,7 @@ export function piPlaceToolsExtension(input: {
       },
     })
     pi.registerTool({
+      exposure: "deferred",
       name: write.name,
       label: write.label,
       description: write.description,

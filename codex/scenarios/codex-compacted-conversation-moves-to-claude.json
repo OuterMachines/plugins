@@ -424,7 +424,7 @@
             { "$binding": "harness", "pointer": "/compaction/summary" },
             "compacted-on-codex-reply-two"
           ],
-          "toolName": "mcp__outer__Write"
+          "toolName": "mcp__outer__program_run"
         },
         "timeoutMs": 90000
       },

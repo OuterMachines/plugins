@@ -22,20 +22,10 @@ import {
   CURSOR_SDK_ENTRYPOINT,
   CURSOR_SDK_PACK_ID,
   CURSOR_SDK_VERSION,
+  CURSOR_WORKSPACE_METHODS,
 } from "#cursor/cursor-harness"
-import {
-  type CursorPlaces,
-  type CursorToolCalls,
-  makeCursorPlaces,
-  makeCursorToolCalls,
-} from "#cursor/cursor-places"
-import {
-  CURSOR_PLACE_DESCRIPTION,
-  CURSOR_PLACE_TOOL_NAMES,
-  CURSOR_PLACES_MOUNT,
-  CURSOR_SEARCH_TOOL,
-  CURSOR_SHELL_TOOL,
-} from "#cursor/cursor-file-tree"
+import { cursorWorkspace } from "#cursor/cursor-places"
+import { isProgramTool } from "@outer/processor/program-settle-rule"
 import {
   type CursorHostCommand,
   type CursorHostEvent,
@@ -59,7 +49,7 @@ import {
   type ExecutorPorts,
   ExecutorRefusal,
   type ExecutorTurnInput,
-  hostedPlaceDescription,
+  invokeWorkspaceTool,
   OUTER_MCP_SERVER_NAME,
 } from "@outer/processor/executor"
 import {
@@ -264,27 +254,6 @@ type CursorDirectories = {
   readonly state: string
 }
 
-const CURSOR_TREE_REFUSED_TOOLS: ReadonlySet<string> = new Set(["shell"])
-const CURSOR_UNASKED_WEB_TOOLS: ReadonlySet<string> = new Set([
-  "webSearch",
-  "webFetch",
-])
-
-function cursorSdkTools(
-  nativeTools: ReadonlyArray<string>,
-  approval: HarnessApproval,
-) {
-  return [
-    ...nativeTools.filter(
-      (tool) =>
-        !CURSOR_TREE_REFUSED_TOOLS.has(tool) &&
-        (approval.choice === "full_access" ||
-          !CURSOR_UNASKED_WEB_TOOLS.has(tool)),
-    ),
-    "mcp",
-  ]
-}
-
 function cursorDirectories(processorDir: string) {
   return Effect.gen(function* () {
     const path = yield* Path
@@ -295,12 +264,6 @@ function cursorDirectories(processorDir: string) {
       state: path.join(path.resolve(processorDir), "cursor-state"),
     } satisfies CursorDirectories
   })
-}
-
-function cursorPlacesInstruction(defaultPlace: string | undefined) {
-  if (defaultPlace === undefined)
-    return `How you reach files and places: this Task's place runs no command and holds no files, so your file tools and ${CURSOR_SHELL_TOOL} have nowhere to act.`
-  return `How you reach files and places: your file tools work on a tree. Its root / is the disk of ${defaultPlace}, this Task's place in use, and your workspace is this Task's folder there, which your shell starts in. Every place attached to this Space is also there as ${CURSOR_PLACES_MOUNT}/<place id>/, that place's whole disk below it, so ${CURSOR_PLACES_MOUNT}/<id>/<path> is <path> in that place; the places tool lists the ids. You have no Shell or terminal tool of your own: run every command with ${CURSOR_SHELL_TOOL}, and name place to run it in another place, where it starts in this Task's folder there (pwd prints it). Grep reads a place's files one by one across the link, so search files under ${CURSOR_PLACES_MOUNT}/ with ${CURSOR_SEARCH_TOOL}, which runs ripgrep where they are.`
 }
 
 function cursorHostEnvironment(input: {
@@ -353,8 +316,6 @@ type CursorSession = {
   readonly ports: ExecutorPorts
   readonly primaryDir: string
   readonly connection: CursorHostConnection
-  readonly places: CursorPlaces
-  readonly calls: CursorToolCalls
   readonly scope: Scope.Closeable
   stopTools: AbortController
   readonly asked: Map<string, (answer: CursorHoldsAnswer) => void>
@@ -403,23 +364,10 @@ function routeCursorEvent(session: CursorSession) {
       session.asked.delete(event.turnId)
       return
     }
-    if (event.type === "ask") {
-      void session.places
-        .answer(event.ask, session.stopTools.signal)
-        .then((answer) =>
-          session.connection.send({
-            type: "answer",
-            askId: event.askId,
-            answer,
-          }),
-        )
-      return
-    }
     const live = session.live
     if (live === undefined) return
     switch (event.type) {
       case "update":
-        session.calls.observe(event.update)
         live.projector.handle(event.update)
         return
       case "steered":
@@ -492,11 +440,14 @@ function openCursorSession(
     yield* fileSystem
       .makeDirectory(directories.state, { recursive: true })
       .pipe(Effect.mapError(() => refusal("cursor_folder_unavailable")))
+    const programs = configuration.tools
+      .filter((tool) => isProgramTool(tool.name))
+      .map((tool) => tool.name)
     const outerServer =
-      configuration.tools.length === 0
+      programs.length === 0
         ? undefined
         : yield* Effect.tryPromise({
-            try: () => ports.outerMcp.serveHttp(),
+            try: () => ports.outerMcp.serveHttp({ tools: programs }),
             catch: () => refusal("cursor_outer_tools_unavailable"),
           })
     const scope = yield* Scope.make()
@@ -564,14 +515,6 @@ function openCursorSession(
         "cursor-store",
       ),
       model,
-      tools: cursorSdkTools(configuration.nativeTools, configuration.approval),
-      placeTools: configuration.nativeTools.filter((tool) =>
-        CURSOR_PLACE_TOOL_NAMES.includes(tool),
-      ),
-      placeDescription: hostedPlaceDescription(
-        CURSOR_PLACE_DESCRIPTION,
-        configuration.hostingPlaces,
-      ),
       mcpServers:
         outerServer === undefined
           ? {}
@@ -582,24 +525,16 @@ function openCursorSession(
                 headers: { ...outerServer.headers },
               },
             },
-      systemPrompt: [
-        configuration.systemPrompt.trim(),
-        cursorPlacesInstruction(ports.places?.defaultPlace),
-      ]
-        .filter((part) => part.length > 0)
-        .join("\n\n"),
+      systemPrompt: configuration.systemPrompt.trim(),
     }
     if (configuration.checkpoint !== undefined)
       Object.assign(open, { checkpoint: configuration.checkpoint })
     if (resume) Object.assign(open, { resume: true })
     connection.send(open)
-    const calls = makeCursorToolCalls()
     const session: CursorSession = {
       ports,
       primaryDir: folder,
       connection,
-      places: makeCursorPlaces({ ports, calls }),
-      calls,
       scope,
       stopTools: new AbortController(),
       asked: new Map(),
@@ -757,7 +692,6 @@ function runCursorTurn(
       })
     const images = yield* cursorMessageImages(input.files ?? [], session)
     const { live, outcome } = startLiveTurn(session, input, emit)
-    const workspace = yield* session.places.workspace
     const send: Extract<CursorHostCommand, { readonly type: "send" }> = {
       type: "send",
       turnId: input.turnId,
@@ -766,7 +700,6 @@ function runCursorTurn(
       apiKey: OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER,
     }
     if (images.length > 0) Object.assign(send, { images })
-    if (workspace !== undefined) Object.assign(send, { workspace })
     session.connection.send(send)
     const ended = yield* Effect.promise(() => outcome).pipe(
       Effect.ensuring(Effect.sync(() => endLiveTurn(session, live))),
@@ -891,6 +824,21 @@ export function makeCursorExecutor(
     description: "Runs Cursor's agent through the Cursor SDK.",
     version: CURSOR_SDK_VERSION,
     promptReaches: "each_open",
+    workspace: {
+      methods: CURSOR_WORKSPACE_METHODS,
+      invoke: (session, call) =>
+        invokeWorkspaceTool(session.ports, call, (args, place) =>
+          cursorWorkspace(
+            session.ports,
+            {
+              ...call,
+              signal: AbortSignal.any([call.signal, session.stopTools.signal]),
+            },
+            args,
+            place,
+          ),
+        ),
+    },
     open: start(false),
     resume: start(true),
     holdsTurn: cursorSessionHoldsTurn,

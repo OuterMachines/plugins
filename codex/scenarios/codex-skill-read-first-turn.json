@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A skill shipped with the product reaches the Task on its first turn as the path of a SKILL.md file among the Task's own files: the path is taken from the held first model request, task_files read reads that file from the Gateway with no checkout and nothing of it in the sandbox, and the result recorded for that tool call on the Task's transcript holds the file's own header"
+    "shows": "A skill shipped with the product reaches the Task on its first turn as the path of a SKILL.md file among the Task's own files: the path is taken from the held first model request, tools.files.task reads that file from the Gateway with no checkout and nothing of it in the sandbox, and the result recorded for that tool call on the Task's transcript holds the file's own header"
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -19,7 +19,9 @@
         "input": {
           "body": {
             "key": "codex-skill-task",
-            "space": { "$binding": "space" },
+            "space": {
+              "$binding": "space"
+            },
             "roots": true,
             "trees": [
               {
@@ -39,15 +41,27 @@
         },
         "select": "/data/created/0/taskId"
       },
-      "assert": [{ "pointer": "", "expect": { "present": true } }]
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "present": true
+          }
+        }
+      ]
     },
     {
       "id": "codex-skill-request",
       "operation": "wait",
       "input": {
         "kind": "model",
-        "taskId": { "$binding": "codex-skill-task" },
-        "match": { "$binding": "harness", "pointer": "/turn" },
+        "taskId": {
+          "$binding": "codex-skill-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
         "timeoutMs": 20000
       },
       "retain": "/0/requestId",
@@ -58,52 +72,97 @@
           "pattern": "(\\.outer/files/skills/skill/SKILL\\.md)"
         }
       ],
-      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
     },
     {
       "id": "codex-skill-running",
       "operation": "inspect",
-      "input": { "taskId": { "$binding": "codex-skill-task" } },
+      "input": {
+        "taskId": {
+          "$binding": "codex-skill-task"
+        }
+      },
       "assert": [
         {
           "pointer": "/attempt/placeId",
-          "expect": { "equals": "local-computer-sandboxed" }
+          "expect": {
+            "equals": "local-computer-sandboxed"
+          }
         },
-        { "pointer": "/attempt/endedAt", "expect": { "present": false } },
-        { "pointer": "/task/outcome", "expect": { "present": false } }
+        {
+          "pointer": "/attempt/endedAt",
+          "expect": {
+            "present": false
+          }
+        },
+        {
+          "pointer": "/task/outcome",
+          "expect": {
+            "present": false
+          }
+        }
       ]
     },
     {
       "id": "codex-skill-read",
       "operation": "model.respond",
       "input": {
-        "requestId": { "$binding": "codex-skill-request" },
+        "requestId": {
+          "$binding": "codex-skill-request"
+        },
         "actions": [
           {
-            "tool": "functions/exec",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "$concat": [
-                "text(await tools.mcp__outer__task_files({\"action\": \"read\", \"path\": \"",
-                { "$binding": "codex-skill-path" },
-                "\"}))"
-              ]
+              "source": "export default async function main(input) { return tools.files.task(input) }",
+              "input": {
+                "action": "read",
+                "path": { "$binding": "codex-skill-path" }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
       },
-      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
     },
     {
       "id": "codex-skill-after-read",
       "operation": "wait",
       "input": {
         "kind": "model",
-        "taskId": { "$binding": "codex-skill-task" },
-        "match": { "$binding": "harness", "pointer": "/turn" },
+        "taskId": {
+          "$binding": "codex-skill-task"
+        },
+        "match": {
+          "$binding": "harness",
+          "pointer": "/turn"
+        },
         "timeoutMs": 20000
       },
       "retain": "/0/requestId",
-      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+      "assert": [
+        {
+          "pointer": "",
+          "expect": {
+            "length": 1
+          }
+        }
+      ]
     },
     {
       "id": "codex-skill-recorded",
@@ -112,11 +171,19 @@
         "kind": "api",
         "query": {
           "operationId": "task.transcript",
-          "input": { "path": { "taskId": { "$binding": "codex-skill-task" } } },
+          "input": {
+            "path": {
+              "taskId": {
+                "$binding": "codex-skill-task"
+              }
+            }
+          },
           "select": "/data/items"
         },
         "pointer": "/*/kind",
-        "expect": { "contains": "tool_call" },
+        "expect": {
+          "contains": "tool_call"
+        },
         "timeoutMs": 20000
       },
       "retain": "/0/kind",
@@ -128,28 +195,53 @@
         }
       ],
       "assert": [
-        { "pointer": "/*/kind", "expect": { "contains": "tool_call" } }
+        {
+          "pointer": "/*/kind",
+          "expect": {
+            "contains": "tool_call"
+          }
+        }
       ]
     },
     {
       "id": "codex-skill-answer",
       "operation": "model.respond",
       "input": {
-        "requestId": { "$binding": "codex-skill-after-read" },
-        "actions": [{ "say": "Read the skill." }]
+        "requestId": {
+          "$binding": "codex-skill-after-read"
+        },
+        "actions": [
+          {
+            "say": "Read the skill."
+          }
+        ]
       },
-      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+      "assert": [
+        {
+          "pointer": "/responded",
+          "expect": {
+            "equals": true
+          }
+        }
+      ]
     },
     {
       "id": "codex-skill-done",
       "operation": "wait",
       "input": {
         "kind": "task",
-        "taskId": { "$binding": "codex-skill-task" },
+        "taskId": {
+          "$binding": "codex-skill-task"
+        },
         "timeoutMs": 20000
       },
       "assert": [
-        { "pointer": "/task/lifecycle", "expect": { "equals": "done" } },
+        {
+          "pointer": "/task/lifecycle",
+          "expect": {
+            "equals": "done"
+          }
+        },
         {
           "pointer": "/attempt/attemptId",
           "expect": {

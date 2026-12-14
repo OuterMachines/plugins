@@ -279,7 +279,7 @@ export const browserToolSpecs = {
   open: spec({
     name: "browser_open",
     description:
-      "Open a new tab in this Task's own headless browser and return its tabId. The Task's tabs share cookies and storage; other Tasks never see them. Pages opened by the page become new tabs.",
+      "Open a new tab in this Task's own headless browser and return its tabId. For agent-driven headless automation only — never opens a UI browser pane for the person (use tools.tasks.sendMessage links, or update_task open_port + links for local servers, to give the person a card that opens in Outer's browser pane). The Task's tabs share cookies and storage; other Tasks never see them. Pages opened by the page become new tabs.",
     schema: OpenSchema,
     annotations: ACTING,
   }),

@@ -1,7 +1,7 @@
 # Plugins
 
 To add or remove a plugin for the person, or turn one on or off in a Space,
-draft it with `draft_config` (subject `app`, which is a plugin), naming the
+draft it with `tools.tasks.draftConfig` (subject `app`, which is a plugin), naming the
 plugin by its id. Call it a plugin when you write to the person or name a Task,
 as the Plugins page does. Read the ids first with
 `outer api invoke productPlugins.names`, which lists every plugin this Outer
@@ -15,7 +15,7 @@ plugin is on.
 
 A plugin's accounts, such as exe.dev's API key or a model provider's key or
 sign-in (OpenAI's Sign in with ChatGPT, Anthropic's Claude setup token), are
-added with `draft_config` subject `plugin_account`, action `create`, the
+added with `tools.tasks.draftConfig` subject `plugin_account`, action `create`, the
 plugin's id as target. `kind` names the kind of account by its id or name;
 leave it out for the one the plugin's setup asks for. `label` suggests a name.
 The card shows that kind's own form: the person pastes the key or token, or
@@ -37,7 +37,7 @@ current identifiers; `productPlugins.list` adds each plugin's build, grants and
 install progress. Keep unrelated lines and provider selections unchanged when
 editing one plugin.
 
-To change a plugin itself, draft it with `draft_config` (subject `app`, action
+To change a plugin itself, draft it with `tools.tasks.draftConfig` (subject `app`, action
 `edit_copy`, with `space`). When the person approves the card, Tasks in that
 Space can edit the copy, which is a Folder named `plugin-<plugin id>`. The
 Space keeps running the installed build until the person approves an edit, and

@@ -367,7 +367,7 @@ export const memoryTools = [
   memoryTool({
     name: "search_memory",
     description:
-      "Search this Space's memory by keywords or aliases. search_history finds what was originally said and done.",
+      "Search this Space's memory by keywords or aliases. tools.tasks.searchHistory finds what was originally said and done.",
     schema: SearchSchema,
     annotations: READ_FROM_MEMORY,
     internal: true,

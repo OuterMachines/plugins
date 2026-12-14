@@ -1,3 +1,4 @@
+import { isProgramTool } from "@outer/processor/program-settle-rule"
 import type { ProcessorModelTransportUsage } from "@outer/processor"
 import type { Executor } from "@outer/processor/executor"
 import { Option, Schema } from "effect"
@@ -58,6 +59,25 @@ const McpArgsSchema = Schema.Struct({
 })
 
 const ResultStatusSchema = Schema.Struct({ status: Schema.String })
+
+const decodeProgramResult = Schema.decodeUnknownOption(
+  Schema.Struct({
+    status: Schema.Literal("success"),
+    value: Schema.Struct({
+      content: Schema.Tuple([
+        Schema.Struct({ text: Schema.Struct({ text: Schema.String }) }),
+      ]),
+    }),
+  }),
+)
+
+function resultText(name: string, value: Schema.Json | undefined) {
+  if (isProgramTool(name)) {
+    const decoded = decodeProgramResult(value)
+    if (Option.isSome(decoded)) return decoded.value.value.content[0].text.text
+  }
+  return JSON.stringify(value ?? null)
+}
 
 type PendingToolCall = {
   readonly toolName: string
@@ -217,7 +237,7 @@ export function makeCursorTranscriptProjector(input: {
               content: [
                 {
                   type: "input_text",
-                  text: JSON.stringify(update.toolCall.result ?? null),
+                  text: resultText(pending.toolName, update.toolCall.result),
                 },
               ],
               details: {},

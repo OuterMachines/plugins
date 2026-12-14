@@ -16,7 +16,7 @@ const TranscribeAudioSchema = Schema.Struct({
   place: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1)).annotate({
       description:
-        "Id of the place the file is in, as the places tool lists them; leave it out for the Task's place in use",
+        "Place ID from tools.places.list({}) for the audio file. Defaults to the Place selected for this Attempt.",
     }),
   ),
 })
@@ -51,7 +51,7 @@ const inputSchema = () => {
 export const transcribeAudioDescriptor: ManagedMcpServerTool = {
   name: "transcribe_audio",
   description:
-    "Transcribe an audio file (wav, mp3, m4a, caf, aiff, webm, ogg, flac), such as a voice memo, to text with this Space's dictation service. Give the file's absolute path; files the person sent are under .outer/files/ in the Task's folder. Name the place the file is in with place; without it, the file is read from the Task's place in use.",
+    "Transcribe an audio file (wav, mp3, m4a, caf, aiff, webm, ogg, flac), such as a voice memo, to text with this Space's dictation service. Give the file's absolute path; files the person sent are under .outer/files/ in the Task's folder. Use place to specify where the file is. By default it is read from the Place selected for this Attempt.",
   inputSchema: inputSchema(),
   annotations: {
     readOnlyHint: true,

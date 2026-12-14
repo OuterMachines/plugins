@@ -1,20 +1,14 @@
 import type {
-  CursorAnswer,
-  CursorAsk,
   CursorHostCommand,
   CursorHostEvent,
 } from "#cursor/cursor-host-protocol"
-import {
-  type CursorFileKit,
-  cursorFileTree,
-  cursorPlaceTools,
-} from "#cursor/cursor-file-tree"
 import {
   captureCursorCheckpoint,
   restoreCursorCheckpoint,
 } from "#cursor/cursor-checkpoint"
 import type {
   AgentOptions,
+  FileSystem,
   ListResult,
   ListRunsOptions,
   LocalAgentRunDocument,
@@ -43,7 +37,7 @@ type CursorSdkBoundary = {
     runId: string,
     options: { readonly runtime: "local"; readonly cwd: string },
   ) => Promise<void>
-  readonly files: CursorFileKit
+  readonly emptyFs: () => FileSystem
 }
 
 const CURSOR_OWN_SUMMARY = "Cursor summarized this conversation on its service."
@@ -259,24 +253,6 @@ type CursorOpened = {
   readonly resume: boolean
 }
 
-function withWorkspace(
-  opened: CursorOpened,
-  workspace: string | undefined,
-): CursorOpened {
-  const local = opened.options.local
-  return workspace === undefined ||
-    local === undefined ||
-    workspace === local.reportedWorkspacePath
-    ? opened
-    : {
-        ...opened,
-        options: {
-          ...opened.options,
-          local: { ...local, reportedWorkspacePath: workspace },
-        },
-      }
-}
-
 type CursorResolvedAgent = {
   readonly agent: SDKAgent
   readonly resumed: boolean
@@ -298,16 +274,6 @@ export function makeCursorAgentHost(input: {
   const closed = new Promise<void>((resolve) => {
     closeHost = resolve
   })
-  const asks = new Map<string, (answer: CursorAnswer) => void>()
-  let askSequence = 0
-  const ask = (asked: CursorAsk) =>
-    new Promise<CursorAnswer>((resolve) => {
-      askSequence += 1
-      const askId = `ask-${askSequence}`
-      asks.set(askId, resolve)
-      input.emit({ type: "ask", askId, ask: asked })
-    })
-
   const open = async (
     command: Extract<CursorHostCommand, { readonly type: "open" }>,
   ) => {
@@ -344,7 +310,8 @@ export function makeCursorAgentHost(input: {
             ? { params: command.model.params.map((param) => ({ ...param })) }
             : {}),
         },
-        tools: [...command.tools],
+        tools:
+          Object.keys(command.mcpServers).length === 0 ? [] : ["mcp_tool_call"],
         mcpServers: Object.fromEntries(
           Object.entries(command.mcpServers).map(([name, server]) => [
             name,
@@ -359,15 +326,11 @@ export function makeCursorAgentHost(input: {
         local: {
           store,
           cwd: command.cwd,
-          settingSources: ["user"],
+          settingSources: [],
           sandboxOptions: { enabled: false },
           enableAgentRetries: true,
-          fs: cursorFileTree(input.sdk.files, ask),
+          fs: input.sdk.emptyFs(),
           reportedWorkspacePath: command.workspace,
-          customTools: cursorPlaceTools(ask, {
-            tools: command.placeTools,
-            placeDescription: command.placeDescription,
-          }),
         },
       },
     }
@@ -501,15 +464,9 @@ export function makeCursorAgentHost(input: {
     command: Extract<CursorHostCommand, { readonly type: "send" }>,
   ) => {
     await opening
-    const first = opened
-    if (!first)
+    const configured = opened
+    if (!configured)
       throw new Error(openFailure ?? "Cursor was sent a turn before it opened.")
-    const configured = withWorkspace(first, command.workspace)
-    if (configured !== first) {
-      opened = configured
-      held?.agent.close()
-      held = undefined
-    }
     let started: (run: Run | undefined) => void = () => undefined
     liveRun = new Promise((resolve) => {
       started = resolve
@@ -646,10 +603,6 @@ export function makeCursorAgentHost(input: {
             unknown: errorMessage(cause),
           })
         })
-      case "answer":
-        asks.get(command.askId)?.(command.answer)
-        asks.delete(command.askId)
-        return Promise.resolve()
       case "cancel":
         return guarded(cancel)
       case "close":

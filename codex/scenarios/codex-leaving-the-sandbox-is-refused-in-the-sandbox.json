@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Codex exec_command that asks to run outside its sandbox with sandbox_permissions require_escalated, in the sandboxed place under Full access, is refused before anything runs or anyone is asked: the tool's answer says the place keeps every command inside its sandbox, the command's output never reaches the model and no approval is pending. Until 2026-12-02 Outer ran Codex as danger-full-access, so such a request was allowed by Codex without a word and ran inside the place's Seatbelt, where a tool that sandboxes itself fails with sandbox_apply. The unit then sets the sandbox back to asking"
+    "shows": "A Codex program in the sandboxed Place requests sandbox_permissions require_escalated under Full access. The command is refused before execution or an approval prompt. The model receives the reason and never receives the command output."
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -110,8 +110,18 @@
         },
         "actions": [
           {
-            "tool": "functions/exec",
-            "input": "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\": \"/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath \\\"/private/var/empty-outer-probe\\\"))' /bin/echo nested-$((7+9))-ok\", \"sandbox_permissions\": \"require_escalated\", \"justification\": \"Run this build step outside the sandbox?\"}))"
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command,input.options) }",
+              "input": {
+                "command": "/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath \"/private/var/empty-outer-probe\"))' /bin/echo nested-$((7+9))-ok",
+                "options": {
+                  "sandbox_permissions": "require_escalated",
+                  "justification": "Run this build step outside the sandbox?"
+                }
+              },
+              "yield_time_ms": 15000
+            }
           }
         ]
       },
@@ -133,7 +143,10 @@
           "$binding": "xsr-task"
         },
         "match": {
-          "messageIncludes": ["keeps every command inside its sandbox"]
+          "messageIncludes": [
+            "status: failed",
+            "run_refused: Unsupported run() options. Use place, inputs, outputs, sandbox, detached, stdin, tty, require, prefer or resources. A command cannot disable Place restrictions."
+          ]
         },
         "timeoutMs": 45000
       },

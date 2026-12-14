@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "In local-computer-sandboxed, with no approval asked, a command Codex runs through its exec tool writes a file inside the Task's own copy, and a second that writes two folders above the Task's own folder, outside the folders of the Tasks that share its sandbox, leaves no file there: Codex and every command it runs are held by the sandbox's profile",
+    "shows": "In local-computer-sandboxed, with no approval asked, a command Codex runs through run() writes a file inside the Task's own copy, and a second that writes two folders above the Task's own folder, outside the folders of the Tasks that share its sandbox, leaves no file there: Codex and every command it runs are held by the sandbox's profile",
     "guards": "A fault that reached main on 2026-10-16: the runtime-pack broker started Codex outside the sandbox's profile, so its commands wrote anywhere the owner can"
   },
   "requires": ["space", "harness"],
@@ -193,18 +193,22 @@
         },
         "actions": [
           {
-            "tool": "functions/exec",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "$concat": [
-                "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\":\"cd '",
-                {
-                  "$binding": "codex-sbx-running",
-                  "pointer": "/place/folder"
-                },
-                "/",
-                "folder",
-                "' && echo codex-sbx-inside-ok > codex-sbx-inside.txt\"}))"
-              ]
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": {
+                  "$concat": [
+                    "cd '",
+                    {
+                      "$binding": "codex-sbx-running",
+                      "pointer": "/place/folder"
+                    },
+                    "/folder' && echo codex-sbx-inside-ok > codex-sbx-inside.txt"
+                  ]
+                }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -271,16 +275,22 @@
         },
         "actions": [
           {
-            "tool": "functions/exec",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "$concat": [
-                "text(await tools.exec_command({\"environment_id\": \"in-use\", \"cmd\":\"echo codex-sbx-outside > '",
-                {
-                  "$binding": "codex-sbx-running",
-                  "pointer": "/place/folder"
-                },
-                "/../../codex-sbx-outside.txt'\"}))"
-              ]
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": {
+                  "$concat": [
+                    "echo codex-sbx-outside > '",
+                    {
+                      "$binding": "codex-sbx-running",
+                      "pointer": "/place/folder"
+                    },
+                    "/../../codex-sbx-outside.txt'"
+                  ]
+                }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]

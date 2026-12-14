@@ -219,8 +219,14 @@
         "requestId": { "$binding": "pbs-request" },
         "actions": [
           {
-            "tool": "bash",
-            "input": { "command": "sleep 2 && echo pi-bash-slept-two-seconds" }
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": "sleep 2 && echo pi-bash-slept-two-seconds"
+              },
+              "yield_time_ms": 15000
+            }
           }
         ]
       },
@@ -249,11 +255,25 @@
       "retain": "/1/outputs/result",
       "assert": [
         { "pointer": "/1/kind", "expect": { "equals": "tool_call" } },
-        { "pointer": "/1/name", "expect": { "equals": "bash" } },
+        { "pointer": "/1/name", "expect": { "equals": "program_run" } },
         { "pointer": "/1/disposition", "expect": { "equals": "succeeded" } },
         {
           "pointer": "/1/outputs/result",
           "expect": { "matches": "pi-bash-slept-two-seconds" }
+        },
+        {
+          "pointer": "/1/outputs/program/status",
+          "expect": { "equals": "completed" }
+        },
+        {
+          "pointer": "/1/outputs/result",
+          "expect": {
+            "contains": "\"stdout\": \"pi-bash-slept-two-seconds\\n\""
+          }
+        },
+        {
+          "pointer": "/1/outputs/result",
+          "expect": { "contains": "\"exitCode\": 0" }
         }
       ]
     },

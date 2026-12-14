@@ -278,8 +278,9 @@ export const tailscaleConnectorWithDaemon = (
                     ),
                     { concurrency: 2 },
                   )).flat()
+            const first = addresses[0]
             if (
-              addresses.length === 0 ||
+              first === undefined ||
               (yield* Effect.forEach(addresses, (address) =>
                 routedAddress(status, address),
               )).some((routed) => !routed)
@@ -291,7 +292,28 @@ export const tailscaleConnectorWithDaemon = (
                     "Private DNS returned a destination outside this tailnet's active routes.",
                 }),
               )
-            return yield* api.dial(addresses[0]!, port)
+            const alternate = addresses.find(
+              (address) => isIP(address) !== isIP(first),
+            )
+            const candidates = [
+              ...new Set([first, alternate ?? first, ...addresses]),
+            ].slice(0, 4)
+            return yield* Effect.firstSuccessOf(
+              candidates.map((address) =>
+                api.dial(address, port).pipe(
+                  Effect.timeoutOrElse({
+                    duration: Math.floor(10_000 / candidates.length),
+                    orElse: () =>
+                      Effect.fail(
+                        new PrivateNetworkError({
+                          code: "transport",
+                          message: "The private connection timed out.",
+                        }),
+                      ),
+                  }),
+                ),
+              ),
+            )
           }),
       }
     }),

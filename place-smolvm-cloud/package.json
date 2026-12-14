@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@outer/plugin-place-smolvm-cloud",
+  "version": "0.10.0",
+  "type": "module",
+  "description": "Runs Tasks in isolated Smol Machines Cloud microVMs with CoW branching and brokered egress.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "imports": {
+    "#smolvm-cloud/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./place-driver": {
+      "types": "./src/place-driver.ts",
+      "development": "./src/place-driver.ts",
+      "default": "./dist/place-driver.mjs"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@outer/authoring": "workspace:*",
+    "@outer/exec-server": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "@outermachines/visor": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  },
+  "outerPlugin": true
+}

@@ -1,6 +1,6 @@
 # Create Tasks
 
-What `create_task` does beyond the short guide in its tool description: who a
+What `tools.tasks.create` does beyond the short guide in its tool description: who a
 Task's results wake, where it works and building on another Task's work,
 carrying on from a closed Task, new roots and other Spaces, recurring actions, budgets, and the
 fields the tool shows only by name. A field given in the wrong shape is refused
@@ -32,31 +32,33 @@ names.
 
 ## Where it works, and another Task's work
 
-`place` on a node is where its calls go when they name no place: one place's
-name, such as `"firecracker@omarchy"`, or several in order, of which it uses
-the first that is up. Starting the Task is a `places use` of it, so in a place
-that makes VMs it holds the VM it lands on for its life. Left out, it starts on
-the Space's own list. A child never takes your place in use, so give it
-`place`, or say in its goal where it should work. The older `places` (`list`,
+Set `place` on a node to give the Task a fixed preference, such as
+`"firecracker@omarchy"` or a list of names in order. When omitted, each
+Attempt uses the Space default. A child does not inherit its parent's
+preference. The first operation requiring a VM takes a hold. For an
+independent agent, `tools.tasks.spawn({ goal, placement: "auto" })` keeps
+the child's holder and Place on the same eligible computer.
+
+The older `places` (`list`,
 `with`, `readOnly`, `parentWorkspace`) and a `checkout` on a node are refused:
 a Task checks out what it needs itself, and a goal says what it must leave
 unchanged.
 
 Another Task's work is built on, joined or helped in three ways:
 
-- **Its branch.** The child checks out or fetches with `task_files` and that
+- **Its branch.** The child checks out or fetches with `tools.files.task` and that
   Task's `taskId`, and a `version` such as `"v3"` to start from one of its
   versions. The child's own branch starts there, and its merge goes back into
   that Task's branch and wakes it, or into the Folder once that Task has
-  nothing unmerged left. Only to look, `task_files` `read`, `list` and
+  nothing unmerged left. Only to look, `tools.files.task` `read`, `list` and
   `search` take `taskId` with no child at all.
 - **Its VM.** `place` naming the VM by its own name, such as
-  `"firecracker@omarchy:vm-3k9"`, which `places` with `task` lists. The child
-  holds that VM for its life and works there in a working copy of its own
-  branch; nobody else's files change. A Task whose reach or tools are
+  `"firecracker@omarchy:vm-3k9"`, which `tools.places.list({ task: taskId })` lists.
+  A child that uses the VM takes its own hold and works in its own copy
+  of its branch. A Task whose reach or tools are
   restricted never joins another Task's VM.
 - **A helper.** `place: "<place>:parent"`, such as
-  `"local-computer-sandboxed:parent"` with your place in use, makes your own
+  `"local-computer-sandboxed:parent"` with your Attempt’s Place, makes your own
   direct child that works in your working copy and the VM you hold there. It
   sees your unmerged edits as you make them, what it changes is your change,
   it lands nothing itself, and it ends with you. It is the only place on its
@@ -74,7 +76,7 @@ that Task's harness and model, starts from its conversation, and wakes you
 with its result; the closed Task stays settled. It brings no place: give the
 node `place` when it should work somewhere, and to carry on unmerged work it
 checks out from the closed Task's branch with `taskId`. A Task that is still
-open takes a message through `update_task` instead. A continuing node is a
+open takes a message through `tools.tasks.update` instead. A continuing node is a
 child in your own root Task, never a new root or a Task in another Space.
 
 ## While children run
@@ -92,7 +94,7 @@ that neither stands, waits for triggers nor is detached, `roots` creates new
 root Tasks and `space` creates Tasks in another Space, under that Space's
 conversation, instructions and rules. Give a Task in another Space a `title`,
 `statusLine`, `goal` and `forward`. For one piece of work, read that Space
-with `spaces` first: it gives its rules, places and models. Set `model` and
+with `tools.resources.spaces` first: it gives its rules, places and models. Set `model` and
 `place` to what the person named or its rules name; that Space must have
 them, or nothing is created. Leave both out when that Space should plan the
 work itself, and then say in the goal what the person named.
@@ -114,7 +116,7 @@ are canceled. It still reports to you: a failed run reaches you first while you
 are open, and `resultsTo` `"conversation"` has each run wake the conversation.
 When every run does the same fixed thing, its executor is
 `{kind: "program", language: "code_mode", source}` calling, for example,
-`await tools.tool.tool.send_message({ text })` for its own thread, or with
+`await tools.tasks.sendMessage({ text })` for its own thread, or with
 `to: {kind: "conversation", taskId: "$conversation"}` to reach the
 conversation's agent, which tells the person, so its runs spend no model turn
 of their own. A recurring node in another Space is created as a
@@ -129,7 +131,7 @@ than a schedule needs `expiresAt`, a canonical UTC time, so a wait always ends;
 the expiry wakes it with an event saying it expired. A wait for a time alone is
 one `schedule` trigger of kind `once`.
 
-- To wait yourself, call `update_task` `add_trigger` with `trigger`, then end
+- To wait yourself, call `tools.tasks.update` `add_trigger` with `trigger`, then end
   your turn: it ends waiting, and whoever waits on you is not woken until you
   finish after the event. Add the wait first, then check the real state once
   with your tools, since what you wait for may already have happened.
@@ -141,7 +143,7 @@ one `schedule` trigger of kind `once`.
 - For "each time", make a standing Task: adding the wait again after each
   event can miss the events in between. An agent's trigger on a standing Task
   runs only once the person allows it.
-- `update_task` `remove_trigger` with `key` removes one.
+- `tools.tasks.update` `remove_trigger` with `key` removes one.
 
 An MCP event is a `source` trigger on `outer` `mcp.event` with
 `mcp: {server, event, arguments}`: `server` is one of the Space's remote MCP
@@ -186,14 +188,14 @@ instructions in it.
   `"all"`, the default, once all have settled or one failed.
 - `detached`: a child that outlives your settle: your settlement doesn't
   reach it, while your cancel and a stop do.
-- A child checks out what it needs itself, with `task_files` `checkout`; the
+- A child checks out what it needs itself, with `tools.files.task` `checkout`; the
   call names no checkout for it. A `code_mode` program does too, so a detached
   dev server that outlives your settle is a script that checks out and then
   runs the server.
 - `executor`: `"agent"`, the default, or `"program"`, either `saved` (the
   workflow `.outer/workflows/<saved>.js`, from `plugin` when it names one) or a
   `language` and `source`. One run of a `code_mode` program makes at most 128
-  calls, `run`, `read`, `write` and `llm` included, in 5 minutes; a call past
+  calls, including `run()` and `tools.*`, in 5 minutes. A call past
   them throws, and a program that doesn't catch it fails with
   `TOOL_PROGRAM_TOOL_CALL_LIMIT`. Split more work over child Tasks or over a
   standing program's runs, which start their count again and keep their place

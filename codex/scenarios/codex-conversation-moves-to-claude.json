@@ -309,7 +309,7 @@
             "moved-from-codex-two",
             "moved-from-codex-reply-one"
           ],
-          "toolName": "mcp__outer__Write"
+          "toolName": "mcp__outer__program_run"
         },
         "timeoutMs": 90000
       },
@@ -434,7 +434,7 @@
             "moved-from-codex-reply-one",
             "moved-from-codex-reply-two"
           ],
-          "toolName": "functions/exec"
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
         },
         "timeoutMs": 90000
       },

@@ -16,7 +16,6 @@ import {
 import {
   type ExecutorMcpEndpoint,
   ExecutorRefusal,
-  OUTER_MCP_SERVER_NAME,
 } from "@outer/processor/executor"
 import {
   OUTER_MODEL_TRANSPORT_ACCOUNT_PLACEHOLDER,
@@ -44,11 +43,8 @@ export const OPENCODE_CHILD_FIXED_ENVIRONMENT = {
 const OPENCODE_PROCESS_TITLE = "Outer OpenCode"
 const OPENCODE_OUTER_TOOL_TIMEOUT_MS = 86_400_000
 
-export const OPENCODE_OUTER_CODE_MODE_SERVER_NAME = `${OUTER_MCP_SERVER_NAME}_code`
-
 export type OpenCodeOuterServer = {
   readonly name: string
-  readonly codemode: boolean
   readonly endpoint: ExecutorMcpEndpoint
   readonly tools: ReadonlyArray<string>
 }
@@ -264,7 +260,7 @@ type OpenCodeConfigDocument = {
         readonly url: string
         readonly headers: Readonly<Record<string, string>>
         readonly oauth: false
-        readonly codemode: boolean
+        readonly codemode: false
         readonly timeout: { readonly execution: number }
       }
     }
@@ -282,7 +278,6 @@ export function openCodeConfig(input: {
   readonly directories: OpenCodeDirectories
   readonly plugin: OpenCodeOuterPluginOptions
   readonly systemPrompt: string
-  readonly codeMode: boolean
   readonly outer: ReadonlyArray<OpenCodeOuterServer>
 }) {
   const config: OpenCodeConfigDocument = {
@@ -298,8 +293,7 @@ export function openCodeConfig(input: {
   }
   if (input.systemPrompt.trim().length > 0)
     config.agents = { build: { system: input.systemPrompt } }
-  if (!input.codeMode)
-    config.permissions = [{ action: "execute", resource: "*", effect: "deny" }]
+  config.permissions = [{ action: "execute", resource: "*", effect: "deny" }]
   if (input.outer.length > 0)
     config.mcp = {
       servers: Object.fromEntries(
@@ -310,7 +304,7 @@ export function openCodeConfig(input: {
             url: server.endpoint.url,
             headers: { ...server.endpoint.headers },
             oauth: false,
-            codemode: server.codemode,
+            codemode: false,
             timeout: { execution: OPENCODE_OUTER_TOOL_TIMEOUT_MS },
           },
         ]),

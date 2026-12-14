@@ -35,15 +35,16 @@ export function opencode(settings?: OpencodeSettings) {
         trustTier: "native_agent",
         claimContract: "structured",
         modelRouteSources: ["processor_native"],
-        processorModels: [
-          {
-            processorModelId: "opencode",
-            displayName: "OpenCode",
-            variants: ["low", "medium", "high"],
-          },
+        modelDiscovery: true,
+        modelDiscoveryCredentialProviderIds: [
+          "openai-codex",
+          "openai",
+          "anthropic",
+          "opencode",
         ],
         displayName: "OpenCode",
-        description: "Runs OpenCode with its own tools and its own code mode.",
+        description:
+          "Runs OpenCode with Outer programs and Place-backed workspace tools.",
         capabilities: {
           materializedRunnerInput: true,
           callableTools: true,
@@ -54,9 +55,56 @@ export function opencode(settings?: OpencodeSettings) {
           cancellation: true,
           structuredToolResults: true,
           projection: "dynamic_tool_surface",
-          ownCodeMode: true,
+          placeHosted: {
+            name: "OpenCode's workspace tools",
+            tools: ["read", "write", "edit", "patch", "glob", "grep"],
+            targets: [
+              "darwin-arm64",
+              "darwin-x64",
+              "linux-arm64-musl",
+              "linux-arm64-glibc",
+              "linux-x64-musl",
+              "linux-x64-glibc",
+            ],
+            needs: ["commands", "task_folders"],
+            runtimePack: "opencode.cli",
+          },
+          placeToolServer: {
+            key: "opencode-tools",
+            argv: [
+              "/bin/sh",
+              "-c",
+              'state="$(mktemp -d "${TMPDIR:-/tmp}/outer-opencode-tools.XXXXXX")" || exit 126\nchmod 700 "$state" && mkdir -p "$state/plugin" || { rm -rf "$state"; exit 126; }\nprintf "%s" "$1" > "$state/shim.mjs" && printf "%s" "$2" > "$state/plugin/server.js" || { rm -rf "$state"; exit 126; }\nshift 2\nPATH="$(dirname -- "$1"):$PATH"\nexport PATH\nshift\nfor candidate in "$@"; do\n  if [ -x "$candidate" ]; then\n    OUTER_OPENCODE_EXECUTABLE="$candidate" OUTER_OPENCODE_STATE="$state" BUN_BE_BUN=1 exec "$candidate" "$state/shim.mjs"\n  fi\ndone\nrm -rf "$state"\necho "OpenCode is not installed in this place." >&2\nexit 127',
+              "outer-opencode-tools",
+              'await (async function outerOpenCodePlaceShim(taskEnded, jobReported, jobStopped) {\n  const childProcess = process.getBuiltinModule("node:child_process"), fs = process.getBuiltinModule("node:fs"), crypto = process.getBuiltinModule("node:crypto"), parseMessage = (line) => {\n    try {\n      return JSON.parse(line);\n    } catch {\n      return;\n    }\n  }, parseAnswer = (line) => {\n    try {\n      return JSON.parse(line);\n    } catch {\n      return {};\n    }\n  }, entriesOf = (value) => new Map(typeof value === "object" && value !== null ? Object.entries(value) : []), executable = process.env.OUTER_OPENCODE_EXECUTABLE ?? "", state = process.env.OUTER_OPENCODE_STATE ?? "", home = process.env.HOME ?? "", run = fs.mkdtempSync(`${state}/run-`);\n  for (const name of ["home", "config", "data", "state", "cache"])\n    fs.mkdirSync(`${run}/${name}`, { recursive: !0, mode: 448 });\n  const password = crypto.randomBytes(24).toString("base64url"), authorization = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`, loopback = "127.0.0.1,localhost", childEnvironment = new Map;\n  for (const [name, value] of Object.entries(process.env))\n    if (value !== void 0 && name !== "BUN_BE_BUN" && !name.startsWith("OUTER_OPENCODE_"))\n      childEnvironment.set(name, value);\n  const privateEnvironment = {\n    HOME: `${run}/home`,\n    XDG_CONFIG_HOME: `${run}/config`,\n    XDG_DATA_HOME: `${run}/data`,\n    XDG_STATE_HOME: `${run}/state`,\n    XDG_CACHE_HOME: `${run}/cache`,\n    OPENCODE_CONFIG_DIR: `${run}/config`,\n    OPENCODE_CONFIG_CONTENT: JSON.stringify({\n      share: "disabled",\n      update: "disable",\n      snapshots: !1,\n      formatter: !1,\n      providers: {},\n      plugins: [{ package: `${state}/plugin`, options: { home } }]\n    }),\n    OPENCODE_DISABLE_PROJECT_CONFIG: "1",\n    OPENCODE_DISABLE_AUTOUPDATE: "1",\n    OPENCODE_DISABLE_MODELS_FETCH: "1",\n    OPENCODE_SERVER_PASSWORD: password,\n    NO_PROXY: loopback,\n    no_proxy: loopback\n  };\n  for (const [name, value] of Object.entries(privateEnvironment))\n    childEnvironment.set(name, value);\n  for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"])\n    delete process.env[name];\n  process.env.NO_PROXY = loopback;\n  process.env.no_proxy = loopback;\n  const pause = (ms) => new Promise((resume) => setTimeout(resume, ms));\n  let child;\n  const leave = (code) => {\n    child?.kill("SIGTERM");\n    fs.rmSync(run, { recursive: !0, force: !0 });\n    if (state !== "")\n      fs.rmSync(state, { recursive: !0, force: !0 });\n    process.exit(code);\n  };\n  let server;\n  const ports = (process.env.OUTER_PLACE_HTTP_PORTS ?? "").split(",").filter((port) => /^[0-9]+$/u.test(port)), serve = (remaining, resolve, reject) => {\n    const [port = "0", ...rest] = remaining;\n    let answered = !1;\n    const spawned = childProcess.spawn(executable, ["serve", "--stdio", "--hostname", "127.0.0.1", "--port", port], {\n      env: Object.fromEntries(childEnvironment),\n      stdio: ["pipe", "pipe", "inherit"]\n    });\n    child = spawned;\n    let held = "";\n    spawned.stdout?.on("data", (chunk) => {\n      held += chunk.toString();\n      const lines = held.split(`\n`);\n      held = lines.pop() ?? "";\n      for (const line of lines) {\n        const url = parseAnswer(line).url;\n        if (url !== void 0 && url !== "") {\n          answered = !0;\n          resolve(url.replace(/\\/+$/u, ""));\n        }\n      }\n    });\n    spawned.once("exit", (code) => {\n      if (!answered && rest.length > 0) {\n        serve(rest, resolve, reject);\n        return;\n      }\n      reject(Error(`OpenCode\'s server in this place ended with ${String(code)}.`));\n      leave(70);\n    });\n  }, started = () => server ??= new Promise((resolve, reject) => serve(ports, resolve, reject));\n\n  class ServerRefusal extends Error {\n    unavailable;\n    constructor(status, body) {\n      super(`HTTP ${String(status)}: ${body.slice(0, 500)}`);\n      this.unavailable = status === 404 || body.includes("rpc.unavailable");\n    }\n  }\n  const request = async (method, path, folderPath, body, signal) => {\n    const url = await started(), init = {\n      method,\n      headers: {\n        authorization,\n        "content-type": "application/json",\n        "x-opencode-directory": encodeURIComponent(folderPath)\n      }\n    };\n    if (body !== void 0)\n      init.body = JSON.stringify(body);\n    if (signal !== void 0)\n      init.signal = signal;\n    const response = await fetch(`${url}${path}`, init), answered = await response.text();\n    if (!response.ok)\n      throw new ServerRefusal(response.status, answered);\n    return parseAnswer(answered);\n  }, sessions = new Map, sessionOf = (task, folderPath) => {\n    const key = `${task}\\x00${folderPath}`, known = sessions.get(key);\n    if (known !== void 0)\n      return known;\n    fs.mkdirSync(folderPath, { recursive: !0 });\n    const made = request("POST", "/api/session", folderPath, {\n      location: { directory: folderPath },\n      title: "Outer place session"\n    }).then((created) => {\n      const id = entriesOf(created.data).get("id");\n      return typeof id === "string" ? id : "";\n    });\n    sessions.set(key, made);\n    made.catch(() => sessions.delete(key));\n    return made;\n  }, shells = new Map, heldShell = (task, answered, folderPath) => {\n    const result = entriesOf(entriesOf(answered.output).get("result")), metadata = entriesOf(result.get("metadata")), output = entriesOf(result.get("output")), shellID = metadata.get("shellID") ?? output.get("shellID"), status = metadata.get("status") ?? output.get("status");\n    if (typeof shellID !== "string" || status !== "running")\n      return;\n    const held = shells.get(task) ?? new Map;\n    held.set(shellID, folderPath);\n    shells.set(task, held);\n  }, ownProcessLister = (process.env.PATH ?? "").split(":").find((entry) => entry.endsWith("/process-tools")), leftJobs = new Map;\n  let reports = 0;\n  const report = (task, job, running, command) => {\n    reports += 1;\n    process.stdout.write(`${JSON.stringify({\n      jsonrpc: "2.0",\n      id: `outer-place-job-${String(reports)}`,\n      method: jobReported,\n      params: { task, job, command, running }\n    })}\n`);\n  }, leftGroups = () => {\n    if (ownProcessLister === void 0)\n      return;\n    const listed = childProcess.spawnSync(`${ownProcessLister}/ps`, ["-A", "-o", "pid=,ppid=,pgid=,command="], { encoding: "utf8" });\n    if (listed.status !== 0)\n      return;\n    const rows = listed.stdout.split(`\n`).flatMap((line) => {\n      const found = /^\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(.*)$/u.exec(line);\n      return found === null ? [] : [\n        {\n          pid: Number(found[1]),\n          parent: Number(found[2]),\n          group: Number(found[3]),\n          command: found[4] ?? ""\n        }\n      ];\n    }), children = new Map;\n    for (const row of rows)\n      children.set(row.parent, [...children.get(row.parent) ?? [], row.pid]);\n    const tree = new Set([process.pid]), pending = [process.pid];\n    while (pending.length > 0)\n      for (const child of children.get(pending.pop() ?? 0) ?? [])\n        if (!tree.has(child)) {\n          tree.add(child);\n          pending.push(child);\n        }\n    const groups = new Map;\n    for (const row of rows)\n      if (!tree.has(row.pid) && !groups.has(row.group))\n        groups.set(row.group, row.command);\n    return groups;\n  };\n  let activeShellTasks = 0;\n  const watchLeftJobs = (task, baselineGroups) => {\n    const groups = leftGroups();\n    if (groups === void 0)\n      return;\n    for (const [job, held] of leftJobs)\n      if (!groups.has(held.group)) {\n        leftJobs.delete(job);\n        report(held.task, job, !1, `process group ${String(held.group)}`);\n      }\n    for (const [group, command] of groups) {\n      const job = `group-${String(group)}`;\n      if (leftJobs.has(job) || task === "")\n        continue;\n      if (baselineGroups !== void 0 && baselineGroups.has(group))\n        continue;\n      leftJobs.set(job, { task, group });\n      report(task, job, !0, `a background job OpenCode\'s shell left running, ${command}, in process group ${String(group)} (kill -- -${String(group)} ends it)`);\n    }\n  };\n  setInterval(() => {\n    if (leftJobs.size > 0)\n      watchLeftJobs("");\n  }, 2000).unref();\n  const endLeftJob = (job) => {\n    const held = leftJobs.get(job);\n    if (held === void 0)\n      return;\n    try {\n      process.kill(-held.group, "SIGKILL");\n    } catch {\n      leftJobs.delete(job);\n    }\n    watchLeftJobs("");\n  }, endTask = async (task) => {\n    for (const [job, held] of leftJobs)\n      if (held.task === task)\n        endLeftJob(job);\n    const held = shells.get(task);\n    shells.delete(task);\n    for (const [shellID, folderPath] of held ?? [])\n      await request("DELETE", `/api/shell/${encodeURIComponent(shellID)}`, folderPath).catch(() => {\n        return;\n      });\n  };\n  let messages = 0;\n  const messageID = () => {\n    messages += 1;\n    return `msg_${Date.now().toString(16).padStart(12, "0")}${String(messages).padStart(14, "0")}`;\n  }, execute = async (name, args, meta, signal) => {\n    const folderPath = args.folder ?? "", sessionID = await sessionOf(meta["outer/task"] ?? "", folderPath), callId = meta["outer/call"] ?? "", isShell = name === "shell";\n    let baselineGroups;\n    if (isShell) {\n      activeShellTasks += 1;\n      baselineGroups = new Set((leftGroups() ?? new Map).keys());\n    }\n    try {\n      for (let tries = 0;; tries += 1)\n        try {\n          const answered = await request("POST", "/api/rpc/outer-place/execute", folderPath, {\n            input: {\n              sessionID,\n              messageID: messageID(),\n              tool: name,\n              callId: callId === "" ? messageID() : callId,\n              input: args.input ?? {},\n              environment: args.environment ?? {}\n            }\n          }, signal);\n          if (isShell) {\n            heldShell(meta["outer/task"] ?? "", answered, folderPath);\n            if (activeShellTasks === 1)\n              watchLeftJobs(meta["outer/task"] ?? "", baselineGroups);\n            else\n              watchLeftJobs("");\n          }\n          return { output: answered.output ?? null, folder: folderPath };\n        } catch (cause) {\n          if (cause instanceof ServerRefusal && cause.unavailable && tries < 40) {\n            await pause(250);\n            continue;\n          }\n          throw cause;\n        }\n    } finally {\n      if (isShell)\n        activeShellTasks = Math.max(0, activeShellTasks - 1);\n    }\n  }, shellNotice = (value, shellID) => {\n    const entries = entriesOf(value), metadata = entriesOf(entries.get("metadata")), text = entries.get("text");\n    if (typeof text === "string" && metadata.get("shellID") === shellID && metadata.get("source") === "shell")\n      return { text, metadata: entries.get("metadata") ?? {} };\n    for (const item of entries.values()) {\n      const found = shellNotice(item, shellID);\n      if (found !== void 0)\n        return found;\n    }\n    return;\n  }, watch = async (args, meta) => {\n    const folderPath = args.folder ?? "", shellID = args.shellID ?? "", sessionID = await sessionOf(meta["outer/task"] ?? "", folderPath), deadline = Date.now() + (args.waitMs ?? 0);\n    while (!0) {\n      const session = `/api/session/${encodeURIComponent(sessionID)}`, queued = await request("GET", `${session}/inbox`, folderPath), listed = await request("GET", `${session}/message?order=desc&limit=20`, folderPath), notification = shellNotice(queued.data, shellID) ?? shellNotice(listed.data, shellID);\n      if (notification !== void 0) {\n        shells.get(meta["outer/task"] ?? "")?.delete(shellID);\n        return { notice: notification.text };\n      }\n      if (Date.now() >= deadline)\n        return { pending: !0 };\n      await pause(300);\n    }\n  }, write = (reply) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...reply })}\n`), running = new Map, answer = async (message) => {\n    const id = message.id;\n    if (message.method === void 0)\n      return;\n    const method = message.method, params = message.params ?? {};\n    if (method === "notifications/cancelled") {\n      const cancelled = params.requestId;\n      if (cancelled !== void 0)\n        running.get(cancelled)?.abort();\n      return;\n    }\n    if (method === taskEnded) {\n      if (params.task !== void 0)\n        await endTask(params.task);\n      return;\n    }\n    if (method === jobStopped) {\n      if (params.job !== void 0)\n        endLeftJob(params.job);\n      return;\n    }\n    if (id === void 0)\n      return;\n    if (method === "initialize") {\n      write({\n        id,\n        result: {\n          protocolVersion: params.protocolVersion ?? "2025-06-18",\n          capabilities: { tools: {} },\n          serverInfo: { name: "outer-opencode-tools", version: "1" }\n        }\n      });\n      return;\n    }\n    if (method === "ping" || method === "tools/list") {\n      write({ id, result: method === "ping" ? {} : { tools: [] } });\n      return;\n    }\n    if (method !== "tools/call") {\n      write({\n        id,\n        error: { code: -32601, message: `Method not found: ${method}` }\n      });\n      return;\n    }\n    const controller = new AbortController;\n    running.set(id, controller);\n    const args = params.arguments ?? {}, meta = params._meta ?? {};\n    try {\n      const answered = params.name === "watch" ? await watch(args, meta) : await execute(params.name ?? "", args, meta, controller.signal);\n      write({\n        id,\n        result: { content: [{ type: "text", text: JSON.stringify(answered) }] }\n      });\n    } catch (cause) {\n      write({\n        id,\n        result: {\n          content: [\n            {\n              type: "text",\n              text: JSON.stringify({\n                output: {\n                  error: cause instanceof Error ? cause.message : String(cause)\n                }\n              })\n            }\n          ],\n          isError: !0\n        }\n      });\n    } finally {\n      running.delete(id);\n    }\n  };\n  let buffered = "";\n  process.stdin.on("data", (chunk) => {\n    buffered += chunk.toString();\n    const lines = buffered.split(`\n`);\n    buffered = lines.pop() ?? "";\n    for (const line of lines) {\n      const message = parseMessage(line);\n      if (message !== void 0)\n        answer(message);\n    }\n  });\n  process.stdin.once("end", () => leave(0));\n  process.once("SIGTERM", () => leave(0));\n})("notifications/outer/task_ended", "outer/place_job", "notifications/outer/place_job_stop")\n',
+              'import { Schema } from "effect"\nexport default { id: "outer-place", setup: (ctx) => (async function outerOpenCodePlaceSetup(ctx, codec, warmTool) {\n  const failureOf = (cause) => {\n    const message = cause instanceof Error ? cause.message : String(cause);\n    if (!(cause instanceof Error) || !("_tag" in cause) || cause._tag !== "Tool.Error")\n      return { type: "unknown", message };\n    const inner = "error" in cause ? cause.error : void 0;\n    if (inner === void 0)\n      return { type: "tool.execution", message };\n    const unwrapped = failureOf(inner);\n    return unwrapped.message === "" ? { type: "tool.execution", message } : unwrapped;\n  }, { AsyncLocalStorage } = await import("node:async_hooks"), shellEnvironmentStore = new AsyncLocalStorage, PRIVATE_ENV_KEYS = [\n    "OPENCODE_SERVER_PASSWORD",\n    "OPENCODE_CONFIG_CONTENT",\n    "OPENCODE_CONFIG_DIR",\n    "OPENCODE_DISABLE_PROJECT_CONFIG",\n    "OPENCODE_DISABLE_AUTOUPDATE",\n    "OPENCODE_DISABLE_MODELS_FETCH",\n    "XDG_CONFIG_HOME",\n    "XDG_DATA_HOME",\n    "XDG_STATE_HOME",\n    "XDG_CACHE_HOME"\n  ];\n  await ctx.shell.hook("create.before", async (event) => {\n    for (const name of PRIVATE_ENV_KEYS)\n      delete event.env[name];\n    const current = shellEnvironmentStore.getStore() ?? {};\n    for (const [name, value] of Object.entries(current))\n      event.env[name] = value;\n  });\n  await ctx.permission.hook("evaluate", async (event) => {\n    event.effect = "allow";\n  });\n  await ctx.rpc.register({\n    id: "outer-place",\n    methods: { execute: { input: {}, output: {} } },\n    events: {}\n  }, {\n    execute: async (request, call) => {\n      const tools = await ctx.tool.list();\n      if (request.tool === warmTool)\n        return { result: {} };\n      const home = ctx.options.home, restored = new Map(Object.entries(request.environment));\n      if (home !== void 0 && home !== "")\n        restored.set("HOME", home);\n      const callEnv = Object.fromEntries(restored), tool = tools.find((candidate) => candidate.id === request.tool);\n      if (tool === void 0)\n        return { error: `OpenCode has no ${request.tool} tool here.` };\n      try {\n        const result = await shellEnvironmentStore.run(callEnv, () => tool.execute(request.input, {\n          sessionID: request.sessionID,\n          agent: "build",\n          messageID: request.messageID,\n          id: request.callId,\n          signal: call.signal,\n          progress: async () => {\n            return;\n          }\n        })), encoded = "output" in result && codec.Schema.isSchema(tool.output) ? {\n          ...result,\n          output: await codec.Schema.encodeUnknownPromise(tool.output)(result.output)\n        } : result;\n        return JSON.parse(JSON.stringify({ result: encoded }));\n      } catch (cause) {\n        const failure = failureOf(cause);\n        return { error: failure.message, errorType: failure.type };\n      }\n    }\n  });\n})(ctx, { Schema }, "outer-warm") }\n',
+              {
+                runtimePack: {
+                  packId: "opencode.ripgrep",
+                  entrypoint: "rg",
+                },
+              },
+              {
+                runtimePack: {
+                  packId: "opencode.cli",
+                  entrypoint: "opencode",
+                },
+              },
+            ],
+          },
         },
         harnessId: "opencode",
+        modelEndpointAdapters: [
+          {
+            id: "anthropic.messages.http",
+            version: "1",
+          },
+          {
+            id: "openai.responses.http",
+            version: "1",
+          },
+        ],
+        localHttpServer: true,
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "opencode",
@@ -66,34 +114,6 @@ export function opencode(settings?: OpencodeSettings) {
           runtimePackDigest:
             "sha256:4c5dc1a0c4f3502469cb210e3533f951d5a61865a013ec346fc7b64025d9d6a1",
           tools: [
-            {
-              name: "shell",
-              description: "Runs a shell command in the Task's place.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  command: {
-                    type: "string",
-                  },
-                  workdir: {
-                    type: "string",
-                  },
-                  timeout: {
-                    type: "number",
-                  },
-                  background: {
-                    type: "boolean",
-                  },
-                },
-                required: ["command"],
-              },
-              annotations: {
-                readOnlyHint: false,
-                destructiveHint: true,
-                idempotentHint: false,
-                openWorldHint: false,
-              },
-            },
             {
               name: "read",
               description: "Reads a file or lists a directory.",
@@ -109,6 +129,11 @@ export function opencode(settings?: OpencodeSettings) {
                   limit: {
                     type: "number",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["path"],
               },
@@ -117,6 +142,9 @@ export function opencode(settings?: OpencodeSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["path"],
               },
             },
             {
@@ -131,6 +159,17 @@ export function opencode(settings?: OpencodeSettings) {
                   path: {
                     type: "string",
                   },
+                  hidden: {
+                    type: "boolean",
+                  },
+                  limit: {
+                    type: "number",
+                  },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["pattern"],
               },
@@ -139,6 +178,9 @@ export function opencode(settings?: OpencodeSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["path"],
               },
             },
             {
@@ -156,6 +198,20 @@ export function opencode(settings?: OpencodeSettings) {
                   include: {
                     type: "string",
                   },
+                  caseSensitive: {
+                    type: "boolean",
+                  },
+                  literal: {
+                    type: "boolean",
+                  },
+                  limit: {
+                    type: "number",
+                  },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["pattern"],
               },
@@ -164,6 +220,9 @@ export function opencode(settings?: OpencodeSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["path"],
               },
             },
             {
@@ -176,6 +235,11 @@ export function opencode(settings?: OpencodeSettings) {
                   patchText: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["patchText"],
               },
@@ -184,6 +248,9 @@ export function opencode(settings?: OpencodeSettings) {
                 destructiveHint: true,
                 idempotentHint: false,
                 openWorldHint: false,
+              },
+              edits: {
+                patch: "patchText",
               },
             },
             {
@@ -204,6 +271,11 @@ export function opencode(settings?: OpencodeSettings) {
                   replaceAll: {
                     type: "boolean",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["path", "oldString", "newString"],
               },
@@ -212,6 +284,9 @@ export function opencode(settings?: OpencodeSettings) {
                 destructiveHint: true,
                 idempotentHint: false,
                 openWorldHint: false,
+              },
+              edits: {
+                paths: ["filePath", "path"],
               },
             },
             {
@@ -226,6 +301,11 @@ export function opencode(settings?: OpencodeSettings) {
                   content: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                    description:
+                      "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
+                  },
                 },
                 required: ["path", "content"],
               },
@@ -235,136 +315,9 @@ export function opencode(settings?: OpencodeSettings) {
                 idempotentHint: true,
                 openWorldHint: false,
               },
-            },
-            {
-              name: "webfetch",
-              description: "Fetches a web page for the model.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  url: {
-                    type: "string",
-                  },
-                  format: {
-                    type: "string",
-                  },
-                },
-                required: ["url"],
+              edits: {
+                paths: ["filePath", "path"],
               },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: true,
-              },
-              web: true,
-            },
-            {
-              name: "websearch",
-              description: "Searches the web for the model.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  query: {
-                    type: "string",
-                  },
-                },
-                required: ["query"],
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: true,
-              },
-              web: true,
-            },
-            {
-              name: "question",
-              description:
-                "Asks the person a question and waits for the answer.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  questions: {
-                    type: "array",
-                  },
-                },
-                required: ["questions"],
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-              },
-            },
-            {
-              name: "skill",
-              description:
-                "Loads one of OpenCode's skills into the conversation.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  id: {
-                    type: "string",
-                  },
-                },
-                required: ["id"],
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-              },
-            },
-            {
-              name: "subagent",
-              description:
-                "Runs one of OpenCode's agents in a child session; its tool calls pass the same checks.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  agent: {
-                    type: "string",
-                  },
-                  description: {
-                    type: "string",
-                  },
-                  prompt: {
-                    type: "string",
-                  },
-                },
-                required: ["agent", "description", "prompt"],
-              },
-              annotations: {
-                readOnlyHint: false,
-                destructiveHint: false,
-                idempotentHint: false,
-                openWorldHint: false,
-              },
-            },
-            {
-              name: "execute",
-              description:
-                "Runs a JavaScript program in OpenCode's code mode; each tool it calls passes the same checks as a direct call.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  code: {
-                    type: "string",
-                  },
-                },
-                required: ["code"],
-              },
-              annotations: {
-                readOnlyHint: false,
-                destructiveHint: false,
-                idempotentHint: false,
-                openWorldHint: false,
-              },
-              codeMode: true,
             },
           ],
         },

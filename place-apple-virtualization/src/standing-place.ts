@@ -23,6 +23,7 @@ import {
   PlaceAttemptWorkspaceSchema,
   PlaceError,
   placeError,
+  placeDriverControlSocketName,
   vmSetupPackageCacheProxy,
   type PlaceGuestPackCopy,
   type PlaceHostValidatorBinding,
@@ -902,7 +903,7 @@ export const makeAppleStandingVms = (input: {
         const relaySocketPath = dial.relaySocketPath
         const controlSocketPath = path.join(
           path.dirname(dial.notifySocketPath),
-          `c${dial.instanceId}`,
+          placeDriverControlSocketName(dial.instanceId),
         )
         const session = yield* openAppleVirtualizationBrokerSession({
           helperPath: configuration.helperPath,

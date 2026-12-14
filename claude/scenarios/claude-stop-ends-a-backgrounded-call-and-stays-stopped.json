@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Claude Task works in the sandbox with a CI runner the unit joins to the Space among its places. Its Bash runs a 30-second command on the runner, a message reaches the Task while the command runs, so Claude Code moves the call to its background, and the person stops the Task while the model holds its answer to the message. The stop ends the call with the Attempt: the command never prints its end, and the Task stays stopped with one Attempt and no model request. The person's next message starts the second Attempt, and Claude Code's notice that the call was stopped with the Task reaches the model inside that Attempt, after the person's message; the Attempt then ends and nothing more is asked. The runner's job then ends and its token is revoked",
+    "shows": "A person stops Claude after a running command in a joined Place becomes a child. The command ends with its parent. It cannot wake the stopped Task. A later turn receives the stopped command’s outcome without a third Attempt.",
     "guards": "A fault that reached main, found on 2026-12-02: when the person stopped a Claude Task while a Bash call Claude Code had moved to its background still waited for its answer, the call went on, or was cut off at its next step since Outer refuses a call in another place between turns, and its answer after the stop reached Claude Code as a notice; Claude Code asked for a turn of its own about it and a second Attempt started, so the Task worked on after the person had stopped it"
   },
   "requires": ["space", "harness"],
@@ -211,12 +211,14 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo stw-$(echo warm)",
-              "place": {
-                "$binding": "stw-place"
-              }
+              "source": "export default async function main(input) { return place(input.place).run(input.command) }",
+              "input": {
+                "command": "echo stw-$(echo warm)",
+                "place": { "$binding": "stw-place" }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -262,14 +264,14 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "echo stw-start; sleep 30; echo stw-$(echo end)",
-              "description": "Long install",
-              "timeout": 120000,
-              "place": {
-                "$binding": "stw-place"
-              }
+              "source": "export default async function main(input) { return place(input.place).run(input.command) }",
+              "input": {
+                "command": "echo stw-start; sleep 30; echo stw-$(echo end)",
+                "place": { "$binding": "stw-place" }
+              },
+              "yield_time_ms": 120000
             }
           }
         ]
@@ -352,7 +354,8 @@
         "match": {
           "messageIncludes": [
             "stw-message-arrives",
-            "was moved to the background as task"
+            "status: running",
+            "A new instruction arrived"
           ]
         },
         "timeoutMs": 10000
@@ -366,6 +369,68 @@
         }
       ],
       "retain": "/0/requestId"
+    },
+    {
+      "id": "stw-resume",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "stw-moved" },
+        "actions": [
+          {
+            "tool": "mcp__outer__program_resume",
+            "input": {
+              "execution_id": {
+                "fromToolResult": "execution_id: (program_[^\\s]+)"
+              },
+              "yield_time_ms": 10000
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
+    },
+    {
+      "id": "stw-adopted",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "stw-task" },
+        "match": {
+          "messageIncludes": [
+            "status: completed",
+            "The command is already running in a child Task.",
+            "\"state\": \"running\"",
+            "\"exitCode\": null",
+            "\"taskId\": \"task:"
+          ]
+        },
+        "timeoutMs": 10000
+      },
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }],
+      "retain": "/0/requestId",
+      "capture": [
+        {
+          "pointer": "/0/conversation/messages/6/parts/0/text",
+          "pattern": "\"taskId\":\\s*\"(task:[^\"]+)\"",
+          "as": "stw-child-id"
+        }
+      ]
+    },
+    {
+      "id": "stw-attached",
+      "operation": "inspect",
+      "input": { "taskId": { "$binding": "stw-task" } },
+      "assert": [
+        {
+          "pointer": "/dependencies/taskIds",
+          "expect": { "equals": [{ "$binding": "stw-child-id" }] }
+        },
+        {
+          "pointer": "/attempt/placeId",
+          "expect": { "equals": "local-computer-sandboxed" }
+        },
+        { "pointer": "/attempt/number", "expect": { "equals": 1 } }
+      ]
     },
     {
       "id": "stw-stop",
@@ -426,6 +491,22 @@
       ]
     },
     {
+      "id": "stw-child-ended",
+      "operation": "wait",
+      "input": {
+        "kind": "api",
+        "query": {
+          "operationId": "task.get",
+          "input": { "path": { "taskId": { "$binding": "stw-child-id" } } },
+          "select": "/data/task/settlement/terminalOutcome"
+        },
+        "pointer": "/kind",
+        "expect": { "equals": "canceled" },
+        "timeoutMs": 10000
+      },
+      "assert": [{ "pointer": "/kind", "expect": { "equals": "canceled" } }]
+    },
+    {
       "id": "stw-not-woken",
       "operation": "wait",
       "input": {
@@ -434,7 +515,8 @@
           "$binding": "stw-task"
         },
         "match": {
-          "messageIncludes": ["stw-end"]
+          "$binding": "harness",
+          "pointer": "/turn"
         },
         "timeoutMs": 40000
       },
@@ -548,7 +630,12 @@
         },
         "actions": [
           {
-            "say": "Heard you after the stop."
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return wait(input) }",
+              "input": { "taskId": { "$binding": "stw-child-id" } },
+              "yield_time_ms": 10000
+            }
           }
         ]
       },
@@ -570,10 +657,7 @@
           "$binding": "stw-task"
         },
         "match": {
-          "messageIncludes": [
-            "<status>failed</status>",
-            "The Task was stopped, so this call was stopped with it"
-          ]
+          "messageIncludes": ["status: completed", "\"outcome\": \"canceled\""]
         },
         "timeoutMs": 15000
       },
@@ -583,6 +667,14 @@
           "expect": {
             "length": 1
           }
+        },
+        {
+          "pointer": "/0/conversation/messages/8/parts/0/text",
+          "expect": { "contains": { "$binding": "stw-child-id" } }
+        },
+        {
+          "pointer": "/0/conversation/messages/8/parts/0/text",
+          "expect": { "contains": "\"outcome\": \"canceled\"" }
         }
       ],
       "retain": "/0/requestId"
@@ -620,7 +712,7 @@
         },
         "actions": [
           {
-            "say": "The install failed after the stop."
+            "say": "The install stopped when you stopped the Task."
           }
         ]
       },
@@ -689,6 +781,26 @@
       ]
     },
     {
+      "id": "stw-no-late-output",
+      "operation": "model.requests",
+      "input": {
+        "taskId": {
+          "$binding": "stw-task"
+        },
+        "match": {
+          "messageIncludes": ["stw-end"]
+        }
+      },
+      "assert": [
+        {
+          "pointer": "/count",
+          "expect": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
       "id": "stw-two-attempts",
       "operation": "api.invoke",
       "input": {
@@ -709,6 +821,26 @@
           "expect": {
             "length": 2
           }
+        }
+      ]
+    },
+    {
+      "id": "stw-child-stays-canceled",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": { "path": { "taskId": { "$binding": "stw-child-id" } } },
+        "select": "/data/task"
+      },
+      "assert": [
+        {
+          "pointer": "/settlement/terminalOutcome/kind",
+          "expect": { "equals": "canceled" }
+        },
+        { "pointer": "/attempts", "expect": { "length": 1 } },
+        {
+          "pointer": "/attempts/0/settlement/terminalOutcome/kind",
+          "expect": { "equals": "canceled" }
         }
       ]
     },

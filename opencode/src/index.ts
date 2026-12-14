@@ -3,7 +3,6 @@ import {
   openAiModelEndpointAdapter,
 } from "@outer/plugin-helpers/model-endpoint"
 import {
-  OPENCODE_CODE_MODE_TOOL,
   OPENCODE_HARNESS_ID,
   OPENCODE_PLUGIN_ID,
   OPENCODE_PROCESSOR_ID,
@@ -20,7 +19,7 @@ import {
 } from "#opencode/opencode-environment"
 import { openCodeExecutor } from "#opencode/opencode-executor"
 import {
-  OPENCODE_PLACE_TOOL_NAMES,
+  OPENCODE_WORKSPACE_METHODS,
   openCodePlaceToolServerSpec,
 } from "#opencode/opencode-places"
 import { discoverOpenCodeModels } from "#opencode/models"
@@ -87,15 +86,13 @@ export const openCodeProvider = Provider.make({
       ],
       discoverModels: discoverOpenCodeModels,
       displayName: "OpenCode",
-      description: "Runs OpenCode with its own tools and its own code mode.",
+      description:
+        "Runs OpenCode with Outer programs and Place-backed workspace tools.",
       capabilities: {
         ...ProcessorDynamicToolSurfaceCapabilities,
-        ownCodeMode: true,
-        codeModeTool: OPENCODE_CODE_MODE_TOOL,
-        codeModeRun: true,
         placeHosted: {
-          name: "OpenCode's file and shell tools",
-          tools: [...OPENCODE_PLACE_TOOL_NAMES],
+          name: "OpenCode's workspace tools",
+          tools: Object.values(OPENCODE_WORKSPACE_METHODS),
           targets: placeTargetsOfProvision(
             openCodeRuntimePackProvision.managedTargets.map(
               (managed) => managed.target,

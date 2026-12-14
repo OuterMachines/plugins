@@ -1,6 +1,6 @@
 ---
 name: documents
-description: Write and keep current the Space's documents, the read-only Markdown pages under .outer/documents/ in the Space folder that tell people what is happening, what is planned and what happened. Use before creating or editing any document, when a person asks you to put something in the Space's document, or when your work changes what the main document says.
+description: Write and maintain Space Markdown docs under .outer/documents/ (index.md, status, plans). Read before creating or editing docs.
 ---
 
 # The Space's documents
@@ -8,23 +8,20 @@ description: Write and keep current the Space's documents, the read-only Markdow
 People open the Space's documents from the document button in the Space header.
 They read them, quote from them into the Space conversation or the Documents
 sidebar, and can talk directly to the Documents assistant to edit or organize
-them. You read and update Markdown documents with the documents tools:
-`list_docs`, `read_doc`, `update_doc` and `delete_doc`.
+them. Use the following operations inside `program_run`.
 
 ## How to read and update documents
 
-- Use `list_docs` to see what documents exist (paths are relative to
-  `.outer/documents/`, such as `index.md` or `plan/benchmarks.md`).
-- Use `read_doc` before changing any document. A missing page (`exists: false`)
-  is normal in a new Space: create it with `update_doc` and full `content`.
-- Use `update_doc` to create or update a Markdown document. Pass `oldText` and
-  `newText` for targeted edits on an existing page, or `content` to write the
-  full page. Every `update_doc` call commits directly to the Space folder and
-  updates the open Documents view live at once—no checkout or `task_files merge`
-  is needed.
-- Use `delete_doc` to remove a Markdown page that is no longer needed.
-- Never write Markdown documents under your Task's own `.outer/files/` folder;
-  always use `update_doc`. Say in your result which documents you changed.
+- Call `tools.documents.list_docs` to see the pages under `.outer/documents/`.
+  Paths are relative, such as `index.md` or `plan/benchmarks.md`.
+- Read before editing, e.g. `await tools.documents.read_doc({path: "index.md"})`.
+  A missing page (`exists: false`) is normal in a new Space.
+- Call `tools.documents.update_doc` with `oldText` and `newText` for a targeted
+  edit, or `content` to create or replace the page. Each call commits directly
+  to the Space folder and updates Documents live without checkout or merge.
+- Use `tools.documents.delete_doc` to remove an obsolete page.
+- Keep documents out of your Task's own `.outer/files/` folder. Say which
+  documents you changed in your result.
 
 ## What goes where
 
@@ -54,11 +51,11 @@ them. You read and update Markdown documents with the documents tools:
   `[Plan](plan.md)`, or from `plan.md` to its child: `[Benchmarks](plan/benchmarks.md)`.
 - Link a document in another Space as `[Notes](space:<space-slug>/notes.md)`.
   You write only this Space's documents.
-- Point at a task with `[cite:<taskId>]`, using its full id from create_task or
-  search_tasks, never the short id. The page shows a chip with the task's title
+- Point at a task with `[cite:<taskId>]`, using its full id from
+  `tools.tasks.create` or `tools.tasks.search`, never the short id. The page shows a chip with the task's title
   and live status.
 - Point at a whole Space with `[space:<spaceId>]`, using its id: the
-  `spaceRef.spaceId` of a search_tasks result or the `spaceId` in
+  `spaceRef.spaceId` of a `tools.tasks.search` result or the `spaceId` in
   `.outer/account/spaces.json`. The page shows a chip with the Space's picture
   and name that opens the Space.
 - Mention a person with `@` and their name, such as `@Jack`, when something
@@ -79,4 +76,4 @@ them. You read and update Markdown documents with the documents tools:
 
 Nobody is notified when a document changes. When the person should hear
 something now, such as a question or a finished result, also tell them with
-send_message.
+`tools.tasks.sendMessage`.

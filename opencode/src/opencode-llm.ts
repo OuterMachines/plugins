@@ -54,8 +54,6 @@ export function openOpenCodeLlmSession(
         directoryName: "opencode-llm",
         cwd: session.workspace.primaryDir,
         outer: [],
-        keep: [],
-        codeMode: false,
         systemPrompt: "",
         outputLimit: session.maxTokens ?? null,
       })

@@ -1,6 +1,6 @@
 ---
 name: skill
-description: Author or update a skill, reusable guidance for this Space. Use when a person asks to capture how to do something as a skill, or types /skill.
+description: Author or update reusable Space skills when asked to capture guidance or /skill.
 ---
 
 # Author a skill

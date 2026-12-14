@@ -103,6 +103,7 @@ type CodexOuterModelProvider = {
   readonly wire_api: "responses"
   readonly requires_openai_auth: boolean
   readonly supports_websockets: false
+  readonly supports_standalone_web_search: true
   readonly env_key?: typeof CODEX_API_KEY_ENVIRONMENT_NAME
 }
 
@@ -211,6 +212,7 @@ export function codexIsolatedConfig(
           wire_api: "responses",
           requires_openai_auth: true,
           supports_websockets: false,
+          supports_standalone_web_search: true,
         }
       : {
           name: "Outer",
@@ -218,6 +220,7 @@ export function codexIsolatedConfig(
           wire_api: "responses",
           requires_openai_auth: false,
           supports_websockets: false,
+          supports_standalone_web_search: true,
           env_key: CODEX_API_KEY_ENVIRONMENT_NAME,
         }
   const base: CodexIsolatedConfig = {

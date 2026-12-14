@@ -11,14 +11,11 @@ const PI_CODING_AGENT_PACKAGE = "@earendil-works/pi-coding-agent"
 const PI_CODING_AGENT_PACKAGE_INTEGRITY =
   "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw=="
 
-export const PI_CODEMODE_TOOL = "codemode"
-
 const stringProperty = { type: "string" }
 const numberProperty = { type: "number" }
 export const PI_PLACE_PROPERTY = {
   type: "string",
-  description:
-    "Id of the place to act in, as the places tool lists them; leave it out to act in the Task's place in use",
+  description: "Optional Place id. Defaults to the Task's active Place.",
 }
 
 const FILE_REPLACE: ToolAnnotations = {
@@ -30,12 +27,6 @@ const FILE_REPLACE: ToolAnnotations = {
 const FILE_EDIT: ToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: true,
-  idempotentHint: false,
-  openWorldHint: false,
-}
-const SCRIPT: ToolAnnotations = {
-  readOnlyHint: false,
-  destructiveHint: false,
   idempotentHint: false,
   openWorldHint: false,
 }
@@ -72,7 +63,7 @@ export const piHarnessToolManifest = {
     {
       name: "bash",
       description:
-        "Runs a shell command in the Task's place in use, or in the place it names.",
+        "Runs a shell command in the Place named on the call or selected for this Attempt.",
       inputSchema: {
         type: "object",
         properties: {
@@ -121,20 +112,5 @@ export const piHarnessToolManifest = {
       annotations: FILE_REPLACE,
       edits: { paths: ["path"] },
     },
-    {
-      name: PI_CODEMODE_TOOL,
-      description:
-        "Runs a JavaScript program that calls Pi's tools and Outer's tools; each call goes through the same checks as a direct one.",
-      inputSchema: {
-        type: "object",
-        properties: { code: stringProperty },
-        required: ["code"],
-      },
-      annotations: SCRIPT,
-      codeMode: true,
-    },
   ],
 } as const satisfies HarnessToolCapabilityManifest
-
-export const PI_NATIVE_TOOL_NAMES: ReadonlyArray<string> =
-  piHarnessToolManifest.tools.map((tool) => tool.name)

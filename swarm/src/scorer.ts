@@ -280,7 +280,7 @@ export function makeSwarmScorer(input: {
     const suffix =
       extra === 0
         ? ""
-        : ` (+${String(extra)} more; call feed_read("${feed.feedId}"))`
+        : ` (+${String(extra)} more; call tools.swarm.feed_read({feed: "${feed.feedId}"}))`
     const hasFollowUp = unread.some(
       (entry) =>
         entry.score.deliveryMode === "followUp" ||
@@ -436,7 +436,7 @@ export function makeSwarmScorer(input: {
             taskId: subscriber.taskId,
             mode: "steer",
             key: `feed:${feedId}:urgent:${current.postId}:r${String(current.revision)}`,
-            text: `[urgent feed ${feedId} (${feed.label})${reason === null ? "" : ` — ${reason}`}] ${current.authorLabel}: ${previewOf(current.body, 320)}\nCall feed_read("${feedId}") for full thread context.`,
+            text: `[urgent feed ${feedId} (${feed.label})${reason === null ? "" : ` — ${reason}`}] ${current.authorLabel}: ${previewOf(current.body, 320)}\nCall tools.swarm.feed_read({feed: "${feedId}"}) for full thread context.`,
           })
         } else if (deliveryMode === "followUp" || deliveryMode === "trailer") {
           const notice = buildTrailerNotice(feed, subscriber.taskId)
@@ -508,7 +508,7 @@ export function makeSwarmScorer(input: {
         .recentPostsOf(feed.feedId, CATCHUP_RECENT_POSTS)
         .filter((post) => post.authorTaskId !== subscriber.taskId)
       if (recent.length === 0)
-        return `Attached to swarm feed ${feed.feedId} (${feed.label})${feed.topic === null ? "" : ` — ${feed.topic}`}. No prior posts yet; use feed_post to share findings and feed_read to pull updates.`
+        return `Attached to swarm feed ${feed.feedId} (${feed.label})${feed.topic === null ? "" : ` — ${feed.topic}`}. No prior posts yet; use tools.swarm.feed_post to share findings and tools.swarm.feed_read to pull updates.`
       const now = yield* Clock.currentTimeMillis
       const subject = subscriberCandidateText(subscriber)
       const scores =
@@ -565,7 +565,7 @@ export function makeSwarmScorer(input: {
         .slice(0, CATCHUP_MAX_ITEMS)
 
       if (ranked.length === 0)
-        return `Attached to swarm feed ${feed.feedId} (${feed.label}). ${String(recent.length)} earlier post${recent.length === 1 ? "" : "s"} on board (none directly matched your task); call feed_read("${feed.feedId}", { view: "all" }) if you want the full board.`
+        return `Attached to swarm feed ${feed.feedId} (${feed.label}). ${String(recent.length)} earlier post${recent.length === 1 ? "" : "s"} on board (none directly matched your task); call tools.swarm.feed_read({feed: "${feed.feedId}", view: "all"}) if you want the full board.`
 
       for (const entry of ranked)
         input.store.upsertScore({
@@ -588,7 +588,7 @@ export function makeSwarmScorer(input: {
           (entry) =>
             `- [${entry.post.postId}${entry.urgent ? " URGENT" : ""}] ${entry.post.authorLabel}: ${previewOf(entry.post.body, 220)}`,
         ),
-        `Use feed_read("${feed.feedId}") for updates and feed_post("${feed.feedId}", ...) to share findings.`,
+        `Use tools.swarm.feed_read({feed: "${feed.feedId}"}) for updates and tools.swarm.feed_post({feed: "${feed.feedId}", body}) to share findings.`,
       ]
       return lines.join("\n")
     })
@@ -676,7 +676,7 @@ export function makeSwarmScorer(input: {
         .recentPostsOf(feedId, CATCHUP_MAX_ITEMS)
         .filter((post) => post.authorTaskId !== taskId)
       if (recent.length === 0)
-        return `Attached to swarm feed ${feed.feedId} (${feed.label}). Use feed_post to share findings and feed_read to pull updates.`
+        return `Attached to swarm feed ${feed.feedId} (${feed.label}). Use tools.swarm.feed_post to share findings and tools.swarm.feed_read to pull updates.`
       const lines = [
         `Swarm feed ${feed.feedId} (${feed.label}) — recent posts:`,
         ...recent.map(

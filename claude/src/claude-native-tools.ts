@@ -14,7 +14,7 @@ import { runtimePackProvisionFingerprint } from "@outer/services/runtime-executa
 export const CLAUDE_CODE_HARNESS_ID = "claude-code"
 export const CLAUDE_CODE_SUBAGENT_TOOL = "Agent"
 export const CLAUDE_HELPER_HANDBACK_TOOL = "SubagentHandback"
-export const CLAUDE_COMMAND_TOOL = "Bash"
+const CLAUDE_COMMAND_TOOL = "Bash"
 export { CLAUDE_CODE_RUNTIME_PACK_ID }
 export const CLAUDE_CODE_RUNTIME_PACK_ENTRYPOINT = "claude"
 export const CLAUDE_AGENT_SDK_VERSION = runtimePackNpmPins.version
@@ -29,7 +29,7 @@ const booleanProperty = { type: "boolean" }
 const placeProperty = {
   type: "string",
   description:
-    "Id of the place to act in, as the places tool lists them; leave it out to act in the Task's place in use",
+    "Use an authorized Place ID from tools.places.list(). Omit this field for the current workspace.",
 }
 
 const WORLD_READ: ToolAnnotations = {

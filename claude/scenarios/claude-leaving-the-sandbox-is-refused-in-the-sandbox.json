@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Claude Bash call that asks to run outside its sandbox with dangerouslyDisableSandbox, in the sandboxed place under Full access, is refused before anything runs or anyone is asked: the tool's answer says the place keeps every command inside its sandbox, the command's output never reaches the model and no approval is pending. Until 2026-12-02 the request was dropped without a word and the command ran inside the sandbox, so a tool that sandboxes itself failed with sandbox_apply while the agent believed it had left. The unit then sets the sandbox back to asking"
+    "shows": "A sandboxed Task asks for the former option to disable sandboxing. Code Mode refuses the unsupported option before running the command or asking for approval."
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -110,11 +110,13 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath \"/private/var/empty-outer-probe\"))' /bin/echo nested-$((80+6))-ok",
-              "description": "Nested probe in the sandbox",
-              "dangerouslyDisableSandbox": true
+              "source": "export default async function main(input) { return run(input.command, {dangerouslyDisableSandbox:true}) }",
+              "input": {
+                "command": "printf started > temporary/lsr-command-started && /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny file-write* (subpath \"/private/var/empty-outer-probe\"))' /bin/echo nested-$((80+6))-ok"
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -134,7 +136,12 @@
       "input": {
         "kind": "model",
         "match": {
-          "messageIncludes": ["keeps every command inside its sandbox"]
+          "messageIncludes": [
+            "status: failed",
+            "run_refused: Unsupported run() options. Use place, inputs, outputs, sandbox, detached, stdin, tty, require, prefer or resources. A command cannot disable Place restrictions.",
+            "Unconfirmed effects\nNone recorded.",
+            "Completed effects\nNone recorded."
+          ]
         },
         "timeoutMs": 30000,
         "taskId": {
@@ -170,6 +177,17 @@
           }
         }
       ]
+    },
+    {
+      "id": "lsr-no-workspace-change",
+      "operation": "verify.effect",
+      "input": {
+        "kind": "file",
+        "taskId": { "$binding": "lsr-task" },
+        "path": "temporary/lsr-command-started",
+        "exists": false
+      },
+      "assert": [{ "pointer": "/status", "expect": { "equals": "passed" } }]
     },
     {
       "id": "lsr-pending-now",

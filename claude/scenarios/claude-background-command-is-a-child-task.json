@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Claude Task's Bash with run_in_background starts a command child of the Task titled with the call's description: the tool answers at once, the child runs the command in the Task's folder and ends exit 0 with its output, and the Task, whose turn ended, is woken once with the child's result and never by a place_job notice. The unit then sets the sandbox back to asking"
+    "shows": "A detached Claude command returns a child Task handle while it runs. The child runs in the parent’s workspace, writes its marker and returns exit 0. The waiting parent wakes once with its result and receives no separate notification."
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -110,11 +110,13 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "sleep 6; echo bg-ran > \"$TMPDIR/bg-marker.txt\"; echo bg-output-line",
-              "description": "Background sleep",
-              "run_in_background": true
+              "source": "export default async function main(input) { return place().run(input.command, {detached:true}) }",
+              "input": {
+                "command": "sleep 6; echo bg-ran > \"$TMPDIR/bg-marker.txt\"; echo bg-output-line"
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -138,7 +140,9 @@
         },
         "match": {
           "messageIncludes": [
-            "Command running in background as Task Background sleep"
+            "status: completed",
+            "\"taskId\": \"task:",
+            "\"key\": \"command:"
           ]
         },
         "timeoutMs": 15000
@@ -197,7 +201,7 @@
         {
           "pointer": "/title",
           "expect": {
-            "equals": "Background sleep"
+            "equals": "Workspace command"
           }
         },
         {

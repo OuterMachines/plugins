@@ -1,7 +1,7 @@
 const place = {
   type: "string",
   description:
-    "The simulator to act in, as the places tool names it, such as simulator-iphone-17-pro-1a2b3c4d. Leave it out for the first simulator attached to the Space.",
+    "The simulator to act in, from tools.places.list({}), such as simulator-iphone-17-pro-1a2b3c4d. Leave it out for the first simulator attached to the Space.",
 }
 
 const ref = {

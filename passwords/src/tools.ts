@@ -22,7 +22,7 @@ const EnvironmentNameSchema = Schema.String.check(
 const PlaceSchema = Schema.optionalKey(
   Schema.String.check(Schema.isMinLength(1)).annotate({
     description:
-      "The place to act in, as the places tool names it. Leave it out for this Task's place in use.",
+      "Place ID from tools.places.list({}). Defaults to the Place selected for this Attempt.",
   }),
 )
 
@@ -137,7 +137,7 @@ export const passwordTools = [
   {
     name: "use_password",
     description:
-      "Run one command with a saved token, key or AWS SigV4 credential in its environment, in this Task's folder in the place you name or the place in use. The command passes the same command rules as your own shell there. The secret never enters your context: the command's output comes back with it removed, including its Basic-auth and URL or form encodings. For a login or token, name environment_variable. For an aws_sigv4 credential, leave environment_variable out: Outer sets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN when saved). In a place that does not run as the password's owner, such as a VM or the sandbox, the environment holds placeholders instead, which Outer's outbound connection swaps into request headers (or re-signs AWS4-HMAC-SHA256 requests) to that site only, on the paths and methods it was saved for; a request that carries a placeholder to another host is refused.",
+      "Run one command with a saved token, key or AWS SigV4 credential in its environment, in this Task's folder in the Place you name or the one selected for this Attempt. The command passes the same command rules as your own shell there. The secret never enters your context: the command's output comes back with it removed, including its Basic-auth and URL or form encodings. For a login or token, name environment_variable. For an aws_sigv4 credential, leave environment_variable out: Outer sets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN when saved). In a place that does not run as the password's owner, such as a VM or the sandbox, the environment holds placeholders instead, which Outer's outbound connection swaps into request headers (or re-signs AWS4-HMAC-SHA256 requests) to that site only, on the paths and methods it was saved for; a request that carries a placeholder to another host is refused.",
     inputSchema: inputSchema(UseArgumentsSchema),
     annotations: {
       readOnlyHint: false,

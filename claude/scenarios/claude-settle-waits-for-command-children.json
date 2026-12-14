@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "A Claude Task asks to settle while its background command child runs and is refused with processes_running naming the child; its TaskStop with the child's id cancels the child, and neither the command nor the process it started in the background writes its late marker. The unit then sets the sandbox back to asking"
+    "shows": "Settling while a command child is running is refused with processes_running and its title. The Task locates the same child through work() and cancels it. Neither the command nor its subprocess writes a late marker."
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -110,11 +110,13 @@
         },
         "actions": [
           {
-            "tool": "Bash",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "(sleep 8; echo late > \"$TMPDIR/ce1-child-late.txt\") & sleep 8; echo late > \"$TMPDIR/ce1-late.txt\"",
-              "description": "Hold ce1",
-              "run_in_background": true
+              "source": "export default async function main(input) { return place().run(input.command, {detached:true}) }",
+              "input": {
+                "command": "(sleep 8; echo late > \"$TMPDIR/ce1-child-late.txt\") & sleep 8; echo late > \"$TMPDIR/ce1-late.txt\""
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -137,7 +139,11 @@
           "$binding": "sw-task"
         },
         "match": {
-          "messageIncludes": ["Command running in background as Task Hold ce1"]
+          "messageIncludes": [
+            "status: completed",
+            "\"taskId\": \"task:",
+            "\"key\": \"command:"
+          ]
         },
         "timeoutMs": 15000
       },
@@ -234,7 +240,7 @@
           "messageIncludes": [
             "processes_running",
             "a command child",
-            "Hold ce1"
+            "Workspace command"
           ]
         },
         "timeoutMs": 15000
@@ -250,30 +256,24 @@
       ]
     },
     {
-      "id": "sw-find-taskstop",
+      "id": "sw-list-work",
       "operation": "model.respond",
       "input": {
-        "requestId": {
-          "$binding": "sw-refused"
-        },
+        "requestId": { "$binding": "sw-refused" },
         "actions": [
           {
-            "tool": "ToolSearch",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "query": "select:mcp__outer__TaskStop",
-              "max_results": 1
+              "source": "export default async function main(input) { return (await work()).work.find(item => item.taskId === input.taskId) }",
+              "input": {
+                "taskId": { "$binding": "sw-parent", "pointer": "/0" }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
       },
-      "assert": [
-        {
-          "pointer": "/responded",
-          "expect": {
-            "equals": true
-          }
-        }
-      ]
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
     },
     {
       "id": "sw-found",
@@ -284,7 +284,7 @@
           "$binding": "sw-task"
         },
         "match": {
-          "toolName": "mcp__outer__TaskStop"
+          "messageIncludes": ["\"state\": \"running\""]
         },
         "timeoutMs": 15000
       },
@@ -295,36 +295,32 @@
           "expect": {
             "length": 1
           }
+        },
+        {
+          "pointer": "/0/conversation/messages/6/parts/0/text",
+          "expect": { "contains": { "$binding": "sw-parent", "pointer": "/0" } }
         }
       ]
     },
     {
-      "id": "sw-taskstop",
+      "id": "sw-cancel-child",
       "operation": "model.respond",
       "input": {
-        "requestId": {
-          "$binding": "sw-found"
-        },
+        "requestId": { "$binding": "sw-found" },
         "actions": [
           {
-            "tool": "mcp__outer__TaskStop",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "task_id": {
-                "$binding": "sw-parent",
-                "pointer": "/0"
-              }
+              "source": "export default async function main(input) { return cancel(input) }",
+              "input": {
+                "taskId": { "$binding": "sw-parent", "pointer": "/0" }
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
       },
-      "assert": [
-        {
-          "pointer": "/responded",
-          "expect": {
-            "equals": true
-          }
-        }
-      ]
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
     },
     {
       "id": "sw-stopped",
@@ -335,7 +331,7 @@
           "$binding": "sw-task"
         },
         "match": {
-          "messageIncludes": ["Successfully stopped task"]
+          "messageIncludes": ["\"ok\": true"]
         },
         "timeoutMs": 15000
       },
@@ -346,6 +342,10 @@
           "expect": {
             "length": 1
           }
+        },
+        {
+          "pointer": "/0/conversation/messages/8/parts/0/text",
+          "expect": { "contains": { "$binding": "sw-parent", "pointer": "/0" } }
         }
       ]
     },

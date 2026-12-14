@@ -1,3 +1,9 @@
+import {
+  ProgramCommandSchema,
+  ProgramJobInputSchema,
+  RunnerChildWaitSchema,
+  isUnplacedJob,
+} from "@outer/services/sandbox/runner"
 import { tool } from "@outer/authoring"
 import {
   normalizeToolProgramFailure,
@@ -9,6 +15,7 @@ import {
   type ExecutionSurfaceBootstrapInput,
   type ExecutionSurfaceBootstrapResult,
   type ExecutionSurfaceToolInventoryEntry,
+  ProgramCommandChildRequest,
   ProgramReadRequest,
   ProgramToolInPlaceRequest,
   ProgramWriteRequest,
@@ -51,7 +58,7 @@ function llmFailure(cause: unknown) {
   })
 }
 
-function placeFailure(operation: "read" | "run" | "write" | "tool") {
+function placeFailure(operation: "read" | "run" | "write" | "tool" | "image") {
   return (cause: unknown) => {
     const message = cause instanceof Error ? cause.message : String(cause)
     const interrupted = message.startsWith("interrupted: ")
@@ -69,7 +76,17 @@ function placeFailure(operation: "read" | "run" | "write" | "tool") {
 }
 
 function placeBridge(
-  operation: "read" | "run" | "write" | "__outerToolInPlace",
+  operation:
+    | "read"
+    | "run"
+    | "write"
+    | "__outerImage"
+    | "__outerToolInPlace"
+    | "__outerResources"
+    | "__outerLookup"
+    | "__outerNextTask"
+    | "__outerCommand"
+    | "__outerJob",
   handler: ToolProgramBridgeExtension["handler"],
 ): ToolProgramBridgeExtension {
   return {
@@ -88,9 +105,105 @@ function placeBridge(
 function codeModeBridgeExtensions(
   input: ExecutionSurfaceBootstrapInput,
 ): ToolProgramBridgeExtension[] {
-  const unavailable = (operation: "read" | "run" | "write" | "tool") =>
+  const unavailable = (
+    operation: "read" | "run" | "write" | "tool" | "image",
+  ) =>
     new Error(`${operation}() is unavailable in this program: it has no place.`)
   return [
+    placeBridge("__outerResources", (_value, context) =>
+      Effect.tryPromise({
+        try: async () => {
+          const bindings = context.readResources
+            ? await context.readResources()
+            : await input.placeHost?.resources?.()
+          if (!bindings) throw unavailable("read")
+          return bindings.map(({ alias, mode, ceiling, actions }) => ({
+            alias,
+            mode,
+            ceiling,
+            actions: [...actions],
+          }))
+        },
+        catch: placeFailure("read"),
+      }),
+    ),
+    placeBridge("__outerLookup", (value, context) =>
+      Effect.tryPromise({
+        try: async () => {
+          const request = Schema.decodeUnknownSync(ProgramCommandSchema, {
+            onExcessProperty: "error",
+          })(value)
+          if (request.command.length !== 1 || request.require !== undefined)
+            return "unknown"
+          if (!input.placeHost?.job) return "unknown"
+          const result = await input.placeHost.job(
+            {
+              kind: "availability",
+              name: request.command[0],
+            },
+            context,
+          )
+          return result.ok && "executable" in result
+            ? result.executable
+            : "unknown"
+        },
+        catch: placeFailure("read"),
+      }),
+    ),
+    placeBridge("__outerNextTask", (value, context) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!input.placeHost?.waitForChild) throw unavailable("tool")
+          const ids = Schema.decodeUnknownSync(RunnerChildWaitSchema)(value)
+          for (;;) {
+            context.signal.throwIfAborted()
+            const outcome = await input.placeHost.waitForChild(
+              ids,
+              context.signal,
+            )
+            if (outcome !== null) return outcome
+          }
+        },
+        catch: placeFailure("read"),
+      }),
+    ),
+    placeBridge("__outerCommand", (value, context) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!input.placeHost?.startCommand) throw unavailable("run")
+          return input.placeHost.startCommand(
+            Schema.decodeUnknownSync(ProgramCommandChildRequest, {
+              onExcessProperty: "error",
+            })(value),
+            context,
+          )
+        },
+        catch: placeFailure("run"),
+      }),
+    ),
+    placeBridge("__outerJob", (value, context) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (!input.placeHost?.job) throw unavailable("run")
+          const request = Schema.decodeUnknownSync(ProgramJobInputSchema, {
+            onExcessProperty: "error",
+          })(value)
+          if (request.kind === "select_account") throw unavailable("tool")
+          const reply = await input.placeHost.job(request, context)
+          if (request.kind === "run" && isUnplacedJob(reply)) return reply
+          if (!reply.ok) {
+            const refused = new Error(
+              reply.error.code + ": " + reply.error.message,
+            )
+            if (reply.error.code === "denied")
+              Object.assign(refused, { decided: true })
+            throw refused
+          }
+          return reply
+        },
+        catch: placeFailure("run"),
+      }),
+    ),
     placeBridge("read", (value, context) =>
       Effect.tryPromise({
         try: async () => {
@@ -107,6 +220,25 @@ function codeModeBridgeExtensions(
           )
         },
         catch: placeFailure("read"),
+      }),
+    ),
+    placeBridge("__outerImage", (value, context) =>
+      Effect.tryPromise({
+        try: async () => {
+          const host = input.placeHost
+          if (host?.readImage === undefined) throw unavailable("image")
+          return await host.readImage(
+            Schema.decodeUnknownSync(ProgramReadRequest)(value),
+            {
+              signal: context.signal,
+              executionId: context.executionId,
+              ...(context.waitsOutside === undefined
+                ? {}
+                : { waitsOutside: context.waitsOutside }),
+            },
+          )
+        },
+        catch: placeFailure("image"),
       }),
     ),
     placeBridge("run", (value, context) =>
@@ -190,6 +322,7 @@ function codeModeBridgeExtensions(
               )
             return await input.llmHost.invoke(decodeLlmProgramRequest(value), {
               signal: context.signal,
+              executionId: context.executionId,
             })
           },
           catch: llmFailure,

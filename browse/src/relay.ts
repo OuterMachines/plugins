@@ -1,3 +1,4 @@
+import relayProvision from "#browse-packs/browse-relay.json"
 import { makeExplicitProcessEnvironment } from "@outer/process-environment/host"
 import {
   makeProjectedCommand,
@@ -25,7 +26,7 @@ const PREFERRED_RELAY_PORT = 19986
 const RELAY_START_WITHIN = Duration.seconds(15)
 const STORE_EXTENSION_ID = "mfnicocicmmlkpjnaffgihfjhdgjkdjg"
 export const STORE_URL = `https://chromewebstore.google.com/detail/${STORE_EXTENSION_ID}`
-export const UNPACKED_VERSION = "0.3.0"
+export const UNPACKED_VERSION = relayProvision.version
 export const UNPACKED_URL = `https://github.com/anomalyco/browse/releases/download/v${UNPACKED_VERSION}/browse-extension-${UNPACKED_VERSION}.zip`
 
 export class RelayError extends Data.TaggedError("RelayError")<{

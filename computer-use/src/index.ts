@@ -84,6 +84,21 @@ export default definePlugin({
   tags: ["computer-use", "automation", "mcp"],
   enabledByDefault: false,
   requiresPlugins: [VM_DESKTOP_PLUGIN_ID],
+  promptSections: {
+    window: {
+      content:
+        "For Cua clicks and scrolls at window coordinates, first call `get_window_state` and take coordinates from that window's screenshot. Reuse the same `session`, `pid` and `window_id` for the action and read the window again to verify movement. On `screenshot_context_missing`, refresh the target window's screenshot before retrying.",
+      place: {
+        targets: [
+          "darwin-arm64",
+          "darwin-x64",
+          "linux-arm64-glibc",
+          "linux-x64-glibc",
+        ],
+        needs: ["screen"],
+      },
+    },
+  },
   runtimePacks: [
     {
       packId: CUA_DRIVER_PACK_ID,

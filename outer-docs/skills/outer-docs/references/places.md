@@ -1,7 +1,7 @@
 # places
 
 To add a place to a Space or remove one, such as a VM on one of the
-person's computers or another of their computers, draft it with `draft_config`
+person's computers or another of their computers, draft it with `tools.tasks.draftConfig`
 (subject `place`, action `attach` or `detach`, target the Space). The
 `place` value is its name, such as Apple Linux VM, or its `placeId`
 from the Space's execution settings, with `@` and the computer's id when
@@ -13,7 +13,7 @@ account, such as exe.dev Sandbox VMs without an exe.dev key, is drafted after
 that plugin's `plugin_account` card; its card waits until the place is
 offered.
 
-To add or remove one of the person's computers, draft it with `draft_config`
+To add or remove one of the person's computers, draft it with `tools.tasks.draftConfig`
 (subject `computer`); adding one takes the code shown on the new computer.
 
 Read account `computers.json`, the available place catalog and the Space's
@@ -28,25 +28,27 @@ Task that names no place picks the first that is up. Use current contracts for
 their exact fields. Keep the attached list sorted and unique by place and
 computer.
 
-A Task's calls go to the place they name, or else to its place in use, which
-starts as the Task's `place` from `create_task` or the Space's list, and which
-it changes with `places use`, as a shell changes its current folder. Places
-belong to no Task: any of the person's Tasks in the Space can work in the same
-one, each in a working copy of its own branch. In a place that makes VMs, such
-as Firecracker or the Apple VMs, each VM has its own name, such as
-`firecracker@omarchy:vm-3k9`, and is kept while some Task holds it:
-`places use` holds it for the Task's life, a call naming a place is one-shot,
-`places claim` and `places release` hold and let go, and settling or
-cancelling releases what a Task holds. A VM nobody holds is thrown away. The
-local computer, its sandbox and the Space's always-on macOS VM are single
-places with nothing to hold. A place that is off fails only the calls to it,
-and nothing runs anywhere else instead; `places wait` ends the turn until it is
-up. A Space with no place still takes agent Tasks, which read, write and merge
-with `task_files`, and their commands are refused.
+A Task's `place` preference applies to each Attempt. If omitted, the Attempt
+uses the Space default. In a program, `run("git status")` uses that Place.
+Use `tools.places.list({})` to see the other permitted Places. Constructing
+`const linux = place("firecracker@omarchy")` is lazy. Calling
+`await linux.run("uname")` there leaves the default unchanged.
+
+For a VM, the first operation that needs it takes a hold. A Task can reuse
+the VM by name, for example `firecracker@omarchy:vm-3k9`. To take or release
+a hold explicitly use `tools.places.list({ claim: name })` or
+`tools.places.list({ release: name })`. Settling or cancelling a Task
+releases its holds. The last release retires the VM. The local computer,
+its sandbox and the Space's always-on macOS VM need no hold.
+
+If a named Place is unavailable, the call fails. To wait for it, use
+`tools.places.list({ wait: name })` and end the turn. A Space without
+a Place can still take agent Tasks. Use `tools.files.task` for Folder
+operations there. Commands require a Place.
 
 For “only exe.dev,” discover the actual exe.dev computer and place, draft
 its `attach`, and set both `agents` and `programs` to that target alone. A Task
-can still name any attached place it may use on a call or with `places use`,
+can still name any permitted attached Place on a call,
 so detach a place the Space's work must not use. Preserve the required
 isolation and network policy. Verify the applied lists and an eligible
 execution selection. If the target is offline, unavailable or refuses

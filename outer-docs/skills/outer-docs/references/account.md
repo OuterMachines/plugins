@@ -2,7 +2,7 @@
 
 The person's account files are read where they are, in the account folder named
 when the Task starts. To change one, edit the file of the same name under
-`.outer/account/` on the Task's branch of its Space folder with `task_files`
+`.outer/account/` on the Task's branch of its Space folder with `tools.files.task`
 and merge it; the change is asked of the person when the merge is called. Keep generated fields as read.
 
 - `settings.json`: `defaults` is the harness, model, thinking level and speed

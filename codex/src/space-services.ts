@@ -26,14 +26,8 @@ export function codex(settings?: CodexSettings) {
         trustTier: "native_agent",
         claimContract: "structured",
         modelRouteSources: ["processor_native"],
-        processorModels: [
-          {
-            processorModelId: "codex",
-            displayName: "Codex Agent",
-            variants: ["low", "medium", "high", "xhigh"],
-          },
-        ],
-        displayName: "Codex Agent",
+        modelDiscovery: true,
+        displayName: "Codex",
         capabilities: {
           materializedRunnerInput: true,
           callableTools: true,
@@ -44,9 +38,28 @@ export function codex(settings?: CodexSettings) {
           cancellation: true,
           structuredToolResults: true,
           projection: "dynamic_tool_surface",
-          ownCodeMode: true,
+          placeHosted: {
+            name: "Codex's apply_patch",
+            tools: ["file_change"],
+            targets: [
+              "darwin-arm64",
+              "darwin-x64",
+              "linux-arm64-musl",
+              "linux-arm64-glibc",
+              "linux-x64-musl",
+              "linux-x64-glibc",
+            ],
+            needs: ["commands", "task_folders"],
+            runtimePack: "openai.codex",
+          },
         },
         harnessId: "codex",
+        modelEndpointAdapters: [
+          {
+            id: "openai.responses.http",
+            version: "1",
+          },
+        ],
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "codex",
@@ -57,34 +70,20 @@ export function codex(settings?: CodexSettings) {
             "sha256:50ce1ce55d9e025ce6ea3a98c13171b4737fe346db464aeb438d7950698e062f",
           tools: [
             {
-              name: "command_execution",
-              description: "Runs a command in the Task's place.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  command: {
-                    type: "string",
-                  },
-                },
-                required: ["command"],
-              },
-              annotations: {
-                readOnlyHint: false,
-                destructiveHint: true,
-                idempotentHint: false,
-                openWorldHint: false,
-              },
-            },
-            {
               name: "file_change",
-              description: "Applies a patch in the Task's place.",
+              description:
+                "Apply a Codex Begin Patch block to Task-relative paths in the selected Place. Use Add File, Update File, Move to or Delete File. Pass place separately from the patch.",
               inputSchema: {
                 type: "object",
                 properties: {
                   patch: {
                     type: "string",
                   },
+                  place: {
+                    type: "string",
+                  },
                 },
+                additionalProperties: false,
                 required: ["patch"],
               },
               annotations: {
@@ -93,44 +92,73 @@ export function codex(settings?: CodexSettings) {
                 idempotentHint: false,
                 openWorldHint: false,
               },
-            },
-            {
-              name: "update_plan",
-              description: "Keeps Codex's own plan for the turn.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  plan: {
-                    type: "array",
-                  },
-                },
-                required: ["plan"],
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
+              edits: {
+                patch: "patch",
               },
             },
             {
-              name: "view_image",
-              description: "Shows the model an image file from the place.",
+              name: "image_generation",
+              description:
+                "Generates or edits an image with OpenAI's image model through the Task's model connection.",
               inputSchema: {
                 type: "object",
                 properties: {
-                  path: {
+                  prompt: {
                     type: "string",
                   },
+                  transparent_background: {
+                    type: "boolean",
+                  },
+                  referenced_image_paths: {
+                    type: "array",
+                    items: {
+                      type: "string",
+                    },
+                  },
+                  num_last_images_to_include: {
+                    type: "integer",
+                  },
                 },
-                required: ["path"],
+                required: ["prompt"],
               },
               annotations: {
                 readOnlyHint: true,
                 destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
+                idempotentHint: false,
+                openWorldHint: true,
               },
+              image: true,
+              web: true,
+              routes: ["chatgpt"],
+            },
+            {
+              name: "app",
+              description:
+                "List currently permitted ChatGPT app operations with an optional query, then call one by its returned operationId with arguments. IDs are scoped to this Task connection.",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  query: {
+                    type: "string",
+                    maxLength: 256,
+                  },
+                  operationId: {
+                    type: "string",
+                  },
+                  arguments: {
+                    type: "object",
+                  },
+                },
+                additionalProperties: false,
+              },
+              annotations: {
+                readOnlyHint: false,
+                destructiveHint: true,
+                idempotentHint: false,
+                openWorldHint: true,
+              },
+              callHints: true,
+              routes: ["chatgpt"],
             },
             {
               name: "web_search",
@@ -146,85 +174,6 @@ export function codex(settings?: CodexSettings) {
                 openWorldHint: true,
               },
               web: true,
-            },
-            {
-              name: "spawn_agent",
-              description:
-                "Starts Codex's own helper agents on this machine and files; each of their tool calls is checked like Codex's own.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  message: {
-                    type: "string",
-                  },
-                },
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: false,
-                openWorldHint: false,
-              },
-            },
-            {
-              name: "list_mcp_resources",
-              description: "Lists the resources of the thread's MCP servers.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  server: {
-                    type: "string",
-                  },
-                },
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-              },
-            },
-            {
-              name: "list_mcp_resource_templates",
-              description:
-                "Lists the resource templates of the thread's MCP servers.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  server: {
-                    type: "string",
-                  },
-                },
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-              },
-            },
-            {
-              name: "read_mcp_resource",
-              description:
-                "Reads one resource from one of the thread's MCP servers.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  server: {
-                    type: "string",
-                  },
-                  uri: {
-                    type: "string",
-                  },
-                },
-                required: ["server", "uri"],
-              },
-              annotations: {
-                readOnlyHint: true,
-                destructiveHint: false,
-                idempotentHint: true,
-                openWorldHint: false,
-              },
             },
           ],
         },

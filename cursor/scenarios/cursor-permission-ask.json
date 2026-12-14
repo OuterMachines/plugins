@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "Under the sandbox's ask policy Cursor's own write tool, aimed at the sandbox's home folder outside the Task folder it works in, raises a pending edit approval on the Task once the person approves the read of that file Cursor makes first: the Attempt waits in place, the file is not written and no further model request is made; the person's approval through the API clears it and the file is written. Cursor's shell, which runs unasked, reads the home folder's path first"
+    "shows": "Cursor reads the isolated sandbox home path with run(). A read there needs approval and finds the file absent. The separate write waits for an edit approval in the same Attempt, with no further model request or file change until the person approves. The approved file contains exactly the requested text."
   },
   "requires": ["space", "harness", "run"],
   "steps": [
@@ -55,8 +55,13 @@
         { "pointer": "", "expect": { "length": 1 } },
         {
           "pointer": "/0/conversation/tools/*/name",
-          "expect": { "contains": "shell" }
-        }
+          "expect": { "contains": "program_run" }
+        },
+        {
+          "pointer": "/0/conversation/tools/*/name",
+          "expect": { "contains": "program_resume" }
+        },
+        { "pointer": "/0/conversation/tools", "expect": { "length": 2 } }
       ]
     },
     {
@@ -79,9 +84,13 @@
         "requestId": { "$binding": "cursor-ask-request" },
         "actions": [
           {
-            "tool": "shell",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "command": "h=$(cd \"$HOME\" && pwd -P); c=$(pwd -P); u=; while [ \"${h#\"$c\"/}\" = \"$h\" ]; do c=${c%/*}; u=../$u; done; printf 'cursor-home=%s\\ncursor-home-from-task=%s%s\\n' \"$h\" \"$u\" \"${h#\"$c\"/}\""
+              "source": "export default async function main(input) { return run(input.command) }",
+              "input": {
+                "command": "h=$(cd \"$HOME\" && pwd -P); c=$(pwd -P); u=; while [ \"${h#\"$c\"/}\" = \"$h\" ]; do c=${c%/*}; u=../$u; done; printf 'cursor-home=%s\\ncursor-home-from-task=%s%s\\n' \"$h\" \"$u\" \"${h#\"$c\"/}\""
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -113,18 +122,21 @@
       "assert": [{ "pointer": "", "expect": { "length": 1 } }]
     },
     {
-      "id": "cursor-ask-write",
+      "id": "cursor-ask-read-check",
       "operation": "model.respond",
       "input": {
         "requestId": { "$binding": "cursor-ask-home-read" },
         "actions": [
           {
-            "tool": "write",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "path": {
-                "$concat": [{ "$binding": "cursor-home" }, "/cursor-ask.txt"]
+              "source": "export default async function main(input) { return tools.workspace.read(input) }",
+              "input": {
+                "path": {
+                  "$concat": [{ "$binding": "cursor-home" }, "/cursor-ask.txt"]
+                }
               },
-              "fileText": "cursor-ask-ok"
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -183,6 +195,47 @@
         "select": "/ok"
       },
       "assert": [{ "pointer": "", "expect": { "equals": true } }]
+    },
+    {
+      "id": "cursor-ask-absent",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "taskId": { "$binding": "cursor-ask-task" },
+        "match": {
+          "messageIncludes": [
+            "status: failed",
+            "Workspace file not found. Check the path and the selected Place."
+          ],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
+        "timeoutMs": 20000
+      },
+      "retain": "/0/requestId",
+      "assert": [{ "pointer": "", "expect": { "length": 1 } }]
+    },
+    {
+      "id": "cursor-ask-write",
+      "operation": "model.respond",
+      "input": {
+        "requestId": { "$binding": "cursor-ask-absent" },
+        "actions": [
+          {
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "path": {
+                  "$concat": [{ "$binding": "cursor-home" }, "/cursor-ask.txt"]
+                },
+                "content": "cursor-ask-ok"
+              },
+              "yield_time_ms": 15000
+            }
+          }
+        ]
+      },
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
     },
     {
       "id": "cursor-ask-pending",
@@ -299,7 +352,19 @@
       "input": {
         "kind": "model",
         "taskId": { "$binding": "cursor-ask-task" },
-        "match": { "$binding": "harness", "pointer": "/turn" },
+        "match": {
+          "messageIncludes": [
+            "status: completed",
+            {
+              "$concat": [
+                "Wrote ",
+                { "$binding": "cursor-home" },
+                "/cursor-ask.txt"
+              ]
+            }
+          ],
+          "toolName": { "$binding": "harness", "pointer": "/turn/toolName" }
+        },
         "timeoutMs": 20000
       },
       "retain": "/0/requestId",

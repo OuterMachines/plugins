@@ -7,7 +7,7 @@
   ],
   "artifacts": {
     "suite": "conformance",
-    "shows": "Under Approve for me, a Claude helper started with Agent hands its report back with SubagentHandback, and the Task that started it, which ended its turn while the helper ran, is woken with the report in its next request and settles in its one Attempt. A fault that reached a person: Outer's check refused SubagentHandback as not among the Task's tools, so a helper's whole report was lost"
+    "shows": "Under Approve for me, a Claude Task spawns another Agent Task and waits on its handle. The child report reaches its parent in the same Attempt. Settling the parent preserves both answers and settles the child."
   },
   "requires": ["space", "harness"],
   "steps": [
@@ -188,12 +188,14 @@
         },
         "actions": [
           {
-            "tool": "Agent",
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
             "input": {
-              "description": "Trace it",
-              "prompt": "claude-helper-prompt: report what you find.",
-              "subagent_type": "Explore",
-              "run_in_background": true
+              "source": "export default async function main(input) { return tools.tasks.spawn(input) }",
+              "input": {
+                "goal": "claude-helper-prompt: report what you find.",
+                "key": "trace"
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -203,28 +205,6 @@
           "pointer": "/responded",
           "expect": {
             "equals": true
-          }
-        }
-      ]
-    },
-    {
-      "id": "claude-helper-helper",
-      "operation": "wait",
-      "input": {
-        "kind": "model",
-        "match": {
-          "messageIncludes": [
-            "claude-helper-prompt",
-            "delivered through SubagentHandback"
-          ]
-        },
-        "timeoutMs": 30000
-      },
-      "assert": [
-        {
-          "pointer": "/0/requestId",
-          "expect": {
-            "present": true
           }
         }
       ]
@@ -235,9 +215,37 @@
       "input": {
         "kind": "model",
         "match": {
-          "messageIncludes": ["Async agent launched"]
+          "messageIncludes": ["\"taskId\": \"task:", "\"key\": \"trace\""]
         },
-        "timeoutMs": 30000
+        "timeoutMs": 30000,
+        "taskId": { "$binding": "claude-helper-task" }
+      },
+      "assert": [
+        {
+          "pointer": "/0/requestId",
+          "expect": {
+            "present": true
+          }
+        }
+      ],
+      "capture": [
+        {
+          "as": "helper-task-id",
+          "pointer": "/0/conversation/messages/2/parts/0/text",
+          "pattern": "\"taskId\":\\s*\"(task:[^\"]+)\""
+        }
+      ]
+    },
+    {
+      "id": "claude-helper-helper",
+      "operation": "wait",
+      "input": {
+        "kind": "model",
+        "match": {
+          "messageIncludes": ["claude-helper-prompt"]
+        },
+        "timeoutMs": 30000,
+        "taskId": { "$binding": "helper-task-id" }
       },
       "assert": [
         {
@@ -249,7 +257,7 @@
       ]
     },
     {
-      "id": "claude-helper-end-turn",
+      "id": "claude-helper-wait",
       "operation": "model.respond",
       "input": {
         "requestId": {
@@ -258,44 +266,28 @@
         },
         "actions": [
           {
-            "say": "Waiting on the helper."
+            "tool": { "$binding": "harness", "pointer": "/turn/toolName" },
+            "input": {
+              "source": "export default async function main(input) { const outcome = await wait(input); return {outcome, report: await tools.tasks.read(input)} }",
+              "input": { "taskId": { "$binding": "helper-task-id" } },
+              "yield_time_ms": 30000
+            }
           }
         ]
       },
-      "assert": [
-        {
-          "pointer": "/responded",
-          "expect": {
-            "equals": true
-          }
-        }
-      ]
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
     },
     {
-      "id": "claude-helper-handback",
+      "id": "claude-helper-child-answer",
       "operation": "model.respond",
       "input": {
         "requestId": {
           "$binding": "claude-helper-helper",
           "pointer": "/0/requestId"
         },
-        "actions": [
-          {
-            "tool": "SubagentHandback",
-            "input": {
-              "message": "claude-helper-report-text"
-            }
-          }
-        ]
+        "actions": [{ "say": "claude-helper-report-text" }]
       },
-      "assert": [
-        {
-          "pointer": "/responded",
-          "expect": {
-            "equals": true
-          }
-        }
-      ]
+      "assert": [{ "pointer": "/responded", "expect": { "equals": true } }]
     },
     {
       "id": "claude-helper-report",
@@ -305,10 +297,11 @@
         "match": {
           "messageIncludes": [
             "claude-helper-report-text",
-            "[Subagent hand-back]"
+            "\"outcome\": \"succeeded\""
           ]
         },
-        "timeoutMs": 30000
+        "timeoutMs": 30000,
+        "taskId": { "$binding": "claude-helper-task" }
       },
       "assert": [
         {
@@ -316,6 +309,18 @@
           "expect": {
             "present": true
           }
+        },
+        {
+          "pointer": "/0/conversation/messages/4/parts/0/text",
+          "expect": { "contains": { "$binding": "helper-task-id" } }
+        },
+        {
+          "pointer": "/0/conversation/messages/4/parts/0/text",
+          "expect": { "contains": "\"outcome\": \"succeeded\"" }
+        },
+        {
+          "pointer": "/0/conversation/messages/4/parts/1/text",
+          "expect": { "contains": "Result: claude-helper-report-text" }
         }
       ]
     },
@@ -327,14 +332,10 @@
           "$binding": "claude-helper-report",
           "pointer": "/0/requestId"
         },
-        "actions": [
-          {
-            "tool": "update_task",
-            "input": {
-              "action": "settle"
-            }
-          }
-        ]
+        "actions": {
+          "$binding": "harness",
+          "pointer": "/outer/settle/actions"
+        }
       },
       "assert": [
         {
@@ -432,6 +433,27 @@
             "equals": "claude-helper-final-answer"
           }
         }
+      ]
+    },
+    {
+      "id": "claude-helper-child-result",
+      "operation": "api.invoke",
+      "input": {
+        "operationId": "task.get",
+        "input": { "path": { "taskId": { "$binding": "helper-task-id" } } },
+        "select": "/data/task"
+      },
+      "assert": [
+        {
+          "pointer": "/settlement/terminalOutcome/kind",
+          "expect": { "equals": "succeeded" }
+        },
+        {
+          "pointer": "/settlement/terminalOutcome/summary",
+          "expect": { "equals": "claude-helper-report-text" }
+        },
+        { "pointer": "/status", "expect": { "equals": "settled" } },
+        { "pointer": "/attempts", "expect": { "length": 1 } }
       ]
     },
     {

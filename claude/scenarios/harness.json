@@ -33,12 +33,22 @@
         "input": {
           "operationId": "users.me.spaces.create",
           "input": {
-            "body": { "slug": "scenarios", "displayName": "Scenarios" }
+            "body": {
+              "slug": "scenarios",
+              "displayName": "Scenarios"
+            }
           },
           "timeoutMs": 60000,
           "select": "/data/space/id"
         },
-        "assert": [{ "pointer": "", "expect": { "present": true } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "present": true
+            }
+          }
+        ]
       },
       {
         "id": "space-local-computer",
@@ -46,7 +56,9 @@
         "input": {
           "operationId": "productPlugins.enable",
           "input": {
-            "path": { "pluginId": "local-computer" },
+            "path": {
+              "pluginId": "local-computer"
+            },
             "body": {
               "schemaVersion": "outer.product-plugin-lifecycle.v1",
               "commandId": "space-local-computer",
@@ -57,7 +69,14 @@
           },
           "select": "/data/action"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": "enable"
+            }
+          }
+        ]
       },
       {
         "id": "attach-sandbox",
@@ -65,7 +84,9 @@
         "input": {
           "operationId": "users.me.spaces.executionSettings.configure",
           "input": {
-            "path": { "spaceSlug": "scenarios" },
+            "path": {
+              "spaceSlug": "scenarios"
+            },
             "body": {
               "kind": "attach_place",
               "placeId": "local-computer-sandboxed"
@@ -74,7 +95,14 @@
           "timeoutMs": 60000,
           "select": "/status"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": 200
+            }
+          }
+        ]
       },
       {
         "id": "sandbox-asks",
@@ -82,7 +110,9 @@
         "input": {
           "operationId": "users.me.spaces.executionSettings.configure",
           "input": {
-            "path": { "spaceSlug": "scenarios" },
+            "path": {
+              "spaceSlug": "scenarios"
+            },
             "body": {
               "kind": "configure_place_permissions",
               "placeId": "local-computer-sandboxed",
@@ -92,7 +122,14 @@
           },
           "select": "/status"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": 200
+            }
+          }
+        ]
       },
       {
         "id": "sandbox-default",
@@ -100,7 +137,9 @@
         "input": {
           "operationId": "users.me.spaces.executionSettings.configure",
           "input": {
-            "path": { "spaceSlug": "scenarios" },
+            "path": {
+              "spaceSlug": "scenarios"
+            },
             "body": {
               "kind": "set_default_place",
               "placeId": "local-computer-sandboxed"
@@ -108,7 +147,14 @@
           },
           "select": "/status"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": 200
+            }
+          }
+        ]
       },
       {
         "id": "detach-own-computer",
@@ -116,7 +162,9 @@
         "input": {
           "operationId": "users.me.spaces.executionSettings.configure",
           "input": {
-            "path": { "spaceSlug": "scenarios" },
+            "path": {
+              "spaceSlug": "scenarios"
+            },
             "body": {
               "kind": "detach_place",
               "placeId": "local-computer"
@@ -124,7 +172,14 @@
           },
           "select": "/status"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": 200
+            }
+          }
+        ]
       },
       {
         "id": "only-sandbox-attached",
@@ -132,7 +187,9 @@
         "input": {
           "operationId": "users.me.spaces.executionSettings.get",
           "input": {
-            "path": { "spaceSlug": "scenarios" }
+            "path": {
+              "spaceSlug": "scenarios"
+            }
           },
           "select": "/data/places"
         },
@@ -150,11 +207,15 @@
           },
           {
             "pointer": "/*/attached",
-            "expect": { "equals": [true, false, false] }
+            "expect": {
+              "equals": [true, false, false]
+            }
           },
           {
             "pointer": "/*/isDefault",
-            "expect": { "equals": [true, false, false] }
+            "expect": {
+              "equals": [true, false, false]
+            }
           }
         ]
       },
@@ -164,7 +225,9 @@
         "input": {
           "operationId": "productPlugins.enable",
           "input": {
-            "path": { "pluginId": "anthropic" },
+            "path": {
+              "pluginId": "anthropic"
+            },
             "body": {
               "schemaVersion": "outer.product-plugin-lifecycle.v1",
               "commandId": "account-anthropic",
@@ -174,7 +237,14 @@
           },
           "select": "/data/action"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": "enable"
+            }
+          }
+        ]
       },
       {
         "id": "space-anthropic",
@@ -182,7 +252,9 @@
         "input": {
           "operationId": "productPlugins.enable",
           "input": {
-            "path": { "pluginId": "anthropic" },
+            "path": {
+              "pluginId": "anthropic"
+            },
             "body": {
               "schemaVersion": "outer.product-plugin-lifecycle.v1",
               "commandId": "space-anthropic",
@@ -193,7 +265,14 @@
           },
           "select": "/data/action"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": "enable"
+            }
+          }
+        ]
       },
       {
         "id": "space-claude",
@@ -201,7 +280,9 @@
         "input": {
           "operationId": "productPlugins.enable",
           "input": {
-            "path": { "pluginId": "claude" },
+            "path": {
+              "pluginId": "claude"
+            },
             "body": {
               "schemaVersion": "outer.product-plugin-lifecycle.v1",
               "commandId": "space-claude",
@@ -212,7 +293,14 @@
           },
           "select": "/data/action"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": "enable" } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": "enable"
+            }
+          }
+        ]
       },
       {
         "id": "scripted-key",
@@ -220,12 +308,23 @@
         "input": {
           "operationId": "users.me.auth.providers.apiKey.set",
           "input": {
-            "path": { "providerId": "anthropic" },
-            "body": { "apiKey": "sk-ant-scripted-scenarios" }
+            "path": {
+              "providerId": "anthropic"
+            },
+            "body": {
+              "apiKey": "sk-ant-scripted-scenarios"
+            }
           },
           "select": "/status"
         },
-        "assert": [{ "pointer": "", "expect": { "equals": 200 } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "equals": 200
+            }
+          }
+        ]
       },
       {
         "id": "execution-choice",
@@ -233,7 +332,9 @@
         "input": {
           "operationId": "users.me.spaces.executionSettings.configure",
           "input": {
-            "path": { "spaceSlug": "scenarios" },
+            "path": {
+              "spaceSlug": "scenarios"
+            },
             "body": {
               "kind": "select_execution",
               "choiceId": "[\"claude\",\"claude\",\"claude-opus-5-5\"]"
@@ -241,7 +342,14 @@
           },
           "select": "/data/selectedChoiceId"
         },
-        "assert": [{ "pointer": "", "expect": { "present": true } }]
+        "assert": [
+          {
+            "pointer": "",
+            "expect": {
+              "present": true
+            }
+          }
+        ]
       },
       {
         "id": "auxiliary-model-rules",
@@ -249,7 +357,10 @@
         "input": {
           "rules": [
             {
-              "id": { "$binding": "harness", "pointer": "/compaction/rule" },
+              "id": {
+                "$binding": "harness",
+                "pointer": "/compaction/rule"
+              },
               "match": {
                 "$binding": "harness",
                 "pointer": "/compaction/request"
@@ -268,39 +379,73 @@
               "match": {
                 "messageIncludes": ["Your trigger \"every-30-minutes\" fired"]
               },
-              "actions": [{ "say": "Nothing new since the last run." }]
+              "actions": [
+                {
+                  "say": "Nothing new since the last run."
+                }
+              ]
             },
             {
               "id": "background-reminder",
               "match": {
                 "messageIncludes": ["Your trigger \"every-hour\" fired"]
               },
-              "actions": [{ "say": "Nothing was forgotten." }]
+              "actions": [
+                {
+                  "say": "Nothing was forgotten."
+                }
+              ]
             },
             {
               "id": "background-raises",
-              "match": { "messageIncludes": ["raised a problem"] },
-              "actions": [{ "say": "Noted." }]
+              "match": {
+                "messageIncludes": ["raised a problem"]
+              },
+              "actions": [
+                {
+                  "say": "Noted."
+                }
+              ]
             }
           ]
         },
         "assert": [
-          { "pointer": "/configured", "expect": { "equals": 4 } },
-          { "pointer": "/appliesTo", "expect": { "equals": "future_requests" } }
+          {
+            "pointer": "/configured",
+            "expect": {
+              "equals": 4
+            }
+          },
+          {
+            "pointer": "/appliesTo",
+            "expect": {
+              "equals": "future_requests"
+            }
+          }
         ]
       },
       {
         "id": "hold-model",
         "operation": "model.hold",
-        "input": { "enabled": true },
-        "assert": [{ "pointer": "/configured", "expect": { "equals": true } }]
+        "input": {
+          "enabled": true
+        },
+        "assert": [
+          {
+            "pointer": "/configured",
+            "expect": {
+              "equals": true
+            }
+          }
+        ]
       }
     ]
   },
   "bindings": {
     "contextBudget": {
-      "toolsBytes": 90000,
-      "systemBytes": 12300,
+      "warmNewBytes": 278,
+      "toolsBytes": 6000,
+      "systemBytes": 9800,
       "messagesBytes": 7500
     },
     "pricing": {
@@ -319,21 +464,37 @@
         "accessProviderId": "claude",
         "routeId": "claude-opus-5-5"
       },
-      "reasoning": { "kind": "omit" },
-      "speed": { "kind": "standard" }
+      "reasoning": {
+        "kind": "omit"
+      },
+      "speed": {
+        "kind": "standard"
+      }
     },
-    "turn": { "toolName": "mcp__outer__create_task" },
-    "steer": { "attempt": 1 },
-    "restart": { "attempts": [1, 1] },
-    "home": { "private": "CLAUDE_CONFIG_DIR" },
+    "turn": {
+      "toolName": "mcp__outer__program_run"
+    },
+    "steer": {
+      "attempt": 1
+    },
+    "restart": {
+      "attempts": [1, 1]
+    },
+    "home": {
+      "private": "TMPDIR"
+    },
     "native": {
       "writePullNew": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-pull-new.txt",
-              "content": "pull-new"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-pull-new.txt",
+                "content": "pull-new"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -343,10 +504,14 @@
       "writePullMine": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-pull-mine.txt",
-              "content": "pull-mine"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-pull-mine.txt",
+                "content": "pull-mine"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -356,10 +521,14 @@
       "writePullOwn": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-pull.txt",
-              "content": "pull-own"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-pull.txt",
+                "content": "pull-own"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -369,10 +538,14 @@
       "writePullFolder": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-pull.txt",
-              "content": "pull-folder"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-pull.txt",
+                "content": "pull-folder"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -382,10 +555,14 @@
       "writeA": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-a.txt",
-              "content": "scenario-a-ok"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-a.txt",
+                "content": "scenario-a-ok"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -395,10 +572,14 @@
       "writeB": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-b.txt",
-              "content": "scenario-b-ok"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-b.txt",
+                "content": "scenario-b-ok"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -408,11 +589,15 @@
       "readB": {
         "actions": [
           {
-            "tool": "Read",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-b.txt",
-              "offset": 1,
-              "limit": 2000
+              "source": "export default async function main(input) { return (await tools.workspace.read(input)).content[0].text }",
+              "input": {
+                "file_path": "folder/scenario-b.txt",
+                "offset": 1,
+                "limit": 2000
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -421,10 +606,14 @@
       "writeC": {
         "actions": [
           {
-            "tool": "Write",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-c.txt",
-              "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+              "source": "export default async function main(input) { return tools.workspace.write(input) }",
+              "input": {
+                "file_path": "folder/scenario-c.txt",
+                "content": "scenario-c-line-01 of twenty, written once and read back once\nscenario-c-line-02 of twenty, written once and read back once\nscenario-c-line-03 of twenty, written once and read back once\nscenario-c-line-04 of twenty, written once and read back once\nscenario-c-line-05 of twenty, written once and read back once\nscenario-c-line-06 of twenty, written once and read back once\nscenario-c-line-07 of twenty, written once and read back once\nscenario-c-line-08 of twenty, written once and read back once\nscenario-c-line-09 of twenty, written once and read back once\nscenario-c-line-10 of twenty, written once and read back once\nscenario-c-line-11 of twenty, written once and read back once\nscenario-c-line-12 of twenty, written once and read back once\nscenario-c-line-13 of twenty, written once and read back once\nscenario-c-line-14 of twenty, written once and read back once\nscenario-c-line-15 of twenty, written once and read back once\nscenario-c-line-16 of twenty, written once and read back once\nscenario-c-line-17 of twenty, written once and read back once\nscenario-c-line-18 of twenty, written once and read back once\nscenario-c-line-19 of twenty, written once and read back once\nscenario-c-line-20 of twenty, written once and read back once"
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -434,11 +623,15 @@
       "readC": {
         "actions": [
           {
-            "tool": "Read",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "file_path": "folder/scenario-c.txt",
-              "offset": 1,
-              "limit": 2000
+              "source": "export default async function main(input) { return (await tools.workspace.read(input)).content[0].text }",
+              "input": {
+                "file_path": "folder/scenario-c.txt",
+                "offset": 1,
+                "limit": 2000
+              },
+              "yield_time_ms": 15000
             }
           }
         ]
@@ -448,51 +641,100 @@
       "checkout": {
         "actions": [
           {
-            "tool": "task_files",
-            "input": { "action": "checkout", "folders": "all" }
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.files.task(input) }",
+              "input": {
+                "action": "checkout",
+                "folders": "all"
+              },
+              "yield_time_ms": 15000
+            }
           }
         ]
       },
       "merge": {
-        "actions": [{ "tool": "task_files", "input": { "action": "merge" } }]
+        "actions": [
+          {
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.files.task(input) }",
+              "input": {
+                "action": "merge"
+              },
+              "yield_time_ms": 15000
+            }
+          }
+        ]
       },
       "settle": {
-        "actions": [{ "tool": "update_task", "input": { "action": "settle" } }]
+        "actions": [
+          {
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.tasks.update(input) }",
+              "input": {
+                "action": "settle"
+              },
+              "yield_time_ms": 15000
+            }
+          }
+        ]
       },
       "message": {
         "actions": [
           {
-            "tool": "send_message",
-            "input": { "text": "outer-tool-effect-ok" }
+            "tool": "mcp__outer__program_run",
+            "input": {
+              "source": "export default async function main(input) { return tools.tasks.sendMessage(input) }",
+              "input": {
+                "text": "outer-tool-effect-ok"
+              },
+              "yield_time_ms": 15000
+            }
           }
         ],
-        "text": "outer-tool-effect-ok"
+        "text": "outer-tool-effect-ok",
+        "confirmation": [
+          "status: completed",
+          "\"kind\": \"message_sent\"",
+          "\"kind\": \"conversation\"",
+          "\"replayed\": false"
+        ]
       },
       "createTask": {
         "actions": [
           {
-            "tool": "create_task",
+            "tool": "mcp__outer__program_run",
             "input": {
-              "nodes": [
-                {
-                  "key": "child",
-                  "goal": {
-                    "statement": "Produce the child result.",
-                    "details": null
-                  },
-                  "executionSelection": {
-                    "processorId": "claude",
-                    "modelRouteRef": {
-                      "kind": "model_route",
-                      "accessProviderId": "claude",
-                      "routeId": "claude-opus-5-5"
+              "source": "export default async function main(input) { return tools.tasks.create(input) }",
+              "input": {
+                "nodes": [
+                  {
+                    "key": "child",
+                    "goal": {
+                      "statement": "Produce the child result.",
+                      "details": null
                     },
-                    "reasoning": { "kind": "omit" },
-                    "speed": { "kind": "standard" }
-                  },
-                  "place": "local-computer-sandboxed"
-                }
-              ]
+                    "executionSelection": {
+                      "processorId": "claude",
+                      "modelRouteRef": {
+                        "kind": "model_route",
+                        "accessProviderId": "claude",
+                        "routeId": "claude-opus-5-5"
+                      },
+                      "reasoning": {
+                        "kind": "omit"
+                      },
+                      "speed": {
+                        "kind": "standard"
+                      }
+                    },
+                    "place": "local-computer-sandboxed"
+                  }
+                ]
+              },
+              "yield_time_ms": 15000
             }
           }
         ],
@@ -507,7 +749,10 @@
           "Your summary should include the following sections"
         ]
       },
-      "usage": { "input": 3000000, "output": 200 },
+      "usage": {
+        "input": 3000000,
+        "output": 200
+      },
       "filler": "The first turn is answered at length so that the harness has earlier context to summarize. ",
       "reply": "<summary>Scripted summary: the first turn was answered at length.</summary>",
       "summary": "Scripted summary: the first turn was answered at length."
@@ -539,6 +784,6 @@
     "spending-budget/used-up-budget-refuses-the-next-call": "Claude's own claude-daily-budget-counts-api-cost-only shows the same refusal on the API key and, beside it, that the setup token is not refused",
     "kept-session/conversation-after-a-model-change": "The scripted place connects this harness to one model, so the Space's choice has no other model of this harness to move to",
     "kept-session/conversation-after-an-effort-change": "No model of this harness takes an effort in the scripted place: its choices list no variants",
-    "kept-session/conversation-after-a-tools-change": "Claude reaches an MCP server's tools as deferred tools through ToolSearch whether the code-mode plugin is on or off, so turning code mode off offers no memory tool by name. claude-conversation-after-a-tools-change shows the change through program_run, which code mode offers and takes away"
+    "kept-session/conversation-after-a-tools-change": "The dedicated claude-conversation-after-a-tools-change journey checks Claude’s retained context and worker while the two program tools are withdrawn and restored."
   }
 }
