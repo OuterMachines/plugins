@@ -30,6 +30,7 @@ const CURSOR_SDK_SHARED_MODULES = {
   zod: () => import("cursor-sdk-zod"),
   "zod/v3": () => import("cursor-sdk-zod/v3"),
   "zod/v4": () => import("cursor-sdk-zod/v4"),
+  "zod/v4/core": () => import("cursor-sdk-zod/v4/core"),
   "zod/v4-mini": () => import("cursor-sdk-zod/v4-mini"),
   "@bufbuild/protobuf": () => import("@bufbuild/protobuf"),
   "@connectrpc/connect": () => import("@connectrpc/connect"),
@@ -131,8 +132,8 @@ const CURSOR_SDK_SOURCE_CHANGES = [
   {
     purpose: "keep Cursor's SDK analytics off",
     pinned:
-      "function HSe(e,t,r){try{let n=T0(e);if(!n)return;_Gn(n).track(t,SGn(r))}catch{}}",
-    changed: "function HSe(e,t,r){}",
+      "function w9e(e,t,r){try{let n=d0(e);if(!n)return;Upi(n).track(t,Hpi(r))}catch{}}",
+    changed: "function w9e(e,t,r){}",
   },
   {
     purpose: "keep Cursor's pull request attribution off",

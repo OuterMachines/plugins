@@ -4,6 +4,59 @@ import { ExecutorRefusal } from "@outer/processor/executor"
 import { Effect, Option, Schedule, Schema } from "effect"
 
 const MODEL_READY_DEADLINE_MS = 30_000
+const CLAUDE_AGENT_CONNECT_DEADLINE_MS = 15_000
+const CLAUDE_AGENT_PROVIDER_ID = "claude-agent"
+const CLAUDE_AGENT_LOGIN_METHOD_ID = "claude-login"
+
+export function connectOpenCodeClaudeAgent(
+  server: OpenCodeServer,
+): Effect.Effect<void, ExecutorRefusal> {
+  const waitProvider = openCodeRequest(server, "GET", "/api/provider").pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(ProviderListSchema)),
+    Effect.mapError(
+      () =>
+        new ExecutorRefusal({
+          code: "opencode_start_failed",
+          message: "OpenCode did not list its providers.",
+        }),
+    ),
+    Effect.flatMap((listed) =>
+      listed.data.some((provider) => provider.id === CLAUDE_AGENT_PROVIDER_ID)
+        ? Effect.void
+        : Effect.fail(
+            new ExecutorRefusal({
+              code: "opencode_claude_agent_pending",
+              message: "OpenCode's Claude Agent provider is still starting.",
+            }),
+          ),
+    ),
+    Effect.retry({
+      while: (error) => error.code === "opencode_claude_agent_pending",
+      schedule: Schedule.spaced("200 millis"),
+    }),
+    Effect.timeoutOrElse({
+      duration: CLAUDE_AGENT_CONNECT_DEADLINE_MS,
+      orElse: () =>
+        Effect.fail(
+          new ExecutorRefusal({
+            code: "opencode_start_failed",
+            message: "OpenCode's Claude Agent provider did not become ready.",
+          }),
+        ),
+    }),
+  )
+  return waitProvider.pipe(
+    Effect.andThen(
+      openCodeRequest(
+        server,
+        "POST",
+        `/api/integration/${CLAUDE_AGENT_PROVIDER_ID}/connect/external`,
+        { methodID: CLAUDE_AGENT_LOGIN_METHOD_ID },
+      ),
+    ),
+    Effect.asVoid,
+  )
+}
 
 export function openCodeSelectedModelId(
   id: string | undefined,
@@ -186,7 +239,10 @@ export function openCodeModel(input: {
               (model) =>
                 model.providerID === input.provider &&
                 (model.id === modelId ||
-                  `${model.providerID}/${model.id}` === modelId),
+                  `${model.providerID}/${model.id}` === modelId ||
+                  (input.provider === CLAUDE_AGENT_PROVIDER_ID &&
+                    (modelId === `claude-${model.id}` ||
+                      modelId.startsWith(`claude-${model.id}-`)))),
             ),
           ),
       )

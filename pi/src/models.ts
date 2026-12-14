@@ -19,7 +19,7 @@ import {
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai"
 import { Effect } from "effect"
 
-const PI_MODEL_DISCOVERY_VERSION = "1.9.1"
+const PI_MODEL_DISCOVERY_VERSION = "1.10.0"
 
 function piModelsForAccount(
   providerId: string,

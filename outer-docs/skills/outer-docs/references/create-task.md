@@ -92,7 +92,11 @@ files or `forkTurns`.
 From a Space conversation, or from a Task created for a person's turn there
 that neither stands, waits for triggers nor is detached, `roots` creates new
 root Tasks and `space` creates Tasks in another Space, under that Space's
-conversation, instructions and rules. Give a Task in another Space a `title`,
+conversation, instructions and rules. Set `resultsTo: "conversation"` on a node
+created in another Space to wake that Space's conversation with its result
+instead of you; a Task running there can also reach that Space's conversation
+agent with `tools.tasks.sendMessage` targeting
+`to: {kind: "conversation", taskId: "$conversation"}`. Give a Task in another Space a `title`,
 `statusLine`, `goal` and `forward`. For one piece of work, read that Space
 with `tools.resources.spaces` first: it gives its rules, places and models. Set `model` and
 `place` to what the person named or its rules name; that Space must have

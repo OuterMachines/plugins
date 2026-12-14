@@ -6,10 +6,10 @@ import {
 } from "@outer/services/processor"
 
 export const PI_CODING_AGENT_ADAPTER_ID = "pi-coding-agent" as const
-export const PI_CODING_AGENT_VERSION = "1.9.1" as const
+export const PI_CODING_AGENT_VERSION = "1.10.0" as const
 const PI_CODING_AGENT_PACKAGE = "@earendil-works/pi-coding-agent"
 const PI_CODING_AGENT_PACKAGE_INTEGRITY =
-  "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw=="
+  "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg=="
 
 const stringProperty = { type: "string" }
 const numberProperty = { type: "number" }

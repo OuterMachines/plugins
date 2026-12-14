@@ -93,11 +93,11 @@ export function pi(settings?: PiSettings) {
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "pi-coding-agent",
-          harnessVersion: "1.9.1",
+          harnessVersion: "1.10.0",
           runtimePackId: "@earendil-works/pi-coding-agent",
-          runtimePackVersion: "1.9.1",
+          runtimePackVersion: "1.10.0",
           runtimePackDigest:
-            "sha512-IAzHs+gTRro5W8vYKXeiP2MX6XgfjcTdTO/bflQQRRdlYz5j3cQHAS1wpJne1/kBCOyTxnGMxqmk5DpQHZkmLw==",
+            "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg==",
           tools: [
             {
               name: "read",

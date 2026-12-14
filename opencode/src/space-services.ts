@@ -39,6 +39,7 @@ export function opencode(settings?: OpencodeSettings) {
         modelDiscoveryCredentialProviderIds: [
           "openai-codex",
           "openai",
+          "claude-code",
           "anthropic",
           "opencode",
         ],
@@ -384,6 +385,54 @@ export function opencode(settings?: OpencodeSettings) {
               },
               usageExtractor: openAiResponsesUsage,
               rateLimit: openAiRateLimit,
+            },
+          },
+          {
+            routeId: "claude-code",
+            credentialProviderId: "claude-code",
+            credentialKinds: ["oauth"],
+            credentialPresentation: {
+              kind: "bearer_authorization",
+            },
+            requiredHeaders: [
+              {
+                name: "anthropic-beta",
+                listMember: "oauth-2025-04-20",
+              },
+            ],
+            baseUrl: "https://api.anthropic.com",
+            policy: {
+              schemaVersion: AUTHORIZED_MODEL_EGRESS_SCHEMA_VERSION,
+              transports: ["http"],
+              operations: ["completion"],
+              requestTargets: [
+                {
+                  operation: "completion",
+                  transport: "http",
+                  methods: ["POST"],
+                  path: {
+                    kind: "exact",
+                    value: "/v1/messages",
+                  },
+                  metering: "usage_required",
+                },
+                {
+                  operation: "completion",
+                  transport: "http",
+                  methods: ["POST"],
+                  path: {
+                    kind: "exact",
+                    value: "/v1/messages/count_tokens",
+                  },
+                  metering: "unmetered",
+                },
+              ],
+              redirects: "deny",
+              capture: {
+                mode: "receipt_only",
+              },
+              usageExtractor: anthropicMessagesUsage,
+              rateLimit: anthropicRateLimit,
             },
           },
           {

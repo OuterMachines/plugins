@@ -17,6 +17,7 @@ import {
 
 export const OPENCODE_CHATGPT_ROUTE_ID = "chatgpt"
 export const OPENCODE_OPENAI_API_KEY_ROUTE_ID = "openai-api-key"
+export const OPENCODE_CLAUDE_CODE_ROUTE_ID = "claude-code"
 export const OPENCODE_ANTHROPIC_API_KEY_ROUTE_ID = "anthropic-api-key"
 export const OPENCODE_ZEN_CHAT_ROUTE_ID = "zen-chat"
 export const OPENCODE_ZEN_RESPONSES_ROUTE_ID = "zen-responses"
@@ -24,6 +25,7 @@ export const OPENCODE_ZEN_MESSAGES_ROUTE_ID = "zen-messages"
 export const OPENCODE_ZEN_GEMINI_ROUTE_ID = "zen-gemini"
 const OPENCODE_ZEN_CREDENTIAL_PROVIDER_ID = "opencode"
 const OPENCODE_ZEN_BASE_URL = "https://opencode.ai/zen/v1"
+const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20"
 
 function openaiResponsesPolicy(
   pathPrefix: `/${string}/` | "/",
@@ -113,6 +115,17 @@ export const openCodeHarnessEgressRoutes = [
     credentialPresentation: { kind: "bearer_authorization" },
     baseUrl: "https://api.openai.com/v1",
     policy: openaiResponsesPolicy("/"),
+  },
+  {
+    routeId: OPENCODE_CLAUDE_CODE_ROUTE_ID,
+    credentialProviderId: "claude-code",
+    credentialKinds: ["oauth"],
+    credentialPresentation: { kind: "bearer_authorization" },
+    requiredHeaders: [
+      { name: "anthropic-beta", listMember: ANTHROPIC_OAUTH_BETA },
+    ],
+    baseUrl: "https://api.anthropic.com",
+    policy: anthropicMessagesPolicy,
   },
   {
     routeId: OPENCODE_ANTHROPIC_API_KEY_ROUTE_ID,

@@ -62,7 +62,7 @@ export function claude(settings?: ClaudeSettings) {
             runtimePack: "anthropic.claude-code",
           },
           placeToolServer: {
-            key: "claude-code-0.3.341",
+            key: "claude-code-0.3.347",
             argv: [
               "/bin/sh",
               "-c",
@@ -93,11 +93,11 @@ export function claude(settings?: ClaudeSettings) {
         harnessToolManifest: {
           schemaVersion: HARNESS_TOOL_CAPABILITY_MANIFEST_SCHEMA_VERSION,
           harnessId: "claude-code",
-          harnessVersion: "0.3.341",
+          harnessVersion: "0.3.347",
           runtimePackId: "anthropic.claude-code",
-          runtimePackVersion: "0.3.341",
+          runtimePackVersion: "0.3.347",
           runtimePackDigest:
-            "sha256:433b0779f1dba94e984cf7c0e9fadbbd122fef8977916a3e9ff81b4dde150ed4",
+            "sha256:1821a2392a50e7a8924fe58e4b3c49c6900d14300bc6f87e4cf9caab3716217a",
           tools: [
             {
               name: "Read",

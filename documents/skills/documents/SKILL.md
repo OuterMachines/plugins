@@ -58,6 +58,10 @@ them. Use the following operations inside `program_run`.
   `spaceRef.spaceId` of a `tools.tasks.search` result or the `spaceId` in
   `.outer/account/spaces.json`. The page shows a chip with the Space's picture
   and name that opens the Space.
+- Point at a Space folder or a file inside it with `[folder:<mentionHandle>]` or
+  `[folder:<mentionHandle>/<path>]` (such as `[folder:marketing/launch-kit.md]`,
+  using the `mentionHandle` from `.outer/account/folders.json`). Clicking the
+  chip opens the folder or previews the file directly in the app.
 - Mention a person with `@` and their name, such as `@Jack`, when something
   needs their attention: the page highlights it for them and marks the
   document button.

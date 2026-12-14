@@ -3,6 +3,8 @@ import {
   openAiModelEndpointAdapter,
 } from "@outer/plugin-helpers/model-endpoint"
 import {
+  OPENCODE_CLAUDE_ENTRYPOINT,
+  OPENCODE_CLAUDE_PACK_ID,
   OPENCODE_HARNESS_ID,
   OPENCODE_PLUGIN_ID,
   OPENCODE_PROCESSOR_ID,
@@ -11,6 +13,10 @@ import {
   OPENCODE_RUNTIME_PACK_ENTRYPOINT,
   OPENCODE_RUNTIME_PACK_ID,
 } from "#opencode/config"
+import {
+  OPENCODE_CLAUDE_PACKAGE_NAME,
+  openCodeClaudePackProvision,
+} from "#opencode/claude-pack"
 import { openCodeHarnessEgressRoutes } from "#opencode/harness-egress"
 import { openCodeHarnessToolManifest } from "#opencode/native-tools"
 import {
@@ -81,6 +87,7 @@ export const openCodeProvider = Provider.make({
       modelDiscoveryCredentialProviderIds: [
         "openai-codex",
         "openai",
+        "claude-code",
         "anthropic",
         "opencode",
       ],
@@ -183,11 +190,16 @@ export default definePlugin({
       environment: {
         harness: true,
         homeIsolation: {
-          names: ["OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG"],
-          privateDirectories: [".opencode"],
+          names: [
+            "OPENCODE_CONFIG_DIR",
+            "OPENCODE_CONFIG",
+            "CLAUDE_CONFIG_DIR",
+          ],
+          privateDirectories: [".opencode", ".claude"],
         },
         names: [...OPENCODE_CHILD_ENVIRONMENT_NAMES],
         fixed: { ...OPENCODE_CHILD_FIXED_ENVIRONMENT },
+        credentialPlaceholders: ["CLAUDE_CODE_OAUTH_TOKEN"],
       },
     },
     {
@@ -196,10 +208,28 @@ export default definePlugin({
       entrypoint: OPENCODE_RIPGREP_ENTRYPOINT,
       inPlaces: true,
     },
+    {
+      packId: OPENCODE_CLAUDE_PACK_ID,
+      versionRange: "^0.3.0",
+      entrypoint: OPENCODE_CLAUDE_ENTRYPOINT,
+      inPlaces: true,
+      environment: {
+        homeIsolation: {
+          names: ["CLAUDE_CONFIG_DIR"],
+          privateDirectories: [".claude"],
+        },
+        names: ["CLAUDE_CONFIG_DIR"],
+        fixed: {
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+          DISABLE_AUTOUPDATER: "1",
+        },
+      },
+    },
   ],
   runtimePackProvisions: [
     openCodeRuntimePackProvision,
     openCodeRipgrepPackProvision,
+    openCodeClaudePackProvision,
   ],
   runtimePackPackageVersionLocks: [
     {
@@ -209,6 +239,10 @@ export default definePlugin({
     {
       packId: OPENCODE_RIPGREP_PACK_ID,
       packageName: OPENCODE_RIPGREP_PACKAGE_NAME,
+    },
+    {
+      packId: OPENCODE_CLAUDE_PACK_ID,
+      packageName: OPENCODE_CLAUDE_PACKAGE_NAME,
     },
   ],
   vmSetup: openCodeVmSetup,

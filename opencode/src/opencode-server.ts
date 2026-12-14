@@ -1,6 +1,7 @@
 import { ExecutorRefusal } from "@outer/processor/executor"
 import type {
   ProcessorHarnessChild,
+  ProcessorHarnessPlaceholderSlots,
   ProcessorHarnessRuntimePacks,
 } from "@outer/processor/harness-runtime"
 import { Deferred, Effect, Option, Schema, Scope } from "effect"
@@ -54,6 +55,7 @@ export function startOpenCodeServer(input: {
   readonly cwd: string
   readonly location: string
   readonly env: Readonly<Record<string, string>>
+  readonly placeholderSlots?: ProcessorHarnessPlaceholderSlots | undefined
   readonly port?: number
 }): Effect.Effect<OpenCodeServer, ExecutorRefusal, Scope.Scope> {
   return Effect.gen(function* () {
@@ -76,6 +78,9 @@ export function startOpenCodeServer(input: {
             ],
             cwd: input.cwd,
             env: input.env,
+            ...(input.placeholderSlots === undefined
+              ? {}
+              : { placeholderSlots: input.placeholderSlots }),
           }),
         catch: () =>
           new ExecutorRefusal({

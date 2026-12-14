@@ -1,4 +1,6 @@
 import {
+  OPENCODE_CLAUDE_ENTRYPOINT,
+  OPENCODE_CLAUDE_PACK_ID,
   OPENCODE_RUNTIME_PACK_ENTRYPOINT,
   OPENCODE_RUNTIME_PACK_ID,
 } from "#opencode/config"
@@ -19,7 +21,12 @@ import {
   ExecutorRefusal,
 } from "@outer/processor/executor"
 import { makeOpenCodePlaces } from "#opencode/opencode-places"
-import { startOpenCodeServer } from "#opencode/opencode-server"
+import {
+  startOpenCodeServer,
+  whileOpenCodeRuns,
+} from "#opencode/opencode-server"
+import { connectOpenCodeClaudeAgent } from "#opencode/opencode-session"
+import { OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER } from "@outer/processor/model-transport"
 import {
   makeOpenCodeStagedServer,
   openCodeStagedFolders,
@@ -65,6 +72,43 @@ export function launchOpenCode(input: {
         }),
     })
     yield* requireOpenCodeVersion(pack.version)
+    const claudePath =
+      route.provider !== "claude-agent"
+        ? undefined
+        : yield* Effect.gen(function* () {
+            const claudePack = yield* Effect.tryPromise({
+              try: () =>
+                ports.runtimePacks.resolve({
+                  packId: OPENCODE_CLAUDE_PACK_ID,
+                  entrypoint: OPENCODE_CLAUDE_ENTRYPOINT,
+                }),
+              catch: (cause) =>
+                new ExecutorRefusal({
+                  code: "opencode_runtime_pack_unavailable",
+                  message: `OpenCode's Claude Code runtime is not installed for this run: ${cause instanceof Error ? cause.message : String(cause)}`,
+                }),
+            })
+            if (ports.runtimePacks.locate === undefined)
+              return yield* new ExecutorRefusal({
+                code: "opencode_runtime_pack_unavailable",
+                message:
+                  "Outer could not locate OpenCode's Claude Code runtime for this run.",
+              })
+            const located = yield* Effect.tryPromise({
+              try: () =>
+                ports.runtimePacks.locate === undefined
+                  ? Promise.reject(new Error("locate unavailable"))
+                  : ports.runtimePacks.locate({
+                      grantRef: claudePack.grantRef,
+                    }),
+              catch: (cause) =>
+                new ExecutorRefusal({
+                  code: "opencode_runtime_pack_unavailable",
+                  message: `OpenCode's Claude Code runtime could not be located: ${cause instanceof Error ? cause.message : String(cause)}`,
+                }),
+            })
+            return located.path
+          })
     const endpoint = yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: () =>
@@ -143,6 +187,7 @@ export function launchOpenCode(input: {
           drop: [
             ...OPENCODE_CHILD_ENVIRONMENT_NAMES,
             ...Object.keys(OPENCODE_CHILD_FIXED_ENVIRONMENT),
+            "CLAUDE_CODE_OAUTH_TOKEN",
             "OUTER_PROCESS_TITLE",
           ],
         },
@@ -175,8 +220,19 @@ export function launchOpenCode(input: {
         directories,
         config,
         home: directories.home,
+        claudePath,
       }),
+      ...(route.provider === "claude-agent"
+        ? {
+            placeholderSlots: {
+              CLAUDE_CODE_OAUTH_TOKEN:
+                OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER,
+            },
+          }
+        : {}),
     })
+    if (route.provider === "claude-agent")
+      yield* whileOpenCodeRuns(server, connectOpenCodeClaudeAgent(server))
     return { bridge, server, route, places, version: pack.version }
   })
 }

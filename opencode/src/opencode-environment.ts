@@ -2,6 +2,7 @@ import { OPENAI_OAUTH_JWT_PLACEHOLDER } from "@outer/plugin-helpers/model-endpoi
 import {
   OPENCODE_ANTHROPIC_API_KEY_ROUTE_ID,
   OPENCODE_CHATGPT_ROUTE_ID,
+  OPENCODE_CLAUDE_CODE_ROUTE_ID,
   OPENCODE_OPENAI_API_KEY_ROUTE_ID,
   OPENCODE_ZEN_CHAT_ROUTE_ID,
   OPENCODE_ZEN_GEMINI_ROUTE_ID,
@@ -33,11 +34,16 @@ export const OPENCODE_CHILD_ENVIRONMENT_NAMES = [
   "OPENCODE_CONFIG_DIR",
   "OPENCODE_CONFIG_CONTENT",
   "OPENCODE_DISABLE_PROJECT_CONFIG",
+  "OPENCODE_CLAUDE_PATH",
+  "CLAUDE_CONFIG_DIR",
+  "CLAUDE_CODE_TMPDIR",
 ] as const
 
 export const OPENCODE_CHILD_FIXED_ENVIRONMENT = {
   OPENCODE_DISABLE_AUTOUPDATE: "1",
   OPENCODE_DISABLE_MODELS_FETCH: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  DISABLE_AUTOUPDATER: "1",
 } as const
 
 const OPENCODE_PROCESS_TITLE = "Outer OpenCode"
@@ -55,11 +61,14 @@ export function openCodeOuterToolName(server: string, name: string) {
 
 export type OpenCodeRoute = {
   readonly routeId: string
-  readonly provider: "openai" | "anthropic" | "opencode"
+  readonly provider: "openai" | "anthropic" | "opencode" | "claude-agent"
   readonly vendor: "openai" | "anthropic"
   readonly omitOutputLimit: boolean
   readonly modelPackage: string | null | undefined
-  readonly providerConfig: (endpointBaseUrl: string) => JsonRecord
+  readonly providerConfig: (
+    endpointBaseUrl: string,
+    directories?: OpenCodeDirectories,
+  ) => JsonRecord
 }
 
 function routeBase(endpointBaseUrl: string, routeId: string) {
@@ -127,6 +136,19 @@ export const openCodeRoutes: ReadonlyArray<OpenCodeRoute> = [
     }),
   },
   {
+    routeId: OPENCODE_CLAUDE_CODE_ROUTE_ID,
+    provider: "claude-agent",
+    vendor: "anthropic",
+    omitOutputLimit: true,
+    modelPackage: undefined,
+    providerConfig: (endpointBaseUrl, directories) => ({
+      settings: {
+        baseURL: routeBase(endpointBaseUrl, OPENCODE_CLAUDE_CODE_ROUTE_ID),
+        ...(directories === undefined ? {} : { configDir: directories.claude }),
+      },
+    }),
+  },
+  {
     routeId: OPENCODE_ANTHROPIC_API_KEY_ROUTE_ID,
     provider: "anthropic",
     vendor: "anthropic",
@@ -165,7 +187,7 @@ export function openCodeRoute(
       new ExecutorRefusal({
         code: "opencode_account_missing",
         message:
-          "OpenCode has no connected ChatGPT sign-in, OpenAI API key, Anthropic API key or OpenCode Zen API key for this run; connect one, then try again.",
+          "OpenCode has no connected ChatGPT sign-in, OpenAI API key, Claude Code sign-in, Anthropic API key or OpenCode Zen API key for this run; connect one, then try again.",
       }),
     )
   const route = openCodeRoutes.find(
@@ -188,6 +210,7 @@ type OpenCodeDirectories = {
   readonly data: string
   readonly state: string
   readonly config: string
+  readonly claude: string
   readonly plugin: string
 }
 
@@ -204,6 +227,7 @@ export function openCodeDirectories(
     data: path.join(root, "data"),
     state: path.join(root, "state"),
     config: path.join(root, "config"),
+    claude: path.join(root, "claude"),
     plugin: path.join(root, "outer-plugin"),
   }
 }
@@ -221,6 +245,7 @@ export function prepareOpenCodeDirectories(input: {
       directories.data,
       directories.state,
       directories.config,
+      directories.claude,
       directories.plugin,
     ])
       yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
@@ -287,7 +312,10 @@ export function openCodeConfig(input: {
     formatter: false,
     compaction: { background: false },
     providers: {
-      [input.route.provider]: input.route.providerConfig(input.endpointBaseUrl),
+      [input.route.provider]: input.route.providerConfig(
+        input.endpointBaseUrl,
+        input.directories,
+      ),
     },
     plugins: [{ package: input.directories.plugin, options: input.plugin }],
   }
@@ -323,6 +351,7 @@ export function openCodeCatalogConfig(
       openCodeRoutes
         .filter(
           (route, index) =>
+            route.provider !== "claude-agent" &&
             openCodeRoutes.findIndex(
               (candidate) => candidate.provider === route.provider,
             ) === index,
@@ -340,6 +369,7 @@ export function openCodeEnvironment(input: {
   readonly directories: OpenCodeDirectories
   readonly config: ReturnType<typeof openCodeConfig>
   readonly home: string
+  readonly claudePath?: string | undefined
 }) {
   return {
     HOME: input.home,
@@ -350,5 +380,12 @@ export function openCodeEnvironment(input: {
     OPENCODE_CONFIG_DIR: input.directories.config,
     OPENCODE_CONFIG_CONTENT: JSON.stringify(input.config),
     OPENCODE_DISABLE_PROJECT_CONFIG: "1",
+    ...(input.claudePath === undefined
+      ? {}
+      : {
+          OPENCODE_CLAUDE_PATH: input.claudePath,
+          CLAUDE_CONFIG_DIR: input.directories.claude,
+          CLAUDE_CODE_TMPDIR: input.directories.tmp,
+        }),
   } satisfies Readonly<Record<string, string>>
 }
