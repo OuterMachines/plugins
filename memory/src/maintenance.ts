@@ -18,6 +18,113 @@ import { changeMemory, readMemory } from "#memory/store"
 const SOURCES_PER_RUN = 150
 const PRIOR_RESULTS = 40
 const SOURCE_CHARACTERS = 2_000
+const MAINTENANCE_ENVELOPE_BYTE_LIMIT = 56 * 1024
+const MAINTENANCE_FORGOTTEN_BYTE_BUDGET = 4 * 1024
+const MAINTENANCE_NOTES_BYTE_BUDGET = 12 * 1024
+const MAINTENANCE_PRIOR_RESULTS_BYTE_BUDGET = 6 * 1024
+const MAINTENANCE_WORKFLOWS_BYTE_BUDGET = 10 * 1024
+const utf8Encoder = new TextEncoder()
+
+type MaintenanceSource = {
+  readonly ref: string
+  readonly taskId: string
+  readonly at: string
+  readonly kind: string
+  readonly author: string
+  readonly text: string
+}
+
+type MaintenancePriorResult = {
+  readonly ref: string
+  readonly taskId: string
+  readonly at: string
+  readonly kind: string
+  readonly text: string
+}
+
+type MaintenanceWorkflow = {
+  readonly name: string
+  readonly source: string
+}
+
+type MaintenanceContext = {
+  readonly priorResults: ReadonlyArray<MaintenancePriorResult>
+  readonly notes: ReadonlyArray<Note>
+  readonly workflows: ReadonlyArray<MaintenanceWorkflow>
+  readonly forgotten: ReadonlyArray<string>
+}
+
+type MaintenanceInputPayload = MaintenanceContext & {
+  readonly sources: ReadonlyArray<MaintenanceSource>
+  readonly hasMore: boolean
+}
+
+function maintenanceEnvelopeBytes(payload: MaintenanceInputPayload): number {
+  return utf8Encoder.encode(
+    JSON.stringify(
+      {
+        serverId: "memory",
+        toolName: "memory_maintenance_input",
+        content: [{ type: "text", text: JSON.stringify(payload) }],
+        isError: false,
+      },
+      null,
+      2,
+    ),
+  ).byteLength
+}
+
+type MaintenanceItem =
+  | MaintenanceSource
+  | MaintenancePriorResult
+  | Note
+  | MaintenanceWorkflow
+  | string
+
+function encodedItemBytes(item: MaintenanceItem): number {
+  return utf8Encoder.encode(JSON.stringify(JSON.stringify(item))).byteLength
+}
+
+function takeWithinBudget<A extends MaintenanceItem>(
+  items: ReadonlyArray<A>,
+  byteBudget: number,
+): Array<A> {
+  const kept: Array<A> = []
+  let used = 0
+  for (const item of items) {
+    const cost = encodedItemBytes(item)
+    if (used + cost > byteBudget) continue
+    kept.push(item)
+    used += cost
+  }
+  return kept
+}
+
+function fitSingleSource(
+  source: MaintenanceSource,
+  context: MaintenanceContext & { readonly hasMore: boolean },
+): MaintenanceSource {
+  if (
+    maintenanceEnvelopeBytes({ ...context, sources: [source] }) <=
+    MAINTENANCE_ENVELOPE_BYTE_LIMIT
+  )
+    return source
+  let low = 0
+  let high = source.text.length
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    const candidate = { ...source, text: source.text.slice(0, mid) }
+    if (
+      maintenanceEnvelopeBytes({ ...context, sources: [candidate] }) <=
+      MAINTENANCE_ENVELOPE_BYTE_LIMIT
+    ) {
+      low = mid
+    } else {
+      high = mid - 1
+    }
+  }
+  return { ...source, text: source.text.slice(0, low) }
+}
 
 type Scope = Schema.Schema.Type<typeof PluginSpaceDataSchema>
 
@@ -82,7 +189,9 @@ function history<A, I>(
 ) {
   return pluginData(data, "history", { sql }, PluginHistoryDataSchema).pipe(
     Effect.flatMap((answer) =>
-      Schema.decodeUnknownEffect(Schema.Array(row))(answer.rows),
+      Schema.decodeUnknownEffect(Schema.Array(row))(answer.rows).pipe(
+        Effect.map((rows) => ({ rows, truncated: answer.truncated })),
+      ),
     ),
   )
 }
@@ -113,9 +222,14 @@ function pendingSources(
       : `(e.at > ${literal(after.at)} OR (e.at = ${literal(after.at)} AND e.entry_id > ${literal(after.entryId)}))`
   return history(
     data,
-    `SELECT ${sourceColumns} FROM entries e JOIN tasks t ON t.task_id = e.task_id WHERE ${since} AND ${visibleEntries(scope)} ORDER BY e.at, e.entry_id LIMIT ${SOURCES_PER_RUN}`,
+    `SELECT ${sourceColumns} FROM entries e JOIN tasks t ON t.task_id = e.task_id WHERE ${since} AND ${visibleEntries(scope)} ORDER BY e.at, e.entry_id LIMIT ${SOURCES_PER_RUN + 1}`,
     SourceRowSchema,
-  ).pipe(Effect.map((rows) => rows.map(sourceOf)))
+  ).pipe(
+    Effect.map(({ rows, truncated }) => ({
+      sources: rows.slice(0, SOURCES_PER_RUN).map(sourceOf),
+      hasMore: truncated || rows.length > SOURCES_PER_RUN,
+    })),
+  )
 }
 
 function citedSources(
@@ -135,7 +249,7 @@ function citedSources(
           `(e.task_id = ${literal(part.taskId)} AND e.position = ${part.position})`,
       )
       .join(" OR ")
-    const rows = yield* history(
+    const { rows } = yield* history(
       data,
       `SELECT ${sourceColumns} FROM entries e JOIN tasks t ON t.task_id = e.task_id WHERE (${wanted}) AND ${visibleEntries(scope)}`,
       SourceRowSchema,
@@ -150,7 +264,7 @@ function priorResults(data: PluginDataCall, scope: Scope) {
     `SELECT t.task_id, (SELECT max(e.position) FROM entries e WHERE e.task_id = t.task_id), t.updated_at, t.outcome_kind || ': ' || substr(t.outcome_summary, 1, ${SOURCE_CHARACTERS}) FROM tasks t WHERE t.outcome_summary IS NOT NULL AND (${scope.shared ? "1" : `t.started_by = ${literal(scope.personId)} OR t.root_id IN (SELECT root_id FROM tasks WHERE started_by = ${literal(scope.personId)})`}) ORDER BY t.updated_at DESC LIMIT ${PRIOR_RESULTS}`,
     ResultRowSchema,
   ).pipe(
-    Effect.map((rows) =>
+    Effect.map(({ rows }) =>
       rows.flatMap(([taskId, position, at, text]) =>
         position === null
           ? []
@@ -214,11 +328,21 @@ export const maintenanceInput = (data: PluginDataCall) =>
       }),
     )
     const state = yield* readMemory(data)
-    const sources = yield* pendingSources(
+    const pending = yield* pendingSources(
       data,
       scope,
       state.index.consumedThrough,
     )
+    if (pending.sources.length === 0) {
+      return {
+        sources: [],
+        priorResults: [],
+        notes: [],
+        workflows: [],
+        forgotten: [],
+        hasMore: false,
+      }
+    }
     const MAX_WORKFLOWS_READ = 64
     const MAX_WORKFLOW_SOURCE_CHARS = 32_000
     const workflows = []
@@ -248,22 +372,76 @@ export const maintenanceInput = (data: PluginDataCall) =>
         })
       }
     }
-    return {
-      sources: sources.map(({ ref, taskId, at, kind, author, text }) => ({
-        ref,
-        taskId,
-        at,
-        kind,
-        author,
-        text,
-      })),
-      priorResults: yield* priorResults(data, scope),
-      notes: [...state.notes.values()].map((note) => ({
+    const activeNotes = [...state.notes.values()]
+      .toSorted((left, right) =>
+        right.lastUsedAt.localeCompare(left.lastUsedAt),
+      )
+      .map((note) => ({
         ...note,
         facts: activeFacts(note, now),
-      })),
-      workflows,
-      forgotten: state.index.forgotten,
+      }))
+    const context = {
+      priorResults: takeWithinBudget(
+        yield* priorResults(data, scope),
+        MAINTENANCE_PRIOR_RESULTS_BYTE_BUDGET,
+      ),
+      notes: takeWithinBudget(activeNotes, MAINTENANCE_NOTES_BYTE_BUDGET),
+      workflows: takeWithinBudget(workflows, MAINTENANCE_WORKFLOWS_BYTE_BUDGET),
+      forgotten: takeWithinBudget(
+        state.index.forgotten,
+        MAINTENANCE_FORGOTTEN_BYTE_BUDGET,
+      ),
+    }
+    const emptyBytes = maintenanceEnvelopeBytes({
+      ...context,
+      sources: [],
+      hasMore: true,
+    })
+    const sourceBudget = Math.max(
+      0,
+      MAINTENANCE_ENVELOPE_BYTE_LIMIT - emptyBytes,
+    )
+    const keptSources: Array<MaintenanceSource> = []
+    let sourceBytes = 0
+    for (const rawSource of pending.sources) {
+      const item: MaintenanceSource = {
+        ref: rawSource.ref,
+        taskId: rawSource.taskId,
+        at: rawSource.at,
+        kind: rawSource.kind,
+        author: rawSource.author,
+        text: rawSource.text,
+      }
+      const cost = encodedItemBytes(item)
+      if (keptSources.length > 0 && sourceBytes + cost > sourceBudget) break
+      if (keptSources.length === 0 && cost > sourceBudget) {
+        keptSources.push(
+          fitSingleSource(item, {
+            ...context,
+            hasMore: pending.hasMore || pending.sources.length > 1,
+          }),
+        )
+        break
+      }
+      keptSources.push(item)
+      sourceBytes += cost
+    }
+    while (
+      keptSources.length > 1 &&
+      maintenanceEnvelopeBytes({
+        ...context,
+        sources: keptSources,
+        hasMore: pending.hasMore || keptSources.length < pending.sources.length,
+      }) > MAINTENANCE_ENVELOPE_BYTE_LIMIT
+    ) {
+      keptSources.pop()
+    }
+    const hasMore =
+      pending.hasMore || keptSources.length < pending.sources.length
+    return {
+      sources: keptSources,
+      ...context,
+      hasMore,
     }
   })
 
@@ -420,32 +598,76 @@ export const maintenanceApply = (
 
 export const memoryMaintenanceProgram = String.raw`
 async function callable(name) {
-  let cursor;
-  do {
-    const page = await tools.search({ limit: 100, ...(cursor ? { cursor } : {}) });
-    const entry = page.items.find(item => item.name === 'mcp_memory_' + name && item.path.includes('memory'));
-    if (entry) return entry.path.split('.').slice(1).reduce((value, key) => value[key], tools);
-    cursor = page.nextCursor;
-  } while (cursor);
+  const wanted = [name, 'mcp_memory_' + name];
+  for (const request of [{ limit: 100 }, { query: name }]) {
+    let cursor;
+    do {
+      const page = await tools.search({ ...request, ...(cursor ? { cursor } : {}) });
+      const entry = (page.items || []).find(item => {
+        const path = typeof item.path === 'string' ? item.path.split('.') : [];
+        return path.includes('memory') && wanted.includes(path[path.length - 1]);
+      });
+      if (entry) return entry.path.split('.').slice(1).reduce((value, key) => value[key], tools);
+      cursor = page.nextCursor;
+    } while (cursor);
+  }
   throw new Error('Memory requires ' + name);
 }
-const collect = await callable('memory_maintenance_input');
-const collected = await collect({});
-if (!collected.ok) throw new Error(JSON.stringify(collected.error));
-const evidence = JSON.parse(collected.data.content[0].text);
-if (evidence.sources.length === 0) return 'No new memory sources.';
-const response = await llm([
-  'Maintain this Space memory from the labelled data supplied in input.',
-  'Use only the supplied sources: the person\'s turns, the agents\' work and tool output, and Task results.',
-  'Keep a short profile, notes on people, organizations, places and preferences, and a handbook of past work including failures and better procedures.',
-  'Use sources for new notes. Compare new sources with the labelled priorResults to recognize procedures repeated on different days; cite their refs from either list.',
-  'Each note has an id, kind, aliases, links and text; date temporary facts with expiresAt. Cite the ref (taskId@position) of a source for every note. Never recreate a forgotten id.',
-  'If a procedure repeated in two different Tasks, write its Code Mode workflow program, or merge it into a similar supplied workflow using that existing name.',
-  'Saving a program never runs it or adds triggers. Return JSON with notes [{note:{id,kind,aliases,links,text,expiresAt?},sources:[ref]}], workflows [{name,source,sources:[ref]}] and consumed [ref].',
-  'Include every examined source in consumed, even if it produced no note.'
-].join('\n'), { input: evidence });
-const apply = await callable('memory_maintenance_apply');
-const applied = await apply(JSON.parse(response));
-if (!applied.ok) throw new Error(JSON.stringify(applied.error));
-return JSON.parse(applied.data.content[0].text).summary;
+function parsed(what, text) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(what + ' is not JSON (' + (error && error.message) + '): ' + text.slice(0, 2000));
+  }
+}
+async function call(name, input) {
+  const method = await callable(name);
+  let value = await method(input);
+  if (value && typeof value === 'object' && typeof value.ok === 'boolean') {
+    if (!value.ok) throw new Error('Memory ' + name + ' failed: ' + (value.error && value.error.message || JSON.stringify(value.error)));
+    value = value.data;
+  }
+  if (!value || typeof value !== 'object' || !Array.isArray(value.content)) return value;
+  const text = value.content.map(item => item && typeof item.text === 'string' ? item.text : '').join('');
+  if (value.isError === true || (value.details && value.details.isError === true))
+    throw new Error('Memory ' + name + ' failed: ' + text.slice(0, 2000));
+  return parsed('Memory ' + name + ' answer', text);
+}
+function plan(response) {
+  if (typeof response !== 'string') return response;
+  const start = response.indexOf('{');
+  const end = response.lastIndexOf('}');
+  return parsed('The memory plan from the model', start >= 0 && end > start ? response.slice(start, end + 1) : response);
+}
+const MAX_BATCHES = 10;
+const saved = [];
+let lastFirstRef;
+let batches = 0;
+for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+  const evidence = await call('memory_maintenance_input', {});
+  if (!Array.isArray(evidence.sources) || evidence.sources.length === 0) break;
+  const firstRef = evidence.sources[0].ref;
+  if (firstRef === lastFirstRef) break;
+  lastFirstRef = firstRef;
+  batches += 1;
+  const response = await llm([
+    'Maintain this Space memory from the labelled data supplied in input.',
+    'Use only the supplied sources: the person\'s turns, the agents\' work and tool output, and Task results.',
+    'Keep a short profile, notes on people, organizations, places and preferences, and a handbook of past work including failures and better procedures.',
+    'Use sources for new notes. Compare new sources with the labelled priorResults to recognize procedures repeated on different days; cite their refs from either list.',
+    'Each note has an id, kind, aliases, links and text; date temporary facts with expiresAt. Cite the ref (taskId@position) of a source for every note. Never recreate a forgotten id.',
+    'If a procedure repeated in two different Tasks, write its Code Mode workflow program, or merge it into a similar supplied workflow using that existing name.',
+    'Saving a program never runs it or adds triggers. Return JSON with notes [{note:{id,kind,aliases,links,text,expiresAt?},sources:[ref]}], workflows [{name,source,sources:[ref]}] and consumed [ref].',
+    'Include every examined source in consumed, even if it produced no note.'
+  ].join('\n'), { input: evidence });
+  const applied = await call('memory_maintenance_apply', plan(response));
+  if (Array.isArray(applied.saved)) {
+    for (const name of applied.saved) {
+      if (!saved.includes(name)) saved.push(name);
+    }
+  }
+  if (!evidence.hasMore) break;
+}
+if (batches === 0) return 'No new memory sources.';
+return saved.length === 0 ? 'Memory updated.' : 'Saved workflow programs: ' + saved.join(', ') + '.';
 `
