@@ -30,6 +30,7 @@ import type { AttemptEffortProviderDirective } from "@outer/gate/contracts/effor
 import {
   OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER,
   type ProcessorMessageFile,
+  type ProcessorModelTransportError,
   type ProcessorModelTransportRoute,
   type ProcessorModelTransportRuntime,
   type ProcessorStreamEvent,
@@ -136,8 +137,13 @@ type PiSession = {
   readonly primaryDir: string
   readonly ports: ExecutorPorts
   readonly places: PiPlaces
+  readonly refusedForGood: PiRefusedForGood
   live: PiTurn | undefined
   interrupted: boolean
+}
+
+type PiRefusedForGood = {
+  current: ProcessorModelTransportError | undefined
 }
 
 function refusal(code: string, message: string) {
@@ -238,6 +244,7 @@ function piModelRuntime(
   model: Model<Api>,
   transport: ProcessorModelTransportRuntime,
   selection: PiSelection,
+  refusedForGood: PiRefusedForGood,
 ) {
   return Effect.promise(() =>
     ModelRuntime.create({
@@ -251,7 +258,9 @@ function piModelRuntime(
         model.provider === "openai-codex"
           ? OPENAI_OAUTH_JWT_PLACEHOLDER
           : OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER
-      const fetch = createPiModelTransportFetch(transport)
+      const fetch = createPiModelTransportFetch(transport, (error) => {
+        refusedForGood.current = error
+      })
       const WebSocket = createPiModelTransportWebSocket(transport)
       const reasoning =
         selection.thinkingLevel === "off" ? undefined : selection.thinkingLevel
@@ -267,6 +276,7 @@ function piModelRuntime(
           options?: SimpleStreamOptions,
         ) => {
           beginPiModelTransportTurn(transport)
+          refusedForGood.current = undefined
           const {
             reasoning: _sessionReasoning,
             onPayload: _sessionPayload,
@@ -454,7 +464,13 @@ function openPi(
     const title = configuration.title
     if (title !== undefined)
       yield* Effect.try(() => native.appendSessionInfo(title))
-    const modelRuntime = yield* piModelRuntime(model, transport, selection)
+    const refusedForGood: PiRefusedForGood = { current: undefined }
+    const modelRuntime = yield* piModelRuntime(
+      model,
+      transport,
+      selection,
+      refusedForGood,
+    )
     const settingsManager = dependencies.settingsManagerInMemory({
       compaction: { enabled: true },
       images: { autoResize: exposures.size === 0 },
@@ -556,6 +572,7 @@ function openPi(
       primaryDir: cwd,
       ports,
       places,
+      refusedForGood,
       live: undefined,
       interrupted: false,
     }
@@ -600,6 +617,10 @@ function withoutRepeatedStructuredText(
     : event
 }
 
+function refusedForGoodIn(session: PiSession) {
+  return session.refusedForGood.current
+}
+
 function settleTakenSteers(agent: AgentSession, turn: PiTurn) {
   while (turn.steers.length > agent.getSteeringMessages().length)
     turn.steers.shift()?.(true)
@@ -636,6 +657,7 @@ function piTurn(
     }
     session.live = turn
     session.interrupted = false
+    session.refusedForGood.current = undefined
     session.places.clearFolders()
     const images = yield* piMessageImages(
       input.files ?? [],
@@ -664,6 +686,13 @@ function piTurn(
       if (composeFailure !== undefined || nestedToolEvent(event)) return
       if (event.type === "message_end" && event.message.role === "assistant")
         lastReply = event.message
+      if (
+        event.type === "message_end" &&
+        event.message.role === "assistant" &&
+        event.message.stopReason === "error" &&
+        session.refusedForGood.current !== undefined
+      )
+        session.agent.setAutoRetryEnabled(false)
       const handled = Effect.runSync(
         Effect.result(
           Effect.try({
@@ -701,6 +730,7 @@ function piTurn(
       Effect.ensuring(
         Effect.sync(() => {
           unsubscribe()
+          session.agent.setAutoRetryEnabled(true)
           endTurn(session, turn)
         }),
       ),
@@ -726,6 +756,9 @@ function piTurn(
       lastReply?.stopReason === "error" || lastReply?.stopReason === "aborted"
         ? eventProcessor.getAssistantError()
         : undefined
+    const refused = refusedForGoodIn(session)
+    if (assistantError && refused !== undefined)
+      return Executor.settle.failed(refused.message, { metadata })
     if (assistantError)
       return lastReply !== undefined &&
         piGaveUpOnATransientFailure(

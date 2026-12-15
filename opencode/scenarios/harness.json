@@ -462,7 +462,6 @@
     },
     "pricing": {
       "costlyModel": "claude-opus-5-5",
-      "refusalReads": "Today's spending budget (500000 micro-dollars) is used up",
       "providerId": "anthropic",
       "routeModelId": "claude-haiku-4-5",
       "usdMicros": 14250,

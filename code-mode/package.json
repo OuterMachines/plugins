@@ -19,6 +19,7 @@
     "@outer/processor": "workspace:*",
     "@outer/services": "workspace:*",
     "@outer/tool-program-runtime": "workspace:*",
+    "@outer/transcript": "workspace:*",
     "effect": "catalog:"
   },
   "outerPlugin": true,

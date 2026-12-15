@@ -98,6 +98,7 @@ export function openPiSession(input: {
       return yield* Executor.cannotResume(
         `Pi's session file for ${input.lease} is gone, so it cannot pick up where it left off.`,
       )
+    if (input.resume !== true) yield* fs.remove(file, { force: true })
     yield* fs.makeDirectory(directory, { recursive: true })
     return yield* Effect.try(() => input.open(file, directory, input.cwd))
   })

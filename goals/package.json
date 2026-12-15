@@ -1,0 +1,30 @@
+{
+  "name": "@outer/plugin-goals",
+  "version": "0.10.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "A standing Task owns one measurable outcome, records its readings and works toward a target.",
+  "imports": {
+    "#goals/*": "./src/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "build": "bun --conditions=development ../../../packages/authoring/scripts/prepare-plugin.ts ."
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@outer/authoring": "workspace:*",
+    "@outer/gate": "workspace:*",
+    "@outer/services": "workspace:*",
+    "@outer/utils": "workspace:*",
+    "effect": "catalog:"
+  },
+  "outerPlugin": true
+}

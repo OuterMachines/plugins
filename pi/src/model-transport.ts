@@ -5,8 +5,12 @@ import {
   beginAuthorizedModelTransportTurn,
   createAuthorizedModelTransportFetch,
   createAuthorizedModelTransportWebSocket,
+  ProcessorModelTransportError,
   type ProcessorModelTransportRuntime,
 } from "@outer/processor"
+import { Schema } from "effect"
+
+const isTransportError = Schema.is(ProcessorModelTransportError)
 
 export function beginPiModelTransportTurn(
   transport: ProcessorModelTransportRuntime,
@@ -16,6 +20,7 @@ export function beginPiModelTransportTurn(
 
 export function createPiModelTransportFetch(
   transport: ProcessorModelTransportRuntime,
+  refusedForGood?: (error: ProcessorModelTransportError) => void,
 ) {
   const fetch = createAuthorizedModelTransportFetch(transport)
   const routed = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -28,9 +33,13 @@ export function createPiModelTransportFetch(
         "authorization",
         `Bearer ${OUTER_MODEL_TRANSPORT_CREDENTIAL_PLACEHOLDER}`,
       )
-    return markModelRateLimitResponse(
-      await fetch(new Request(request, { headers })),
+    const response = await fetch(new Request(request, { headers })).catch(
+      (cause: unknown) => {
+        if (isTransportError(cause) && !cause.retryable) refusedForGood?.(cause)
+        throw cause
+      },
     )
+    return markModelRateLimitResponse(response)
   }
   return Object.assign(routed, { preconnect: fetch.preconnect })
 }

@@ -452,7 +452,6 @@
     },
     "pricing": {
       "costlyModel": "gpt-5.5",
-      "refusalReads": "Quota exceeded",
       "providerId": "openai",
       "routeModelId": "gpt-6.1-sol",
       "usdMicros": 24500,

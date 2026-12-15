@@ -14,6 +14,14 @@ import {
   CodeModeToolResultDetails,
   renderProgramFailure,
 } from "@outer/tool-program-runtime/code-mode-runtime"
+import {
+  makeIsoTimestamp,
+  makeItemID,
+  makePartID,
+  makeTranscriptEventID,
+  makeTurnID,
+} from "@outer/transcript"
+import type { ProcessorStreamEvent } from "@outer/processor"
 import { Option, Schema } from "effect"
 
 const PROGRAM_EXECUTOR_ID = "code-mode"
@@ -32,7 +40,10 @@ const ProgramDetailsSchema = Schema.Struct({
 type ProgramDetails = typeof ProgramDetailsSchema.Type
 
 const decodeProgramResult = Schema.decodeUnknownOption(
-  Schema.Struct({ details: ProgramDetailsSchema }),
+  Schema.Struct({
+    details: ProgramDetailsSchema,
+    content: Schema.optional(Schema.Array(Schema.Unknown)),
+  }),
 )
 const decodeMetadata = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)),
@@ -113,7 +124,7 @@ async function callProgramTool(
       code: "program_runtime_failed",
       message: `The program runtime's ${call.name} answered without the program's status.`,
     })
-  return decoded.value.details
+  return decoded.value
 }
 
 async function runProgram(
@@ -128,19 +139,58 @@ async function runProgram(
       message: "This turn carries no program, so there is nothing to run.",
     })
   const toolCallId = programToolCallId(input.turnId)
-  let details = await callProgramTool(ports, toolCallId, {
+  let answer = await callProgramTool(ports, toolCallId, {
     name: "program_run",
     arguments: { source: program.source, yield_time_ms: RUN_YIELD_MS },
   })
-  while (live(details.status) && !running.stopped)
-    details = await callProgramTool(ports, toolCallId, {
+  while (live(answer.details.status) && !running.stopped)
+    answer = await callProgramTool(ports, toolCallId, {
       name: "program_resume",
       arguments: {
-        execution_id: details.execution_id,
+        execution_id: answer.details.execution_id,
         yield_time_ms: RESUME_YIELD_MS,
       },
     })
-  return details
+  return { ...answer, toolCallId }
+}
+
+function ranProgramPart(input: {
+  readonly turnId: string
+  readonly toolCallId: string
+  readonly source: string
+  readonly startedAt: number
+  readonly failure: string | undefined
+  readonly content: ReadonlyArray<unknown> | undefined
+  readonly summary: string
+}): ProcessorStreamEvent {
+  const endedAt = Date.now()
+  const time = { start: input.startedAt, end: endedAt }
+  const toolInput = { source: input.source }
+  return {
+    type: "part.completed",
+    eventID: makeTranscriptEventID(`program-run:${input.toolCallId}`),
+    turnID: makeTurnID(input.turnId),
+    itemID: makeItemID(`program-run:${input.toolCallId}`),
+    partID: makePartID(input.toolCallId),
+    final: {
+      type: "tool",
+      callID: input.toolCallId,
+      tool: "program_run",
+      state:
+        input.failure === undefined
+          ? {
+              status: "completed",
+              input: toolInput,
+              output:
+                input.content === undefined
+                  ? input.summary
+                  : JSON.stringify({ content: input.content }),
+              time,
+            }
+          : { status: "error", input: toolInput, error: input.failure, time },
+    },
+    completedAt: makeIsoTimestamp(new Date(endedAt).toISOString()),
+  }
 }
 
 export const programExecutor = Executor.make<ProgramSession>({
@@ -152,14 +202,14 @@ export const programExecutor = Executor.make<ProgramSession>({
     Promise.resolve({ ports, running: undefined }),
   resume: (_configuration, ports) =>
     Promise.resolve({ ports, running: undefined }),
-  turn: async (session, input) => {
+  turn: async (session, input, emit) => {
     const running: RunningProgram = { stopped: false }
     session.running = running
-    const details = await runProgram(session.ports, running, input).finally(
-      () => {
-        session.running = undefined
-      },
-    )
+    const startedAt = Date.now()
+    const ran = await runProgram(session.ports, running, input).finally(() => {
+      session.running = undefined
+    })
+    const details = ran.details
     const body = resultText(details)
     const diagnostic = details.error_diagnostic
     const headline =
@@ -176,15 +226,28 @@ export const programExecutor = Executor.make<ProgramSession>({
       : headline
     const options = { metadata: programMetadata(details, body) }
     const failed = failedCalls(details)
-    if (details.status === "completed" && failed.length > 0)
-      return Executor.settle.failed(
-        [
-          `The program's tool call${failed.length === 1 ? "" : "s"} failed, so its run failed:`,
-          ...failed,
-          ...(body.trim().length > 0 ? [`It returned: ${body}`] : []),
-        ].join("\n"),
-        options,
-      )
+    const callsFailed =
+      details.status === "completed" && failed.length > 0
+        ? [
+            `The program's tool call${failed.length === 1 ? "" : "s"} failed, so its run failed:`,
+            ...failed,
+            ...(body.trim().length > 0 ? [`It returned: ${body}`] : []),
+          ].join("\n")
+        : undefined
+    emit(
+      ranProgramPart({
+        turnId: input.turnId,
+        toolCallId: ran.toolCallId,
+        source: input.program?.source ?? "",
+        startedAt,
+        failure:
+          callsFailed ?? (details.status === "completed" ? undefined : summary),
+        content: ran.content,
+        summary,
+      }),
+    )
+    if (callsFailed !== undefined)
+      return Executor.settle.failed(callsFailed, options)
     if (details.status === "completed")
       return Executor.settle.succeeded(summary, options)
     return details.status === "terminated" || live(details.status)
