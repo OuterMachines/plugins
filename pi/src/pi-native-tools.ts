@@ -52,6 +52,7 @@ export const piHarnessToolManifest = {
         type: "object",
         properties: {
           path: stringProperty,
+          file_path: stringProperty,
           offset: numberProperty,
           limit: numberProperty,
           place: PI_PLACE_PROPERTY,
@@ -59,6 +60,7 @@ export const piHarnessToolManifest = {
         required: ["path"],
       },
       annotations: READ_ONLY_TOOL,
+      reads: { paths: ["path", "file_path"] },
     },
     {
       name: "bash",
@@ -82,6 +84,7 @@ export const piHarnessToolManifest = {
         type: "object",
         properties: {
           path: stringProperty,
+          file_path: stringProperty,
           edits: {
             type: "array",
             items: {
@@ -95,7 +98,7 @@ export const piHarnessToolManifest = {
         required: ["path", "edits"],
       },
       annotations: FILE_EDIT,
-      edits: { paths: ["path"] },
+      edits: { paths: ["path", "file_path"] },
     },
     {
       name: "write",
@@ -104,13 +107,14 @@ export const piHarnessToolManifest = {
         type: "object",
         properties: {
           path: stringProperty,
+          file_path: stringProperty,
           content: stringProperty,
           place: PI_PLACE_PROPERTY,
         },
         required: ["path", "content"],
       },
       annotations: FILE_REPLACE,
-      edits: { paths: ["path"] },
+      edits: { paths: ["path", "file_path"] },
     },
   ],
 } as const satisfies HarnessToolCapabilityManifest

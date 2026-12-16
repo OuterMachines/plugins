@@ -1,4 +1,5 @@
 import type { ManagedMcpServerTool } from "@outer/gate/contracts/mcp"
+import { TaskIdSchema } from "@outer/gate/contracts/task-refs"
 import { Schema } from "effect"
 
 export const GOALS_PLUGIN_ID = "goals"
@@ -45,7 +46,9 @@ export const GoalMeasureInputSchema = Schema.Struct({
   ),
   note: Schema.optionalKey(Text(500)),
   task: Schema.optionalKey(
-    Text(64).annotate({ description: "A child Task it relates to." }),
+    TaskIdSchema.annotate({
+      description: "The full ID of a related child Task.",
+    }),
   ),
 })
 

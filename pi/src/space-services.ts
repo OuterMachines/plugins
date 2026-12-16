@@ -108,6 +108,9 @@ export function pi(settings?: PiSettings) {
                   path: {
                     type: "string",
                   },
+                  file_path: {
+                    type: "string",
+                  },
                   offset: {
                     type: "number",
                   },
@@ -127,6 +130,9 @@ export function pi(settings?: PiSettings) {
                 destructiveHint: false,
                 idempotentHint: true,
                 openWorldHint: false,
+              },
+              reads: {
+                paths: ["path", "file_path"],
               },
             },
             {
@@ -166,6 +172,9 @@ export function pi(settings?: PiSettings) {
                   path: {
                     type: "string",
                   },
+                  file_path: {
+                    type: "string",
+                  },
                   edits: {
                     type: "array",
                     items: {
@@ -196,7 +205,7 @@ export function pi(settings?: PiSettings) {
                 openWorldHint: false,
               },
               edits: {
-                paths: ["path"],
+                paths: ["path", "file_path"],
               },
             },
             {
@@ -206,6 +215,9 @@ export function pi(settings?: PiSettings) {
                 type: "object",
                 properties: {
                   path: {
+                    type: "string",
+                  },
+                  file_path: {
                     type: "string",
                   },
                   content: {
@@ -226,7 +238,7 @@ export function pi(settings?: PiSettings) {
                 openWorldHint: false,
               },
               edits: {
-                paths: ["path"],
+                paths: ["path", "file_path"],
               },
             },
           ],

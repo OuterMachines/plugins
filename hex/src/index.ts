@@ -60,6 +60,7 @@ const hexTranscription = Provider.make({
       transcriptionServiceId: HEX_TRANSCRIPTION_SERVICE_ID,
       serviceId: HEX_TRANSCRIPTION_SERVICE_ID,
       localEngine: true,
+      execution: { mode: "hosted", residency: "local", network: "inherit" },
       displayName: "Hex Transcription",
       description: "Transcribes WAV audio on this computer with Hex.",
       protocol: TranscriptionProtocol.ref,

@@ -191,7 +191,10 @@ function piSelection(configuration: ExecutorConfiguration) {
 }
 
 const decodeWorkspacePath = Schema.decodeUnknownOption(
-  Schema.Struct({ path: Schema.String }),
+  Schema.Struct({
+    path: Schema.optional(Schema.String),
+    file_path: Schema.optional(Schema.String),
+  }),
 )
 
 function workspacePathRefusal(path: string | undefined, message: string) {
@@ -216,6 +219,12 @@ function workspaceFailure(
 ) {
   const refusal = workspacePathRefusal(path, message)
   if (refusal) return refusal
+  if (
+    /^Validation failed for tool\b|cannot read|missing (?:required|key)|must have required property|required parameter|unexpected (?:parameter|field|property|key|argument)|is unexpected|is missing|additional propert|unrecognized|invalid (?:input|argument|arguments|parameter|parameters|type|.*arguments)|must be (?:a |an )?(?:string|number|integer|boolean|array|object)|expected .*(?:received|actual)|provide either path or file_path|both path and file_path|can only (?:read|write) inside its folder|keeps every command inside its sandbox/iu.test(
+      message,
+    )
+  )
+    return `tool_refused: ${message}`
   if (/ENOENT|no such file|file not found|does not exist/iu.test(message))
     return "tool_refused: Workspace file not found. Check the path and the active Place."
   if (
@@ -845,9 +854,12 @@ function makePiExecutor(
           signal: call.signal,
         })
         if (outcome.isError) {
+          const decodedArgs = Option.getOrUndefined(
+            decodeWorkspacePath(call.arguments),
+          )
           const message = workspaceFailure(
             call.name,
-            Option.getOrUndefined(decodeWorkspacePath(call.arguments))?.path,
+            decodedArgs?.path ?? decodedArgs?.file_path,
             outcome.result.content.find((part) => part.type === "text")?.text ??
               "",
           )

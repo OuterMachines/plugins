@@ -785,6 +785,11 @@ export const makeTerminalHost = (folder: string) =>
           connection,
         }
         const tool = tools.get(call.name)
+        const closing =
+          call.name === CLOSE_TOOL &&
+          typeof call.arguments?.terminal === "string"
+            ? core.lookup(call.arguments.terminal)?.id
+            : undefined
         const text = yield* (
           tool === undefined
             ? refuse(`This server has no tool named ${call.name}.`)
@@ -799,13 +804,15 @@ export const makeTerminalHost = (folder: string) =>
             : undefined
         const opened =
           handleId === undefined ? undefined : core.lookup(handleId)
-        const handle =
-          handleId === undefined
-            ? undefined
-            : {
-                id: handleId,
-                mode: opened === undefined ? "supervised" : modeOf(opened),
-              }
+        const handle: Schema.JsonObject | undefined =
+          closing !== undefined
+            ? { id: closing, action: "close" }
+            : handleId === undefined
+              ? undefined
+              : {
+                  id: handleId,
+                  mode: opened === undefined ? "supervised" : modeOf(opened),
+                }
         return yield* sendOn(connection, {
           id,
           result:

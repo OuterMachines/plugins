@@ -1,11 +1,20 @@
+import {
+  type FeedFile,
+  fileKey,
+  parseFiles,
+  visibleFiles,
+  type FileView,
+} from "#swarm/files"
+import { currentSchemaModuleFromDrizzleTables } from "@outer/effect-drizzle-sqlite/current-schema"
 import { Database } from "bun:sqlite"
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/bun-sqlite"
 import { Effect, FileSystem, Option, Path, Schema } from "effect"
 import {
   swarmFeeds,
   swarmPosts,
   swarmScores,
+  swarmOperations,
   swarmSubscribers,
 } from "#swarm/schema"
 import type { SwarmFiltering, SwarmMode } from "#swarm/settings"
@@ -19,64 +28,18 @@ const decodeStringArray = Schema.decodeUnknownOption(
 const parseStringArray = (json: string): ReadonlyArray<string> =>
   Option.getOrElse(decodeStringArray(json), () => [])
 
-const SCHEMA_STATEMENTS: ReadonlyArray<string> = [
-  `CREATE TABLE IF NOT EXISTS swarm_feeds (
-    feed_id TEXT PRIMARY KEY NOT NULL,
-    space_id TEXT NOT NULL,
-    label TEXT NOT NULL,
-    topic TEXT,
-    mode TEXT NOT NULL DEFAULT 'for_you',
-    filtering TEXT NOT NULL DEFAULT 'auto',
-    created_by_task_id TEXT NOT NULL,
-    created_at_ms INTEGER NOT NULL,
-    closed_at_ms INTEGER
-  )`,
-  `CREATE INDEX IF NOT EXISTS swarm_feeds_space_idx ON swarm_feeds (space_id)`,
-  `CREATE TABLE IF NOT EXISTS swarm_posts (
-    post_id TEXT PRIMARY KEY NOT NULL,
-    feed_id TEXT NOT NULL,
-    author_task_id TEXT NOT NULL,
-    author_label TEXT NOT NULL,
-    parent_post_id TEXT,
-    kind TEXT NOT NULL DEFAULT 'update',
-    body TEXT NOT NULL,
-    tags_json TEXT NOT NULL DEFAULT '[]',
-    files_json TEXT NOT NULL DEFAULT '[]',
-    mentions_json TEXT NOT NULL DEFAULT '[]',
-    revision INTEGER NOT NULL DEFAULT 1,
-    created_at_ms INTEGER NOT NULL,
-    updated_at_ms INTEGER NOT NULL
-  )`,
-  `CREATE INDEX IF NOT EXISTS swarm_posts_feed_created_idx ON swarm_posts (feed_id, created_at_ms)`,
-  `CREATE TABLE IF NOT EXISTS swarm_subscribers (
-    feed_id TEXT NOT NULL,
-    task_id TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'member',
-    title TEXT,
-    goal TEXT,
-    active_files_json TEXT NOT NULL DEFAULT '[]',
-    last_read_at_ms INTEGER NOT NULL DEFAULT 0,
-    attached_at_ms INTEGER NOT NULL,
-    detached_at_ms INTEGER,
-    PRIMARY KEY (feed_id, task_id)
-  )`,
-  `CREATE INDEX IF NOT EXISTS swarm_subscribers_task_idx ON swarm_subscribers (task_id)`,
-  `CREATE TABLE IF NOT EXISTS swarm_scores (
-    post_id TEXT NOT NULL,
-    post_revision INTEGER NOT NULL,
-    task_id TEXT NOT NULL,
-    feed_id TEXT NOT NULL,
-    score REAL NOT NULL,
-    urgent INTEGER NOT NULL DEFAULT 0,
-    reason TEXT,
-    delivery_mode TEXT NOT NULL DEFAULT 'drop',
-    delivered_at_ms INTEGER,
-    read_at_ms INTEGER,
-    scored_at_ms INTEGER NOT NULL,
-    PRIMARY KEY (post_id, post_revision, task_id)
-  )`,
-  `CREATE INDEX IF NOT EXISTS swarm_scores_feed_task_idx ON swarm_scores (feed_id, task_id, read_at_ms)`,
-]
+const storage = currentSchemaModuleFromDrizzleTables({
+  id: "swarm",
+  owner: "swarm",
+  tables: [
+    swarmFeeds,
+    swarmPosts,
+    swarmSubscribers,
+    swarmScores,
+    swarmOperations,
+  ],
+  ifNotExists: true,
+})
 
 export type FeedRecord = {
   readonly feedId: string
@@ -99,7 +62,7 @@ export type PostRecord = {
   readonly kind: string
   readonly body: string
   readonly tags: ReadonlyArray<string>
-  readonly files: ReadonlyArray<string>
+  readonly files: ReadonlyArray<FeedFile>
   readonly mentions: ReadonlyArray<string>
   readonly revision: number
   readonly createdAtMs: number
@@ -112,10 +75,12 @@ export type SubscriberRecord = {
   readonly role: string
   readonly title: string | null
   readonly goal: string | null
-  readonly activeFiles: ReadonlyArray<string>
+  readonly activeFiles: ReadonlyArray<FeedFile>
   readonly lastReadAtMs: number
   readonly attachedAtMs: number
   readonly detachedAtMs: number | null
+  readonly startedAtMs: number | null
+  readonly usedFeedAtMs: number | null
 }
 
 type ScoreRecord = {
@@ -140,6 +105,24 @@ type ScoredPostView = {
   readonly deliveryMode: string | null
   readonly unread: boolean
 }
+
+type ReadFeedPostsResult =
+  | {
+      readonly ok: true
+      readonly posts: ReadonlyArray<ScoredPostView>
+      readonly totalCount: number
+      readonly boardPostCount: number
+      readonly alreadyReadCount: number
+      readonly filteredOutCount: number
+      readonly ownPostCount: number
+      readonly hasMore: boolean
+      readonly nextAfterPostId: string | null
+      readonly nextBeforePostId: string | null
+    }
+  | {
+      readonly ok: false
+      readonly error: string
+    }
 
 type FeedStats = {
   readonly feed: FeedRecord
@@ -184,7 +167,7 @@ function toPostRecord(row: typeof swarmPosts.$inferSelect): PostRecord {
     kind: row.kind,
     body: row.body,
     tags: parseStringArray(row.tagsJson),
-    files: parseStringArray(row.filesJson),
+    files: parseFiles(row.filesJson),
     mentions: parseStringArray(row.mentionsJson),
     revision: row.revision,
     createdAtMs: row.createdAtMs,
@@ -201,10 +184,12 @@ function toSubscriberRecord(
     role: row.role,
     title: row.title,
     goal: row.goal,
-    activeFiles: parseStringArray(row.activeFilesJson),
+    activeFiles: parseFiles(row.activeFilesJson),
     lastReadAtMs: row.lastReadAtMs,
     attachedAtMs: row.attachedAtMs,
     detachedAtMs: row.detachedAtMs,
+    startedAtMs: row.startedAtMs,
+    usedFeedAtMs: row.usedFeedAtMs,
   }
 }
 
@@ -236,8 +221,115 @@ export function openSwarmStore(stateFolder: string) {
     client.run("PRAGMA journal_mode = WAL")
     client.run("PRAGMA busy_timeout = 5000")
     db.transaction((tx) => {
-      for (const statement of SCHEMA_STATEMENTS) tx.run(sql.raw(statement))
+      for (const { statement } of storage.statements) tx.run(statement)
+      const cols = Option.getOrElse(
+        Schema.decodeUnknownOption(
+          Schema.Array(Schema.Struct({ name: Schema.String })),
+        )(client.query("PRAGMA table_info(swarm_subscribers)").all()),
+        () => [],
+      )
+      const colNames = new Set(cols.map((c) => c.name))
+      if (!colNames.has("started_at_ms"))
+        tx.run(
+          sql.raw(
+            "ALTER TABLE swarm_subscribers ADD COLUMN started_at_ms INTEGER",
+          ),
+        )
+      if (!colNames.has("used_feed_at_ms"))
+        tx.run(
+          sql.raw(
+            "ALTER TABLE swarm_subscribers ADD COLUMN used_feed_at_ms INTEGER",
+          ),
+        )
     })
+
+    const perform = (input: {
+      readonly callId: string
+      readonly taskId: string
+      readonly requestDigest: string
+      readonly run: () => {
+        readonly reply: Schema.JsonObject
+        readonly post: PostRecord | undefined
+      }
+    }) =>
+      db.transaction(
+        (tx) => {
+          const { taskId, callId, requestDigest } = input
+          const prior = tx
+            .select()
+            .from(swarmOperations)
+            .where(
+              and(
+                eq(swarmOperations.taskId, taskId),
+                eq(swarmOperations.callId, callId),
+              ),
+            )
+            .get()
+          if (prior) {
+            if (prior.requestDigest !== requestDigest) return undefined
+            return {
+              fresh: false,
+              reply: Schema.decodeUnknownSync(
+                Schema.fromJsonString(Schema.JsonObject),
+              )(prior.reply),
+            }
+          }
+          const { reply, post } = input.run()
+          if (post)
+            tx.update(swarmOperations)
+              .set({ pending: false })
+              .where(
+                and(
+                  eq(swarmOperations.postId, post.postId),
+                  eq(swarmOperations.pending, true),
+                ),
+              )
+              .run()
+          tx.insert(swarmOperations)
+            .values({
+              taskId,
+              callId,
+              requestDigest,
+              reply: JSON.stringify(reply),
+              postId: post?.postId ?? null,
+              postRevision: post?.revision ?? null,
+              pending: post !== undefined,
+            })
+            .run()
+          return { fresh: true, reply }
+        },
+        { behavior: "immediate" },
+      )
+
+    const pendingPosts = () =>
+      db
+        .select({
+          feedId: swarmPosts.feedId,
+          postId: swarmPosts.postId,
+          revision: swarmPosts.revision,
+        })
+        .from(swarmOperations)
+        .innerJoin(
+          swarmPosts,
+          and(
+            eq(swarmPosts.postId, swarmOperations.postId),
+            eq(swarmPosts.revision, swarmOperations.postRevision),
+          ),
+        )
+        .where(eq(swarmOperations.pending, true))
+        .all()
+
+    const scored = (postId: string, revision: number) => {
+      db.update(swarmOperations)
+        .set({ pending: false })
+        .where(
+          and(
+            eq(swarmOperations.postId, postId),
+            eq(swarmOperations.postRevision, revision),
+          ),
+        )
+        .run()
+    }
 
     const createFeed = (input: {
       readonly feedId: string
@@ -382,6 +474,8 @@ export function openSwarmStore(stateFolder: string) {
           lastReadAtMs: 0,
           attachedAtMs: input.attachedAtMs,
           detachedAtMs: null,
+          startedAtMs: null,
+          usedFeedAtMs: null,
         }
       }
       db.update(swarmSubscribers)
@@ -405,6 +499,39 @@ export function openSwarmStore(stateFolder: string) {
         goal: input.goal ?? existing.goal,
         detachedAtMs: null,
       }
+    }
+
+    const markSubscriberStarted = (
+      feedId: string,
+      taskId: string,
+      startedAtMs: number,
+    ): void => {
+      db.update(swarmSubscribers)
+        .set({ startedAtMs })
+        .where(
+          and(
+            eq(swarmSubscribers.feedId, feedId),
+            eq(swarmSubscribers.taskId, taskId),
+            isNull(swarmSubscribers.startedAtMs),
+          ),
+        )
+        .run()
+    }
+
+    const markSubscriberUsedFeed = (
+      feedId: string,
+      taskId: string,
+      usedFeedAtMs: number,
+    ): void => {
+      db.update(swarmSubscribers)
+        .set({ usedFeedAtMs })
+        .where(
+          and(
+            eq(swarmSubscribers.feedId, feedId),
+            eq(swarmSubscribers.taskId, taskId),
+          ),
+        )
+        .run()
     }
 
     const detachSubscriber = (
@@ -455,21 +582,29 @@ export function openSwarmStore(stateFolder: string) {
         .all()
         .map(toSubscriberRecord)
 
+    const subscribersOf = (feedId: string): ReadonlyArray<SubscriberRecord> =>
+      db
+        .select()
+        .from(swarmSubscribers)
+        .where(eq(swarmSubscribers.feedId, feedId))
+        .all()
+        .map(toSubscriberRecord)
+
     const recordActiveFiles = (input: {
       readonly feedId: string
       readonly taskId: string
-      readonly paths: ReadonlyArray<string>
+      readonly paths: ReadonlyArray<FeedFile>
     }): void => {
       if (input.paths.length === 0) return
       const existing = getSubscriber(input.feedId, input.taskId)
       if (existing === undefined || existing.detachedAtMs !== null) return
-      const merged: Array<string> = []
+      const merged: Array<FeedFile> = []
       const seen = new Set<string>()
       for (const candidate of [...input.paths, ...existing.activeFiles]) {
-        const trimmed = candidate.trim()
-        if (trimmed.length === 0 || seen.has(trimmed)) continue
-        seen.add(trimmed)
-        merged.push(trimmed)
+        const key = fileKey(candidate)
+        if (!key || seen.has(key)) continue
+        seen.add(key)
+        merged.push(candidate)
         if (merged.length >= ACTIVE_FILES_LIMIT) break
       }
       db.update(swarmSubscribers)
@@ -492,7 +627,7 @@ export function openSwarmStore(stateFolder: string) {
       readonly kind: string
       readonly body: string
       readonly tags: ReadonlyArray<string>
-      readonly files: ReadonlyArray<string>
+      readonly files: ReadonlyArray<FeedFile>
       readonly mentions: ReadonlyArray<string>
       readonly createdAtMs: number
     }): PostRecord => {
@@ -524,7 +659,7 @@ export function openSwarmStore(stateFolder: string) {
       readonly postId: string
       readonly body: string
       readonly tags?: ReadonlyArray<string> | undefined
-      readonly files?: ReadonlyArray<string> | undefined
+      readonly files?: ReadonlyArray<FeedFile> | undefined
       readonly mentions: ReadonlyArray<string>
       readonly updatedAtMs: number
     }): PostRecord | undefined => {
@@ -540,9 +675,7 @@ export function openSwarmStore(stateFolder: string) {
           ? parseStringArray(existing.tagsJson)
           : input.tags
       const nextFiles =
-        input.files === undefined
-          ? parseStringArray(existing.filesJson)
-          : input.files
+        input.files === undefined ? parseFiles(existing.filesJson) : input.files
       db.update(swarmPosts)
         .set({
           body: input.body,
@@ -675,22 +808,68 @@ export function openSwarmStore(stateFolder: string) {
       return paired
     }
 
+    const normalizeTagToken = (value: string): string => {
+      const trimmed = value.trim()
+      const unwrapped =
+        trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length > 2
+          ? trimmed.slice(1, -1).trim()
+          : trimmed
+      return unwrapped.toLowerCase()
+    }
+
+    const postFiles = (feeds: readonly string[]) =>
+      feeds.length === 0
+        ? []
+        : db
+            .select({ files: swarmPosts.filesJson })
+            .from(swarmPosts)
+            .where(inArray(swarmPosts.feedId, [...feeds]))
+            .all()
+            .flatMap((row) => parseFiles(row.files))
+
     const readFeedPosts = (input: {
+      readonly access: FileView
       readonly feedId: string
       readonly taskId: string
       readonly view: "for_you" | "all"
       readonly unreadOnly: boolean
       readonly limit: number
+      readonly afterPostId?: string | undefined
+      readonly beforePostId?: string | undefined
+      readonly kind?: string | undefined
+      readonly tag?: string | undefined
+      readonly author?: string | undefined
+      readonly replyTo?: string | undefined
+      readonly query?: string | undefined
       readonly markReadAtMs: number
-    }): ReadonlyArray<ScoredPostView> => {
-      const allPosts = db
-        .select()
+    }): ReadFeedPostsResult => {
+      const postRows = db
+        .select({
+          row: swarmPosts,
+          rowid: sql<number>`rowid`,
+        })
         .from(swarmPosts)
         .where(eq(swarmPosts.feedId, input.feedId))
-        .orderBy(desc(swarmPosts.updatedAtMs), desc(swarmPosts.createdAtMs))
-        .limit(Math.max(input.limit * 4, 100))
+        .orderBy(asc(swarmPosts.createdAtMs), asc(sql<number>`rowid`))
         .all()
-        .map(toPostRecord)
+        .flatMap((item) => {
+          const post = toPostRecord(item.row)
+          const visible = visibleFiles(post.files, input.access)
+          return visible
+            ? [{ post, rowid: item.rowid, files: visible.files }]
+            : []
+        })
+      const boardPostCount = postRows.length
+      const cursorPostId = input.afterPostId ?? input.beforePostId
+      const cursorRow =
+        cursorPostId === undefined
+          ? undefined
+          : postRows.find((entry) => entry.post.postId === cursorPostId)
+      if (cursorPostId !== undefined && cursorRow === undefined)
+        return {
+          ok: false,
+          error: `Post ${cursorPostId} was not found in feed ${input.feedId}.`,
+        }
       const scoreRows = db
         .select()
         .from(swarmScores)
@@ -710,8 +889,25 @@ export function openSwarmStore(stateFolder: string) {
       }
       const sub = getSubscriber(input.feedId, input.taskId)
       const lastRead = sub?.lastReadAtMs ?? 0
-      const entries: Array<ScoredPostView> = []
-      for (const post of allPosts) {
+      const normalizedTag =
+        input.tag === undefined ? undefined : normalizeTagToken(input.tag)
+      const normalizedAuthor = input.author?.trim().toLowerCase()
+      const normalizedReplyTo = input.replyTo?.trim()
+      const normalizedQuery = input.query?.trim().toLowerCase()
+      const hasFilters =
+        input.kind !== undefined ||
+        (normalizedTag !== undefined && normalizedTag.length > 0) ||
+        (normalizedAuthor !== undefined && normalizedAuthor.length > 0) ||
+        (normalizedReplyTo !== undefined && normalizedReplyTo.length > 0) ||
+        (normalizedQuery !== undefined && normalizedQuery.length > 0)
+      let ownPostCount = 0
+      let filteredOutCount = 0
+      let alreadyReadCount = 0
+      const entries: Array<{
+        readonly view: ScoredPostView
+        readonly rowid: number
+      }> = []
+      for (const { post, rowid, files } of postRows) {
         const matched = scoreByPost.get(post.postId)
         const activeScore =
           matched !== undefined && matched.postRevision === post.revision
@@ -722,31 +918,118 @@ export function openSwarmStore(stateFolder: string) {
             ? activeScore.readAtMs === null
             : post.authorTaskId !== input.taskId && post.updatedAtMs > lastRead
         if (input.view === "for_you") {
-          if (post.authorTaskId === input.taskId) continue
-          if (activeScore !== undefined && activeScore.deliveryMode === "drop")
+          if (post.authorTaskId === input.taskId) {
+            ownPostCount += 1
             continue
-          if (input.unreadOnly && !unread) continue
+          }
+          if (
+            activeScore !== undefined &&
+            activeScore.deliveryMode === "drop"
+          ) {
+            filteredOutCount += 1
+            continue
+          }
+          if (input.unreadOnly && !unread) {
+            alreadyReadCount += 1
+            continue
+          }
         } else if (input.unreadOnly && !unread) {
+          alreadyReadCount += 1
           continue
         }
+        if (input.kind !== undefined && post.kind !== input.kind) continue
+        if (normalizedTag !== undefined && normalizedTag.length > 0) {
+          const tagMatches =
+            post.tags.some(
+              (candidate) => normalizeTagToken(candidate) === normalizedTag,
+            ) || post.body.toLowerCase().includes(`[${normalizedTag}]`)
+          if (!tagMatches) continue
+        }
+        if (normalizedAuthor !== undefined && normalizedAuthor.length > 0) {
+          const authorMatches =
+            post.authorTaskId.toLowerCase() === normalizedAuthor ||
+            post.authorLabel.toLowerCase().includes(normalizedAuthor)
+          if (!authorMatches) continue
+        }
+        if (normalizedReplyTo !== undefined && normalizedReplyTo.length > 0) {
+          if (post.parentPostId !== normalizedReplyTo) continue
+        }
+        if (normalizedQuery !== undefined && normalizedQuery.length > 0) {
+          const queryMatches =
+            post.body.toLowerCase().includes(normalizedQuery) ||
+            post.authorLabel.toLowerCase().includes(normalizedQuery) ||
+            post.tags.some((candidate) =>
+              candidate.toLowerCase().includes(normalizedQuery),
+            ) ||
+            files.some((candidate) =>
+              candidate.toLowerCase().includes(normalizedQuery),
+            )
+          if (!queryMatches) continue
+        }
         entries.push({
-          post,
-          score: activeScore?.score ?? null,
-          urgent: activeScore?.urgent ?? false,
-          reason: activeScore?.reason ?? null,
-          deliveryMode: activeScore?.deliveryMode ?? null,
-          unread,
+          view: {
+            post,
+            score: activeScore?.score ?? null,
+            urgent: activeScore?.urgent ?? false,
+            reason: activeScore?.reason ?? null,
+            deliveryMode: activeScore?.deliveryMode ?? null,
+            unread,
+          },
+          rowid,
         })
       }
       if (input.view === "for_you")
         entries.sort((left, right) => {
-          if (left.urgent !== right.urgent) return left.urgent ? -1 : 1
-          const leftScore = left.score ?? 0.5
-          const rightScore = right.score ?? 0.5
+          if (left.view.urgent !== right.view.urgent)
+            return left.view.urgent ? -1 : 1
+          const leftScore = left.view.score ?? 0.5
+          const rightScore = right.view.score ?? 0.5
           if (leftScore !== rightScore) return rightScore - leftScore
-          return right.post.updatedAtMs - left.post.updatedAtMs
+          return right.view.post.updatedAtMs - left.view.post.updatedAtMs
         })
-      const sliced = entries.slice(0, input.limit)
+      const totalCount = entries.length
+      let slicedRows: ReadonlyArray<{
+        readonly view: ScoredPostView
+        readonly rowid: number
+      }>
+      let hasMore = false
+      let nextAfterPostId: string | null = null
+      let nextBeforePostId: string | null = null
+      if (input.afterPostId !== undefined && cursorRow !== undefined) {
+        const afterEntries = entries.filter(
+          (entry) =>
+            entry.view.post.createdAtMs > cursorRow.post.createdAtMs ||
+            (entry.view.post.createdAtMs === cursorRow.post.createdAtMs &&
+              entry.rowid > cursorRow.rowid),
+        )
+        slicedRows = afterEntries.slice(0, input.limit)
+        hasMore = afterEntries.length > slicedRows.length
+        const last = slicedRows[slicedRows.length - 1]
+        nextAfterPostId =
+          hasMore && last !== undefined ? last.view.post.postId : null
+      } else if (input.beforePostId !== undefined && cursorRow !== undefined) {
+        const beforeEntries = entries.filter(
+          (entry) =>
+            entry.view.post.createdAtMs < cursorRow.post.createdAtMs ||
+            (entry.view.post.createdAtMs === cursorRow.post.createdAtMs &&
+              entry.rowid < cursorRow.rowid),
+        )
+        const start = Math.max(0, beforeEntries.length - input.limit)
+        slicedRows = beforeEntries.slice(start)
+        hasMore = start > 0
+        const first = slicedRows[0]
+        nextBeforePostId =
+          hasMore && first !== undefined ? first.view.post.postId : null
+      } else {
+        slicedRows = entries.slice(0, input.limit)
+        hasMore = entries.length > slicedRows.length
+        const last = slicedRows[slicedRows.length - 1]
+        nextAfterPostId =
+          input.view === "all" && hasMore && last !== undefined
+            ? last.view.post.postId
+            : null
+      }
+      const sliced = slicedRows.map((entry) => entry.view)
       const returnedIds = sliced.map((entry) => entry.post.postId)
       if (returnedIds.length > 0)
         db.update(swarmScores)
@@ -760,7 +1043,12 @@ export function openSwarmStore(stateFolder: string) {
             ),
           )
           .run()
-      if (sub !== undefined && entries.length <= sliced.length)
+      if (
+        sub !== undefined &&
+        !hasMore &&
+        !hasFilters &&
+        input.beforePostId === undefined
+      )
         db.update(swarmSubscribers)
           .set({ lastReadAtMs: input.markReadAtMs })
           .where(
@@ -770,7 +1058,18 @@ export function openSwarmStore(stateFolder: string) {
             ),
           )
           .run()
-      return sliced
+      return {
+        ok: true,
+        posts: sliced,
+        totalCount,
+        boardPostCount,
+        alreadyReadCount,
+        filteredOutCount,
+        ownPostCount,
+        hasMore,
+        nextAfterPostId,
+        nextBeforePostId,
+      }
     }
 
     const markPostsRead = (input: {
@@ -793,7 +1092,10 @@ export function openSwarmStore(stateFolder: string) {
         .run()
     }
 
-    const feedStats = (feedId: string): FeedStats | undefined => {
+    const feedStats = (
+      feedId: string,
+      visibility?: { readonly access: FileView },
+    ): FeedStats | undefined => {
       const feed = getFeed(feedId)
       if (feed === undefined) return undefined
       const subs = db
@@ -802,10 +1104,15 @@ export function openSwarmStore(stateFolder: string) {
         .where(eq(swarmSubscribers.feedId, feedId))
         .all()
       const posts = db
-        .select({ postId: swarmPosts.postId })
+        .select({ postId: swarmPosts.postId, files: swarmPosts.filesJson })
         .from(swarmPosts)
         .where(eq(swarmPosts.feedId, feedId))
         .all()
+        .filter(
+          (row) =>
+            !visibility ||
+            visibleFiles(parseFiles(row.files), visibility.access),
+        )
       const scores = db
         .select()
         .from(swarmScores)
@@ -839,20 +1146,27 @@ export function openSwarmStore(stateFolder: string) {
     }
 
     return {
+      perform,
+      pendingPosts,
+      scored,
       createFeed,
       getFeed,
       listFeedsInSpace,
       listFeedsForTask,
       closeFeed,
       upsertSubscriber,
+      markSubscriberStarted,
+      markSubscriberUsedFeed,
       detachSubscriber,
       getSubscriber,
       activeSubscribersOf,
+      subscribersOf,
       recordActiveFiles,
       insertPost,
       editPost,
       getPost,
       recentPostsOf,
+      postFiles,
       upsertScore,
       unreadScoredFor,
       readFeedPosts,

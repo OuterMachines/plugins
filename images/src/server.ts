@@ -1,8 +1,11 @@
 import { IMAGE_MCP_METHOD } from "@outer/gate/contracts/images"
+import { ManagedMcpServerToolSchema } from "@outer/gate/contracts/mcp"
+import { resizeImage, resizeImageDescriptor } from "#images/resize"
 import {
   Deferred,
   Effect,
   Fiber,
+  type FileSystem,
   Option,
   type Path,
   Queue,
@@ -45,6 +48,7 @@ type JsonObject = Schema.Schema.Type<typeof Schema.JsonObject>
 
 const listedTools = Schema.decodeUnknownSync(Schema.Json)([
   generateImageDescriptor,
+  Schema.decodeUnknownSync(ManagedMcpServerToolSchema)(resizeImageDescriptor),
 ])
 
 const messageOf = (cause: unknown) =>
@@ -58,7 +62,7 @@ const failedResult = (name: string, message: string) => ({
 export function runImageServer() {
   return Effect.gen(function* () {
     const stdio = yield* Stdio.Stdio
-    const services = yield* Effect.context<Path.Path>()
+    const services = yield* Effect.context<Path.Path | FileSystem.FileSystem>()
     const output = yield* Queue.unbounded<string>()
     yield* Stream.fromQueue(output).pipe(
       Stream.map((line) => `${line}\n`),
@@ -101,7 +105,10 @@ export function runImageServer() {
             error: { code: -32602, message: "Invalid tool call." },
           })
         const name = call.value.name
-        if (name !== generateImageDescriptor.name)
+        if (
+          name !== generateImageDescriptor.name &&
+          name !== resizeImageDescriptor.name
+        )
           return send({
             id,
             result: failedResult(
@@ -118,12 +125,14 @@ export function runImageServer() {
               "Images are made only for a Task's tool call.",
             ),
           })
-        const result = yield* generateImage(
-          hostFor(callId),
-          call.value.arguments ?? {},
-        ).pipe(
+        const args = call.value.arguments ?? {}
+        const result = yield* Effect.gen(function* () {
+          if (name === resizeImageDescriptor.name)
+            return yield* resizeImage(callId, args)
+          const text = yield* generateImage(hostFor(callId), args)
+          return { content: [{ type: "text", text }] }
+        }).pipe(
           Effect.provide(services),
-          Effect.map((text) => ({ content: [{ type: "text", text }] })),
           Effect.catch((cause) =>
             Effect.succeed(failedResult(name, messageOf(cause))),
           ),

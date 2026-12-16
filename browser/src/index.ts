@@ -45,7 +45,29 @@ export default definePlugin({
             "linux-arm64-glibc": linuxServer,
             "linux-x64-glibc": linuxServer,
           },
-          tools: browserToolDescriptors,
+          tools: browserToolDescriptors.map((tool) =>
+            tool.name === "browser_snapshot"
+              ? {
+                  ...tool,
+                  execution: {
+                    mode: "pinned",
+                    residency: "fleet",
+                    network: "inherit",
+                    effects: "read_only",
+                    retry: "idempotent",
+                  },
+                }
+              : tool,
+          ),
+          handles: {
+            scope: "place",
+            kind: "browser_tab",
+            argument: "tabId",
+            list: "browser_status",
+            sharing: "exclusive",
+            inherit: "none",
+            releaseOn: "task_end",
+          },
           review: "reuse",
           typing: [
             {

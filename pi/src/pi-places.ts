@@ -33,6 +33,8 @@ import {
   FileSystem,
   Option,
   Result,
+  Cause,
+  Exit,
   Schema,
 } from "effect"
 import * as Base64 from "effect/encoding/Base64"
@@ -776,7 +778,8 @@ function startsAtHome(path: string) {
 }
 
 const ReadInputSchema = Schema.Struct({
-  path: Schema.String,
+  path: Schema.optional(Schema.String),
+  file_path: Schema.optional(Schema.String),
   offset: Schema.optional(Schema.Number),
   limit: Schema.optional(Schema.Number),
   place: Schema.optional(Schema.String),
@@ -787,17 +790,64 @@ const BashInputSchema = Schema.Struct({
   place: Schema.optional(Schema.String),
 })
 const EditInputSchema = Schema.Struct({
-  path: Schema.String,
+  path: Schema.optional(Schema.String),
+  file_path: Schema.optional(Schema.String),
   edits: Schema.Array(
     Schema.Struct({ oldText: Schema.String, newText: Schema.String }),
   ),
   place: Schema.optional(Schema.String),
 })
 const WriteInputSchema = Schema.Struct({
-  path: Schema.String,
+  path: Schema.optional(Schema.String),
+  file_path: Schema.optional(Schema.String),
   content: Schema.String,
   place: Schema.optional(Schema.String),
 })
+
+function resolvePiPathAlias<
+  T extends {
+    readonly path?: string | undefined
+    readonly file_path?: string | undefined
+  },
+>(
+  parsed: T,
+  toolName: string,
+): Omit<T, "file_path" | "path"> & { readonly path: string } {
+  const { file_path, path, ...rest } = parsed
+  if (path !== undefined && path.trim().length === 0)
+    throw failed(`The path for Pi's ${toolName} must be a non-empty string.`)
+  if (file_path !== undefined && file_path.trim().length === 0)
+    throw failed(
+      `The file_path for Pi's ${toolName} must be a non-empty string.`,
+    )
+  if (path !== undefined && file_path !== undefined && path !== file_path)
+    throw failed(
+      `Provide either path or file_path, not two different values for Pi's ${toolName}.`,
+    )
+  const resolved = path ?? file_path
+  if (resolved === undefined)
+    throw failed(
+      `Missing required parameter: path (or file_path) for Pi's ${toolName}.`,
+    )
+  return { ...rest, path: resolved }
+}
+
+function decodedStrict<A>(
+  decode: (
+    input: Schema.Schema.Type<typeof Schema.Unknown>,
+  ) => Exit.Exit<A, Schema.SchemaError>,
+  params: Schema.Schema.Type<typeof Schema.Unknown>,
+  toolName: string,
+) {
+  const parsed = decode(params)
+  if (Exit.isSuccess(parsed)) return parsed.value
+  const detail = Cause.pretty(parsed.cause).trim()
+  throw failed(
+    detail.length > 0
+      ? `Invalid ${toolName} arguments: ${detail}`
+      : `Pi's ${toolName} was given arguments it cannot read.`,
+  )
+}
 
 function decoded<A>(
   decode: (
@@ -811,14 +861,35 @@ function decoded<A>(
   )
 }
 
-function withPlace<P extends { readonly properties: object }>(
+const stringProperty = { type: "string" }
+
+function withPlace<
+  P extends {
+    readonly properties: object
+    readonly required?: ReadonlyArray<string>
+  },
+>(
   parameters: P,
   hostingPlaces: ReadonlyArray<string> | undefined,
+  options?: { readonly filePathAlias?: boolean },
 ) {
+  const filePathAlias = options?.filePathAlias === true
+  const required = Array.isArray(parameters.required)
+    ? parameters.required.filter((key) => !(filePathAlias && key === "path"))
+    : undefined
   return {
     ...parameters,
+    ...(required === undefined ? {} : { required }),
     properties: {
       ...parameters.properties,
+      ...(filePathAlias
+        ? {
+            file_path: {
+              ...stringProperty,
+              description: "Alias for path.",
+            },
+          }
+        : {}),
       place: {
         ...PI_PLACE_PROPERTY,
         description: hostedPlaceDescription(
@@ -1066,13 +1137,20 @@ export function piPlaceToolsExtension(input: {
       description: read.description,
       promptSnippet: read.promptSnippet,
       promptGuidelines: read.promptGuidelines,
-      parameters: withPlace(read.parameters, input.hostingPlaces),
+      parameters: withPlace(read.parameters, input.hostingPlaces, {
+        filePathAlias: true,
+      }),
       outputSchema: read.outputSchema,
       constrainedSampling: read.constrainedSampling,
       execute: async (toolCallId, params, signal, onUpdate, context) => {
-        const { place: named, ...given } = decoded(
-          Schema.decodeUnknownOption(ReadInputSchema),
-          params,
+        const { place: named, ...given } = resolvePiPathAlias(
+          decodedStrict(
+            Schema.decodeUnknownExit(ReadInputSchema, {
+              onExcessProperty: "error",
+            }),
+            params,
+            read.name,
+          ),
           read.name,
         )
         const place = placeOf(input.places, named)
@@ -1132,7 +1210,9 @@ export function piPlaceToolsExtension(input: {
       description: edit.description,
       promptSnippet: edit.promptSnippet,
       promptGuidelines: edit.promptGuidelines,
-      parameters: withPlace(edit.parameters, input.hostingPlaces),
+      parameters: withPlace(edit.parameters, input.hostingPlaces, {
+        filePathAlias: true,
+      }),
       outputSchema: edit.outputSchema,
       constrainedSampling: edit.constrainedSampling,
       renderShell: edit.renderShell,
@@ -1153,9 +1233,12 @@ export function piPlaceToolsExtension(input: {
           place: named,
           path,
           edits,
-        } = decoded(
-          Schema.decodeUnknownOption(EditInputSchema),
-          params,
+        } = resolvePiPathAlias(
+          decodedStrict(
+            Schema.decodeUnknownExit(EditInputSchema),
+            params,
+            edit.name,
+          ),
           edit.name,
         )
         const place = placeOf(input.places, named)
@@ -1186,13 +1269,20 @@ export function piPlaceToolsExtension(input: {
       description: write.description,
       promptSnippet: write.promptSnippet,
       promptGuidelines: write.promptGuidelines,
-      parameters: withPlace(write.parameters, input.hostingPlaces),
+      parameters: withPlace(write.parameters, input.hostingPlaces, {
+        filePathAlias: true,
+      }),
       outputSchema: write.outputSchema,
       constrainedSampling: write.constrainedSampling,
       execute: async (toolCallId, params, signal, onUpdate, context) => {
-        const { place: named, ...given } = decoded(
-          Schema.decodeUnknownOption(WriteInputSchema),
-          params,
+        const { place: named, ...given } = resolvePiPathAlias(
+          decodedStrict(
+            Schema.decodeUnknownExit(WriteInputSchema, {
+              onExcessProperty: "error",
+            }),
+            params,
+            write.name,
+          ),
           write.name,
         )
         const place = placeOf(input.places, named)

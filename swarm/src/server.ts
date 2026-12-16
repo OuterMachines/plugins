@@ -4,6 +4,8 @@ import {
 } from "@outer/gate/contracts/classifier"
 import {
   HANDLE_ACTIVITY_MCP_METHOD,
+  HANDLE_FILES_MCP_METHOD,
+  HandleFileViewSchema,
   HANDLE_ATTACHED_MCP_METHOD,
   HANDLE_CLOSED_MCP_METHOD,
   HANDLE_CONTEXT_MCP_METHOD,
@@ -20,6 +22,8 @@ import {
   type HandleNotifyClearAsk,
 } from "@outer/gate/contracts/handles"
 import { PLUGIN_COMMAND_MCP_METHOD } from "@outer/gate/contracts/place-server"
+import { canonicalJsonBytes } from "@outer/utils/canonical-json"
+import * as Hex from "effect/encoding/Hex"
 import * as Crypto from "@outer/utils/crypto"
 import {
   Cause,
@@ -30,6 +34,7 @@ import {
   Fiber,
   Option,
   Queue,
+  Result,
   Schema,
   Stdio,
   Stream,
@@ -41,8 +46,14 @@ import {
   makeSwarmScorer,
   type SwarmHostBridge,
 } from "#swarm/scorer"
+import {
+  FeedFilesSchema,
+  fileQuery,
+  resolveFiles,
+  visibleFiles,
+} from "#swarm/files"
 import { parseSwarmSettingsFromEnv } from "#swarm/settings"
-import { openSwarmStore, type SwarmStore } from "#swarm/store"
+import { openSwarmStore, type SwarmStore, type PostRecord } from "#swarm/store"
 import {
   FEED_ATTACH_TOOL,
   FEED_CREATE_TOOL,
@@ -56,6 +67,7 @@ import {
   FeedCreateInputSchema,
   FeedDetachInputSchema,
   FeedEditInputSchema,
+  FeedListInputSchema,
   FeedPostInputSchema,
   FeedReadInputSchema,
   SWARM_SERVER_ID,
@@ -97,15 +109,41 @@ const listedTools = Schema.decodeUnknownSync(Schema.Json)(FEED_TOOLS)
 const messageOf = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause)
 
-const textResult = (text: string, meta?: JsonObject): JsonObject => ({
-  content: [{ type: "text", text }],
-  ...(meta === undefined ? {} : { _meta: meta }),
+const NotifyResultSchema = Schema.Struct({
+  delivered: Schema.optional(Schema.Boolean),
 })
+
+const feedResult = (data: JsonObject, meta?: JsonObject): JsonObject => {
+  const content = [{ type: "text", text: JSON.stringify(data) }]
+  return {
+    content,
+    structuredContent: { ...data, content },
+    ...(meta === undefined ? {} : { _meta: meta }),
+  }
+}
 
 const errorResult = (message: string): JsonObject => ({
   content: [{ type: "text", text: message }],
   isError: true,
 })
+
+const decodeToolArgs = <S extends Schema.Decoder<unknown>>(
+  toolName: string,
+  schema: S,
+  input: unknown,
+): Result.Result<S["Type"], string> => {
+  const decoded = Schema.decodeUnknownResult(schema)(input, { errors: "all" })
+  if (Result.isSuccess(decoded)) return Result.succeed(decoded.success)
+  const detail = decoded.failure.message
+    .replace(/\n\s*at /gu, " at ")
+    .replace(/\s*\n+\s*/gu, "; ")
+    .trim()
+  return Result.fail(
+    detail.length > 0
+      ? `Invalid ${toolName} arguments: ${detail}`
+      : `Invalid ${toolName} arguments.`,
+  )
+}
 
 const metaString = (
   meta: JsonObject | undefined,
@@ -276,6 +314,16 @@ export function runSwarmServer() {
       })
 
     const hostBridge: SwarmHostBridge = {
+      access: (taskId, identity, raw, saved) =>
+        Effect.gen(function* () {
+          if (!raw.length && !saved.length) return undefined
+          const result = yield* requestHost(HANDLE_FILES_MCP_METHOD, {
+            taskId,
+            ...identity,
+            ...fileQuery(raw, saved),
+          })
+          return yield* Schema.decodeUnknownEffect(HandleFileViewSchema)(result)
+        }).pipe(Effect.orElseSucceed(() => undefined)),
       classify: (input) => {
         const params: Types.Mutable<McpClassifyRequest> = {
           handleId: input.handleId,
@@ -301,11 +349,25 @@ export function runSwarmServer() {
           text: input.text,
         }
         if (input.fallback !== undefined) params.fallback = input.fallback
+        if (input.eventId !== undefined) params.eventId = input.eventId
+        if (input.grantRevision !== undefined)
+          params.grantRevision = input.grantRevision
         if (input.key !== undefined) params.key = input.key
         return requestHost(
           HANDLE_NOTIFY_MCP_METHOD,
           Schema.decodeUnknownSync(Schema.JsonObject)(params),
-        ).pipe(Effect.asVoid, Effect.ignore)
+        ).pipe(
+          Effect.map((response) =>
+            Option.match(
+              Schema.decodeUnknownOption(NotifyResultSchema)(response),
+              {
+                onNone: () => false,
+                onSome: (parsed) => parsed.delivered === true,
+              },
+            ),
+          ),
+          Effect.catchCause(() => Effect.succeed(false)),
+        )
       },
       clearNotify: (input) => {
         const params: Types.Mutable<HandleNotifyClearAsk> = {
@@ -326,6 +388,9 @@ export function runSwarmServer() {
       settings,
       scope,
     })
+
+    for (const post of store.pendingPosts())
+      yield* scorer.schedulePostScoring(post.feedId, post.postId, post.revision)
 
     const answerToolCall = (id: JsonRpcId, params: unknown) =>
       Effect.gen(function* () {
@@ -349,45 +414,89 @@ export function runSwarmServer() {
         const authorLabel = taskTitle ?? taskId
         const now = yield* Clock.currentTimeMillis
 
-        if (name === FEED_CREATE_TOOL) {
-          const decoded = Schema.decodeUnknownOption(FeedCreateInputSchema)(
-            args,
-          )
-          if (Option.isNone(decoded))
-            return send({
-              id,
-              result: errorResult("feed_create requires a non-empty label."),
-            })
-          const feedId = shortIdOf("feed", yield* crypto.randomUUIDv4)
-          const feed = store.createFeed({
-            feedId,
-            spaceId,
-            label: decoded.value.label.trim(),
-            topic: decoded.value.topic?.trim() ?? null,
-            mode: decoded.value.mode ?? settings.mode,
-            filtering: decoded.value.filtering ?? settings.filtering,
-            createdByTaskId: taskId,
-            createdAtMs: now,
-          })
-          store.upsertSubscriber({
-            feedId,
-            taskId,
-            role: "owner",
-            title: taskTitle,
-            goal: taskGoal,
-            attachedAtMs: now,
-          })
+        const operationUuid = yield* crypto.randomUUIDv4
+        const callId = metaString(meta, "outer/call") ?? operationUuid
+        const resourced = name === FEED_POST_TOOL || name === FEED_EDIT_TOOL
+        const raw =
+          resourced && args.files !== undefined
+            ? Option.getOrUndefined(
+                Schema.decodeUnknownOption(FeedFilesSchema)(args.files),
+              )
+            : []
+        if (!raw)
           return send({
             id,
-            result: textResult(
-              JSON.stringify({
+            result: errorResult(
+              "Use a canonical relative path or a Folder alias and path for each file.",
+            ),
+          })
+        const feeds =
+          name === FEED_LIST_TOOL
+            ? store.listFeedsForTask(taskId).map((feed) => feed.feedId)
+            : (name === FEED_READ_TOOL ||
+                  name === FEED_EDIT_TOOL ||
+                  (name === FEED_POST_TOOL && args.replyTo !== undefined)) &&
+                typeof args.feed === "string"
+              ? [args.feed]
+              : []
+        const saved = store.postFiles(feeds)
+        const access = yield* hostBridge.access(taskId, { callId }, raw, saved)
+        const files = resolveFiles(raw, access)
+        if (!files)
+          return send({
+            id,
+            result: errorResult(
+              "The Task cannot confirm access to one of the referenced files. Check its Folder alias and revision.",
+            ),
+          })
+        const requestDigest = Hex.encode(
+          yield* crypto.digest(
+            "SHA-256",
+            canonicalJsonBytes({
+              name,
+              args,
+              spaceId,
+              taskId,
+              grant: access?.revision ?? null,
+            }),
+          ),
+        )
+        const after: Array<Effect.Effect<void>> = []
+        const posted: Array<PostRecord> = []
+        const execute = (): JsonObject => {
+          if (name === FEED_CREATE_TOOL) {
+            const decoded = decodeToolArgs(name, FeedCreateInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const input = decoded.success
+            const feedId = shortIdOf("feed", operationUuid)
+            const feed = store.createFeed({
+              feedId,
+              spaceId,
+              label: input.label.trim(),
+              topic: input.topic?.trim() ?? null,
+              mode: input.mode ?? settings.mode,
+              filtering: input.filtering ?? settings.filtering,
+              createdByTaskId: taskId,
+              createdAtMs: now,
+            })
+            store.upsertSubscriber({
+              feedId,
+              taskId,
+              role: "owner",
+              title: taskTitle,
+              goal: taskGoal,
+              attachedAtMs: now,
+            })
+            store.markSubscriberUsedFeed(feed.feedId, taskId, now)
+            return feedResult(
+              {
                 feedId: feed.feedId,
                 label: feed.label,
                 topic: feed.topic,
                 mode: feed.mode,
                 filtering: feed.filtering,
                 inherit: "children",
-              }),
+              },
               {
                 [HANDLE_META]: {
                   id: feed.feedId,
@@ -397,81 +506,65 @@ export function runSwarmServer() {
                   inherit: "children",
                 },
               },
-            ),
-          })
-        }
-
-        if (name === FEED_POST_TOOL) {
-          const decoded = Schema.decodeUnknownOption(FeedPostInputSchema)(args)
-          if (Option.isNone(decoded))
-            return send({
-              id,
-              result: errorResult(
-                "feed_post requires feed and a non-empty body.",
-              ),
-            })
-          const feed = store.getFeed(decoded.value.feed)
-          if (feed === undefined || feed.closedAtMs !== null)
-            return send({
-              id,
-              result: errorResult(
-                `Feed ${decoded.value.feed} does not exist or is closed.`,
-              ),
-            })
-          if (decoded.value.replyTo !== undefined) {
-            const parent = store.getPost(decoded.value.replyTo)
-            if (parent === undefined || parent.feedId !== feed.feedId)
-              return send({
-                id,
-                result: errorResult(
-                  `Post ${decoded.value.replyTo} was not found in feed ${feed.feedId}.`,
-                ),
-              })
+            )
           }
-          const existingSub = store.getSubscriber(feed.feedId, taskId)
-          const needsAttach =
-            existingSub === undefined || existingSub.detachedAtMs !== null
-          if (needsAttach)
-            store.upsertSubscriber({
+
+          if (name === FEED_POST_TOOL) {
+            const decoded = decodeToolArgs(name, FeedPostInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const input = decoded.success
+            const feed = store.getFeed(input.feed)
+            if (feed === undefined || feed.closedAtMs !== null)
+              return errorResult(
+                `Feed ${input.feed} does not exist or is closed.`,
+              )
+            if (input.replyTo !== undefined) {
+              const parent = store.getPost(input.replyTo)
+              if (
+                parent === undefined ||
+                parent.feedId !== feed.feedId ||
+                !visibleFiles(parent.files, access)
+              )
+                return errorResult(
+                  `Post ${input.replyTo} was not found in feed ${feed.feedId}.`,
+                )
+            }
+            const existingSub = store.getSubscriber(feed.feedId, taskId)
+            const needsAttach =
+              existingSub === undefined || existingSub.detachedAtMs !== null
+            if (needsAttach)
+              store.upsertSubscriber({
+                feedId: feed.feedId,
+                taskId,
+                role: "member",
+                title: taskTitle,
+                goal: taskGoal,
+                attachedAtMs: now,
+              })
+            store.markSubscriberUsedFeed(feed.feedId, taskId, now)
+            const postId = shortIdOf("post", operationUuid)
+            const mentions = extractMentions(input.body, input.mentions)
+            const post = store.insertPost({
+              postId,
               feedId: feed.feedId,
-              taskId,
-              role: "member",
-              title: taskTitle,
-              goal: taskGoal,
-              attachedAtMs: now,
+              authorTaskId: taskId,
+              authorLabel,
+              parentPostId: input.replyTo ?? null,
+              kind: input.kind ?? "update",
+              body: input.body,
+              tags: input.tags ?? [],
+              files,
+              mentions,
+              createdAtMs: now,
             })
-          const postId = shortIdOf("post", yield* crypto.randomUUIDv4)
-          const mentions = extractMentions(
-            decoded.value.body,
-            decoded.value.mentions,
-          )
-          const post = store.insertPost({
-            postId,
-            feedId: feed.feedId,
-            authorTaskId: taskId,
-            authorLabel,
-            parentPostId: decoded.value.replyTo ?? null,
-            kind: decoded.value.kind ?? "update",
-            body: decoded.value.body,
-            tags: decoded.value.tags ?? [],
-            files: decoded.value.files ?? [],
-            mentions,
-            createdAtMs: now,
-          })
-          yield* scorer.schedulePostScoring(
-            feed.feedId,
-            post.postId,
-            post.revision,
-          )
-          return send({
-            id,
-            result: textResult(
-              JSON.stringify({
+            posted.push(post)
+            return feedResult(
+              {
                 postId: post.postId,
                 feedId: feed.feedId,
                 revision: post.revision,
                 mentions: post.mentions,
-              }),
+              },
               needsAttach
                 ? {
                     [HANDLE_META]: {
@@ -483,159 +576,181 @@ export function runSwarmServer() {
                     },
                   }
                 : undefined,
-            ),
-          })
-        }
+            )
+          }
 
-        if (name === FEED_EDIT_TOOL) {
-          const decoded = Schema.decodeUnknownOption(FeedEditInputSchema)(args)
-          if (Option.isNone(decoded))
-            return send({
-              id,
-              result: errorResult("feed_edit requires feed, postId, and body."),
-            })
-          const existing = store.getPost(decoded.value.postId)
-          if (existing === undefined || existing.feedId !== decoded.value.feed)
-            return send({
-              id,
-              result: errorResult(
-                `Post ${decoded.value.postId} was not found in feed ${decoded.value.feed}.`,
-              ),
-            })
-          const feed = store.getFeed(existing.feedId)
-          if (feed === undefined || feed.closedAtMs !== null)
-            return send({
-              id,
-              result: errorResult(
-                `Feed ${decoded.value.feed} does not exist or is closed.`,
-              ),
-            })
-          if (existing.authorTaskId !== taskId)
-            return send({
-              id,
-              result: errorResult(
+          if (name === FEED_EDIT_TOOL) {
+            const decoded = decodeToolArgs(name, FeedEditInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const input = decoded.success
+            const existing = store.getPost(input.postId)
+            if (existing && !visibleFiles(existing.files, access))
+              return errorResult("The post is not available to this Task.")
+            if (existing === undefined || existing.feedId !== input.feed)
+              return errorResult(
+                `Post ${input.postId} was not found in feed ${input.feed}.`,
+              )
+            const feed = store.getFeed(existing.feedId)
+            if (feed === undefined || feed.closedAtMs !== null)
+              return errorResult(
+                `Feed ${input.feed} does not exist or is closed.`,
+              )
+            if (existing.authorTaskId !== taskId)
+              return errorResult(
                 "Only the Task that created a post may edit it.",
-              ),
+              )
+            const mentions = extractMentions(input.body, input.mentions)
+            const updated = store.editPost({
+              postId: existing.postId,
+              body: input.body,
+              tags: input.tags,
+              files: input.files === undefined ? undefined : files,
+              mentions,
+              updatedAtMs: now,
             })
-          const mentions = extractMentions(
-            decoded.value.body,
-            decoded.value.mentions,
-          )
-          const updated = store.editPost({
-            postId: existing.postId,
-            body: decoded.value.body,
-            tags: decoded.value.tags,
-            files: decoded.value.files,
-            mentions,
-            updatedAtMs: now,
-          })
-          if (updated === undefined)
-            return send({
-              id,
-              result: errorResult("Post could not be updated."),
+            if (updated === undefined)
+              return errorResult("Post could not be updated.")
+            posted.push(updated)
+            return feedResult({
+              postId: updated.postId,
+              feedId: updated.feedId,
+              revision: updated.revision,
             })
-          yield* scorer.schedulePostScoring(
-            updated.feedId,
-            updated.postId,
-            updated.revision,
-          )
-          return send({
-            id,
-            result: textResult(
-              JSON.stringify({
-                postId: updated.postId,
-                feedId: updated.feedId,
-                revision: updated.revision,
-              }),
-            ),
-          })
-        }
+          }
 
-        if (name === FEED_READ_TOOL) {
-          const decoded = Schema.decodeUnknownOption(FeedReadInputSchema)(args)
-          if (Option.isNone(decoded))
-            return send({
-              id,
-              result: errorResult("feed_read requires feed."),
+          if (name === FEED_READ_TOOL) {
+            const decoded = decodeToolArgs(name, FeedReadInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const input = decoded.success
+            if (
+              input.afterPostId !== undefined &&
+              input.beforePostId !== undefined
+            )
+              return errorResult(
+                "feed_read accepts at most one of afterPostId or beforePostId.",
+              )
+            const hasCursor =
+              input.afterPostId !== undefined ||
+              input.beforePostId !== undefined
+            const hasFilter =
+              input.kind !== undefined ||
+              input.tag !== undefined ||
+              input.author !== undefined ||
+              input.replyTo !== undefined ||
+              input.query !== undefined
+            const view =
+              input.view ?? (hasCursor || hasFilter ? "all" : "for_you")
+            if (hasCursor && view !== "all")
+              return errorResult(
+                'feed_read cursor pagination (afterPostId / beforePostId) requires view: "all".',
+              )
+            const feed = store.getFeed(input.feed)
+            if (feed === undefined)
+              return errorResult(`Feed ${input.feed} was not found.`)
+            const unreadOnly = input.unreadOnly ?? view === "for_you"
+            const limit = input.limit ?? 15
+            const readResult = store.readFeedPosts({
+              access,
+              feedId: feed.feedId,
+              taskId,
+              view,
+              unreadOnly,
+              limit,
+              afterPostId: input.afterPostId,
+              beforePostId: input.beforePostId,
+              kind: input.kind,
+              tag: input.tag,
+              author: input.author,
+              replyTo: input.replyTo,
+              query: input.query,
+              markReadAtMs: now,
             })
-          const feed = store.getFeed(decoded.value.feed)
-          if (feed === undefined)
-            return send({
-              id,
-              result: errorResult(`Feed ${decoded.value.feed} was not found.`),
-            })
-          const view = decoded.value.view ?? "for_you"
-          const unreadOnly = decoded.value.unreadOnly ?? view === "for_you"
-          const limit = decoded.value.limit ?? 15
-          const items = store.readFeedPosts({
-            feedId: feed.feedId,
-            taskId,
-            view,
-            unreadOnly,
-            limit,
-            markReadAtMs: now,
-          })
-          yield* scorer.refreshTrailerAfterRead(feed, taskId)
-          return send({
-            id,
-            result: textResult(
-              JSON.stringify({
-                feedId: feed.feedId,
-                label: feed.label,
-                view,
-                count: items.length,
-                posts: items.map((entry) => ({
+            if (!readResult.ok) return errorResult(readResult.error)
+            store.markSubscriberUsedFeed(feed.feedId, taskId, now)
+            after.push(scorer.refreshTrailerAfterRead(feed, taskId))
+            const emptyReason = (() => {
+              if (
+                view !== "for_you" ||
+                readResult.posts.length > 0 ||
+                readResult.boardPostCount === 0
+              )
+                return undefined
+              if (hasFilter)
+                return `No matching unread relevant posts for this Task in view: "for_you" (board has ${readResult.boardPostCount} total ${readResult.boardPostCount === 1 ? "post" : "posts"}). Pass view: "all" (or omit view when filtering) to search the full board.`
+              const parts: Array<string> = []
+              if (readResult.alreadyReadCount > 0)
+                parts.push(`${readResult.alreadyReadCount} already read`)
+              if (readResult.filteredOutCount > 0)
+                parts.push(
+                  `${readResult.filteredOutCount} filtered out by relevance`,
+                )
+              if (readResult.ownPostCount > 0)
+                parts.push(`${readResult.ownPostCount} your own`)
+              const breakdown = parts.length > 0 ? ` (${parts.join(", ")})` : ""
+              return `No unread relevant posts for this Task, but the board has ${readResult.boardPostCount} ${readResult.boardPostCount === 1 ? "post" : "posts"}${breakdown}. Call feed_read with view: "all" to browse the board, or filter with tag, kind, author, replyTo, or query (and maxBodyChars for compact scanning).`
+            })()
+            const maxBodyChars = input.maxBodyChars
+            return feedResult({
+              feedId: feed.feedId,
+              label: feed.label,
+              view,
+              count: readResult.posts.length,
+              totalCount: readResult.totalCount,
+              boardPostCount: readResult.boardPostCount,
+              ...(emptyReason === undefined ? {} : { emptyReason }),
+              hasMore: readResult.hasMore,
+              nextAfterPostId: readResult.nextAfterPostId,
+              nextBeforePostId: readResult.nextBeforePostId,
+              posts: readResult.posts.map((entry) => {
+                const truncated =
+                  maxBodyChars !== undefined &&
+                  entry.post.body.length > maxBodyChars
+                const body = truncated
+                  ? `${entry.post.body.slice(0, Math.max(1, maxBodyChars - 1)).trimEnd()}…`
+                  : entry.post.body
+                return {
                   postId: entry.post.postId,
                   author: entry.post.authorLabel,
                   authorTaskId: entry.post.authorTaskId,
                   kind: entry.post.kind,
                   revision: entry.post.revision,
                   replyTo: entry.post.parentPostId,
-                  body: entry.post.body,
-                  files: entry.post.files,
+                  body,
+                  ...(truncated ? { bodyTruncated: true } : {}),
+                  ...visibleFiles(entry.post.files, access),
                   tags: entry.post.tags,
                   score: entry.score,
                   urgent: entry.urgent,
                   reason: entry.reason,
-                })),
+                }
               }),
-            ),
-          })
-        }
+            })
+          }
 
-        if (name === FEED_ATTACH_TOOL) {
-          const decoded = Schema.decodeUnknownOption(FeedAttachInputSchema)(
-            args,
-          )
-          if (Option.isNone(decoded))
-            return send({
-              id,
-              result: errorResult("feed_attach requires feed."),
+          if (name === FEED_ATTACH_TOOL) {
+            const decoded = decodeToolArgs(name, FeedAttachInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const input = decoded.success
+            const feed = store.getFeed(input.feed)
+            if (feed === undefined || feed.closedAtMs !== null)
+              return errorResult(
+                `Feed ${input.feed} does not exist or is closed.`,
+              )
+            store.upsertSubscriber({
+              feedId: feed.feedId,
+              taskId,
+              role: "member",
+              title: taskTitle,
+              goal: taskGoal,
+              attachedAtMs: now,
             })
-          const feed = store.getFeed(decoded.value.feed)
-          if (feed === undefined || feed.closedAtMs !== null)
-            return send({
-              id,
-              result: errorResult(
-                `Feed ${decoded.value.feed} does not exist or is closed.`,
-              ),
-            })
-          store.upsertSubscriber({
-            feedId: feed.feedId,
-            taskId,
-            role: "member",
-            title: taskTitle,
-            goal: taskGoal,
-            attachedAtMs: now,
-          })
-          return send({
-            id,
-            result: textResult(
-              JSON.stringify({
+            store.markSubscriberUsedFeed(feed.feedId, taskId, now)
+            return feedResult(
+              {
                 feedId: feed.feedId,
                 label: feed.label,
                 attached: true,
-              }),
+              },
               {
                 [HANDLE_META]: {
                   id: feed.feedId,
@@ -645,71 +760,90 @@ export function runSwarmServer() {
                   inherit: "children",
                 },
               },
-            ),
-          })
-        }
+            )
+          }
 
-        if (name === FEED_DETACH_TOOL) {
-          const decoded = Schema.decodeUnknownOption(FeedDetachInputSchema)(
-            args,
-          )
-          if (Option.isNone(decoded))
-            return send({
-              id,
-              result: errorResult("feed_detach requires feed."),
-            })
-          store.detachSubscriber(decoded.value.feed, taskId, now)
-          yield* scorer.clearCatchup(decoded.value.feed, taskId)
-          yield* hostBridge.clearNotify({
-            handleId: decoded.value.feed,
-            taskId,
-          })
-          return send({
-            id,
-            result: textResult(
-              JSON.stringify({
-                feedId: decoded.value.feed,
-                detached: true,
+          if (name === FEED_DETACH_TOOL) {
+            const decoded = decodeToolArgs(name, FeedDetachInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const input = decoded.success
+            const existingSub = store.getSubscriber(input.feed, taskId)
+            store.detachSubscriber(input.feed, taskId, now)
+            after.push(scorer.clearCatchup(input.feed, taskId))
+            after.push(
+              hostBridge.clearNotify({ handleId: input.feed, taskId }),
+              scorer.notifyPeersSettled({
+                feedId: input.feed,
+                detachedSubscriber: existingSub,
+                detachedAtMs: now,
               }),
+            )
+            return feedResult(
+              {
+                feedId: input.feed,
+                detached: true,
+              },
               {
                 [HANDLE_META]: {
-                  id: decoded.value.feed,
+                  id: input.feed,
                   kind: "feed",
                   action: "detach",
                 },
               },
-            ),
-          })
-        }
+            )
+          }
 
-        if (name === FEED_LIST_TOOL) {
-          const feeds = store.listFeedsForTask(taskId)
+          if (name === FEED_LIST_TOOL) {
+            const decoded = decodeToolArgs(name, FeedListInputSchema, args)
+            if (Result.isFailure(decoded)) return errorResult(decoded.failure)
+            const feeds = store.listFeedsForTask(taskId)
+            return feedResult({
+              feeds: feeds.map((feed) => {
+                const unread = store
+                  .unreadScoredFor(feed.feedId, taskId)
+                  .filter((item) => visibleFiles(item.post.files, access))
+                const stats = store.feedStats(feed.feedId, { access })
+                return {
+                  feedId: feed.feedId,
+                  label: feed.label,
+                  topic: feed.topic,
+                  mode: feed.mode,
+                  unreadCount: unread.length,
+                  activeSubscribers: stats?.activeSubscriberCount ?? 0,
+                  postCount: stats?.postCount ?? 0,
+                }
+              }),
+            })
+          }
+
+          return errorResult(`Unknown tool ${name}.`)
+        }
+        const outcome = store.perform({
+          callId,
+          taskId,
+          requestDigest,
+          run: () => {
+            const reply = execute()
+            return { reply, post: posted[0] }
+          },
+        })
+        if (!outcome)
           return send({
             id,
-            result: textResult(
-              JSON.stringify({
-                feeds: feeds.map((feed) => {
-                  const unread = store.unreadScoredFor(feed.feedId, taskId)
-                  const stats = store.feedStats(feed.feedId)
-                  return {
-                    feedId: feed.feedId,
-                    label: feed.label,
-                    topic: feed.topic,
-                    mode: feed.mode,
-                    unreadCount: unread.length,
-                    activeSubscribers: stats?.activeSubscriberCount ?? 0,
-                    postCount: stats?.postCount ?? 0,
-                  }
-                }),
-              }),
+            result: errorResult(
+              "This feed operation ID was already used for another request.",
             ),
           })
+        if (outcome.fresh) {
+          for (const post of posted)
+            yield* scorer.schedulePostScoring(
+              post.feedId,
+              post.postId,
+              post.revision,
+            )
+          for (const effect of after) yield* effect
         }
-
-        return send({
-          id,
-          result: errorResult(`Unknown tool ${name}.`),
-        })
+        return send({ id, result: outcome.reply })
       }).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
@@ -746,11 +880,11 @@ export function runSwarmServer() {
           const activity = Schema.decodeUnknownOption(
             HandleActivityNoticeSchema,
           )(message.params)
-          if (Option.isSome(activity) && activity.value.paths !== undefined)
+          if (Option.isSome(activity) && activity.value.files !== undefined)
             store.recordActiveFiles({
               feedId: activity.value.handleId,
               taskId: activity.value.taskId,
-              paths: activity.value.paths,
+              paths: activity.value.files,
             })
           return
         }
@@ -803,8 +937,17 @@ export function runSwarmServer() {
           )
           if (Option.isSome(ask)) {
             const now = yield* Clock.currentTimeMillis
+            const existingSub = store.getSubscriber(
+              ask.value.handleId,
+              ask.value.taskId,
+            )
             store.detachSubscriber(ask.value.handleId, ask.value.taskId, now)
             yield* scorer.clearCatchup(ask.value.handleId, ask.value.taskId)
+            yield* scorer.notifyPeersSettled({
+              feedId: ask.value.handleId,
+              detachedSubscriber: existingSub,
+              detachedAtMs: now,
+            })
           }
           send({ id, result: { ok: true } })
           return
@@ -829,6 +972,11 @@ export function runSwarmServer() {
             send({ id, result: {} })
             return
           }
+          store.markSubscriberStarted(
+            ask.value.handleId,
+            ask.value.taskId,
+            yield* Clock.currentTimeMillis,
+          )
           const fiber = yield* scorer
             .awaitCatchup(ask.value.handleId, ask.value.taskId)
             .pipe(

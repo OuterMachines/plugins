@@ -261,7 +261,7 @@ function citedSources(
 function priorResults(data: PluginDataCall, scope: Scope) {
   return history(
     data,
-    `SELECT t.task_id, (SELECT max(e.position) FROM entries e WHERE e.task_id = t.task_id), t.updated_at, t.outcome_kind || ': ' || substr(t.outcome_summary, 1, ${SOURCE_CHARACTERS}) FROM tasks t WHERE t.outcome_summary IS NOT NULL AND (${scope.shared ? "1" : `t.started_by = ${literal(scope.personId)} OR t.root_id IN (SELECT root_id FROM tasks WHERE started_by = ${literal(scope.personId)})`}) ORDER BY t.updated_at DESC LIMIT ${PRIOR_RESULTS}`,
+    `SELECT t.task_id, (SELECT max(e.position) FROM entries e WHERE e.task_id = t.task_id AND e.kind <> 'turn'), t.updated_at, t.outcome_kind || ': ' || substr(t.outcome_summary, 1, ${SOURCE_CHARACTERS}) FROM tasks t WHERE t.outcome_summary IS NOT NULL AND (${scope.shared ? "1" : `t.started_by = ${literal(scope.personId)} OR t.root_id IN (SELECT root_id FROM tasks WHERE started_by = ${literal(scope.personId)})`}) ORDER BY t.updated_at DESC LIMIT ${PRIOR_RESULTS}`,
     ResultRowSchema,
   ).pipe(
     Effect.map(({ rows }) =>
@@ -633,12 +633,187 @@ async function call(name, input) {
     throw new Error('Memory ' + name + ' failed: ' + text.slice(0, 2000));
   return parsed('Memory ' + name + ' answer', text);
 }
-function plan(response) {
-  if (typeof response !== 'string') return response;
-  const start = response.indexOf('{');
-  const end = response.lastIndexOf('}');
-  return parsed('The memory plan from the model', start >= 0 && end > start ? response.slice(start, end + 1) : response);
+const ALLOWED_KINDS = new Set([
+  'profile',
+  'person',
+  'organization',
+  'place',
+  'preference',
+  'handbook',
+]);
+const NOTE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
+function plan(response) {
+  const value =
+    typeof response === 'string'
+      ? parsed(
+          'The memory plan from the model',
+          (() => {
+            const start = response.indexOf('{');
+            const end = response.lastIndexOf('}');
+            return start >= 0 && end > start ? response.slice(start, end + 1) : response;
+          })(),
+        )
+      : response;
+  if (!isPlainObject(value)) {
+    throw new Error('The memory plan from the model must be a JSON object.');
+  }
+  return {
+    ...value,
+    notes: value.notes === undefined ? [] : value.notes,
+    workflows: value.workflows === undefined ? [] : value.workflows,
+    consumed: value.consumed === undefined ? [] : value.consumed,
+  };
+}
+function validateStringList(list, label, errors) {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.length > 64) {
+    errors.push(label + ' must be an array of at most 64 strings.');
+    return;
+  }
+  for (let i = 0; i < list.length; i += 1) {
+    if (typeof list[i] !== 'string' || list[i].length > 200) {
+      errors.push(label + '[' + i + '] must be a string of at most 200 characters.');
+    }
+  }
+}
+function validatePlan(candidate, evidence) {
+  const errors = [];
+  const known = new Map();
+  for (const source of Array.isArray(evidence.sources) ? evidence.sources : []) {
+    if (source && typeof source.ref === 'string') {
+      known.set(source.ref, { taskId: source.taskId, kind: source.kind });
+    }
+  }
+  for (const prior of Array.isArray(evidence.priorResults) ? evidence.priorResults : []) {
+    if (prior && typeof prior.ref === 'string' && !known.has(prior.ref)) {
+      known.set(prior.ref, { taskId: prior.taskId, kind: prior.kind });
+    }
+  }
+  const knownNoteRefs = new Set(known.keys());
+  for (const existing of Array.isArray(evidence.notes) ? evidence.notes : []) {
+    for (const fact of Array.isArray(existing && existing.facts) ? existing.facts : []) {
+      for (const ref of Array.isArray(fact && fact.source && fact.source.refs) ? fact.source.refs : []) {
+        if (typeof ref === 'string' && ref.includes('@')) knownNoteRefs.add(ref);
+      }
+    }
+  }
+  if (!Array.isArray(candidate.notes)) {
+    errors.push('notes must be an array.');
+  } else {
+    for (let i = 0; i < candidate.notes.length; i += 1) {
+      const entry = candidate.notes[i];
+      if (!isPlainObject(entry) || !isPlainObject(entry.note)) {
+        errors.push('notes[' + i + '] must be an object with a note object and sources array.');
+        continue;
+      }
+      const note = entry.note;
+      if (typeof note.id !== 'string' || !NOTE_ID_PATTERN.test(note.id)) {
+        errors.push('notes[' + i + '].note.id must match /^[a-z0-9][a-z0-9._-]{0,63}$/.');
+      }
+      if (typeof note.kind !== 'string' || !ALLOWED_KINDS.has(note.kind)) {
+        errors.push(
+          'notes[' + i + '].note.kind must be one of "profile", "person", "organization", "place", "preference", or "handbook".',
+        );
+      }
+      if (typeof note.text !== 'string' || note.text.length < 1 || note.text.length > 8000) {
+        errors.push('notes[' + i + '].note.text must be a non-empty string of at most 8000 characters.');
+      }
+      validateStringList(note.aliases, 'notes[' + i + '].note.aliases', errors);
+      validateStringList(note.links, 'notes[' + i + '].note.links', errors);
+      if (
+        note.expiresAt !== undefined &&
+        note.expiresAt !== null &&
+        (typeof note.expiresAt !== 'string' || !Number.isFinite(Date.parse(note.expiresAt)))
+      ) {
+        errors.push('notes[' + i + '].note.expiresAt must be an ISO-8601 timestamp string, null, or omitted.');
+      }
+      if (!Array.isArray(entry.sources) || entry.sources.length < 1) {
+        errors.push('notes[' + i + '].sources must be a non-empty array of cited refs.');
+      } else {
+        for (let j = 0; j < entry.sources.length; j += 1) {
+          const ref = entry.sources[j];
+          if (typeof ref !== 'string' || !knownNoteRefs.has(ref)) {
+            errors.push(
+              'notes[' + i + '].sources[' + j + '] must cite a ref from evidence.sources or evidence.priorResults.',
+            );
+          }
+        }
+      }
+    }
+  }
+  if (!Array.isArray(candidate.workflows)) {
+    errors.push('workflows must be an array.');
+  } else {
+    for (let i = 0; i < candidate.workflows.length; i += 1) {
+      const workflow = candidate.workflows[i];
+      if (!isPlainObject(workflow)) {
+        errors.push('workflows[' + i + '] must be an object.');
+        continue;
+      }
+      if (typeof workflow.name !== 'string' || !NOTE_ID_PATTERN.test(workflow.name)) {
+        errors.push('workflows[' + i + '].name must match /^[a-z0-9][a-z0-9._-]{0,63}$/.');
+      }
+      if (typeof workflow.source !== 'string' || workflow.source.length > 32000) {
+        errors.push('workflows[' + i + '].source must be a string of at most 32000 characters.');
+      }
+      if (!Array.isArray(workflow.sources) || workflow.sources.length < 2) {
+        errors.push('workflows[' + i + '].sources must cite at least two refs from distinct non-turn Tasks.');
+      } else {
+        const tasks = new Set();
+        let allKnown = true;
+        for (let j = 0; j < workflow.sources.length; j += 1) {
+          const ref = workflow.sources[j];
+          const found = typeof ref === 'string' ? known.get(ref) : undefined;
+          if (!found) {
+            allKnown = false;
+            errors.push(
+              'workflows[' + i + '].sources[' + j + '] must cite a ref from evidence.sources or evidence.priorResults.',
+            );
+          } else if (found.kind !== 'turn') {
+            tasks.add(found.taskId);
+          }
+        }
+        if (allKnown && tasks.size < 2) {
+          errors.push('workflows[' + i + ']: A saved procedure must repeat in at least two Tasks.');
+        }
+      }
+    }
+  }
+  if (!Array.isArray(candidate.consumed)) {
+    errors.push('consumed must be an array.');
+  } else {
+    for (let i = 0; i < candidate.consumed.length; i += 1) {
+      const ref = candidate.consumed[i];
+      if (typeof ref !== 'string' || !known.has(ref)) {
+        errors.push('consumed[' + i + '] must cite a ref from evidence.sources or evidence.priorResults.');
+      }
+    }
+  }
+  if (errors.length > 0) {
+    throw new Error('The memory plan from the model failed validation: ' + errors.join(' '));
+  }
+  return candidate;
+}
+const MAINTENANCE_PROMPT = [
+  'Maintain this Space memory from the labelled data supplied in input.',
+  'Use only the supplied sources: the person\'s turns, the agents\' work and tool output, and Task results.',
+  'Keep a short profile, notes on people, organizations, places and preferences, and a handbook of past work including failures and better procedures.',
+  'Use sources for new notes. Compare new sources with the labelled priorResults to recognize procedures repeated on different days; cite their refs from either list.',
+  'Each note has id, kind, aliases, links, text and optional expiresAt. kind must be one of "profile", "person", "organization", "place", "preference", or "handbook".',
+  'Each note id and workflow name must match /^[a-z0-9][a-z0-9._-]{0,63}$/. Date temporary facts with an ISO-8601 expiresAt string; use null or omit expiresAt when a fact does not expire. Cite at least one ref (taskId@position) from sources or priorResults for every note. Never recreate a forgotten id.',
+  'Only add an item to workflows when a procedure repeated in at least two different Tasks, citing at least two non-turn refs from distinct taskIds (from sources or priorResults). Record single-Task procedures as handbook notes instead of workflows, or merge a repeated procedure into a similar supplied workflow using that existing name.',
+  'Saving a program never runs it or adds triggers. Return JSON with notes [{note:{id,kind,aliases,links,text,expiresAt?},sources:[ref]}], workflows [{name,source,sources:[ref]}] and consumed [ref].',
+  'Include every examined source in consumed, even if it produced no note.'
+].join('\n');
+const REPAIR_PROMPT = [
+  'Your previous Memory maintenance JSON plan was rejected.',
+  'Fix the plan using input.error, input.previousReply and input.evidence, and return only the corrected JSON object {notes, workflows, consumed}.',
+  'Ensure every note kind is one of "profile", "person", "organization", "place", "preference", or "handbook", every id/name matches /^[a-z0-9][a-z0-9._-]{0,63}$/, expiresAt is an ISO-8601 string or null/omitted, every cited ref exists in evidence.sources or evidence.priorResults, and every workflow cites at least two non-turn refs from distinct taskIds (otherwise omit the workflow and keep it as a handbook note).',
+  'Include every examined source from input.evidence.sources in consumed.'
+].join('\n');
 const MAX_BATCHES = 10;
 const saved = [];
 let lastFirstRef;
@@ -650,17 +825,25 @@ for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
   if (firstRef === lastFirstRef) break;
   lastFirstRef = firstRef;
   batches += 1;
-  const response = await llm([
-    'Maintain this Space memory from the labelled data supplied in input.',
-    'Use only the supplied sources: the person\'s turns, the agents\' work and tool output, and Task results.',
-    'Keep a short profile, notes on people, organizations, places and preferences, and a handbook of past work including failures and better procedures.',
-    'Use sources for new notes. Compare new sources with the labelled priorResults to recognize procedures repeated on different days; cite their refs from either list.',
-    'Each note has an id, kind, aliases, links and text; date temporary facts with expiresAt. Cite the ref (taskId@position) of a source for every note. Never recreate a forgotten id.',
-    'If a procedure repeated in two different Tasks, write its Code Mode workflow program, or merge it into a similar supplied workflow using that existing name.',
-    'Saving a program never runs it or adds triggers. Return JSON with notes [{note:{id,kind,aliases,links,text,expiresAt?},sources:[ref]}], workflows [{name,source,sources:[ref]}] and consumed [ref].',
-    'Include every examined source in consumed, even if it produced no note.'
-  ].join('\n'), { input: evidence });
-  const applied = await call('memory_maintenance_apply', plan(response));
+  let response = await llm(MAINTENANCE_PROMPT, { input: evidence });
+  let validated;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      validated = validatePlan(plan(response), evidence);
+      break;
+    } catch (error) {
+      if (attempt >= 1) throw error;
+      const message = String(error && error.message || error);
+      response = await llm(REPAIR_PROMPT, {
+        input: {
+          evidence,
+          previousReply: typeof response === 'string' ? response.slice(0, 12000) : response,
+          error: message,
+        },
+      });
+    }
+  }
+  const applied = await call('memory_maintenance_apply', validated);
   if (Array.isArray(applied.saved)) {
     for (const name of applied.saved) {
       if (!saved.includes(name)) saved.push(name);

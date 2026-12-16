@@ -12,6 +12,10 @@ import {
   TaskFileAnswerSchema,
 } from "@outer/gate/contracts/place-call"
 import {
+  PLACE_TASK_END_MCP_METHOD,
+  PlaceTaskEndSchema,
+} from "@outer/gate/contracts/place-server"
+import {
   Deferred,
   Effect,
   Fiber,
@@ -221,6 +225,31 @@ export function runBrowserServer(input: {
         }
         if (message.id === undefined) return
         const id = message.id
+        if (message.method === PLACE_TASK_END_MCP_METHOD) {
+          const end = Schema.decodeUnknownOption(PlaceTaskEndSchema)(
+            message.params,
+          )
+          if (Option.isNone(end)) {
+            send({
+              id,
+              error: {
+                code: -32602,
+                message: "A Task's ending names its task.",
+              },
+            })
+            return
+          }
+          const taskId = end.value.task
+          const ended = browsers.tabsOf(taskId).length
+          yield* browsers.closeTask(taskId).pipe(
+            Effect.match({
+              onSuccess: () => send({ id, result: { ended } }),
+              onFailure: (error) =>
+                send({ id, error: { code: -32603, message: error.message } }),
+            }),
+          )
+          return
+        }
         if (message.method === "tools/call") {
           const key = String(id)
           const fiber = yield* answerCall(id, message.params).pipe(

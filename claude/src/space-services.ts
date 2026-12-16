@@ -108,6 +108,9 @@ export function claude(settings?: ClaudeSettings) {
                   file_path: {
                     type: "string",
                   },
+                  path: {
+                    type: "string",
+                  },
                   offset: {
                     type: "integer",
                   },
@@ -132,7 +135,7 @@ export function claude(settings?: ClaudeSettings) {
                 openWorldHint: false,
               },
               reads: {
-                paths: ["file_path"],
+                paths: ["file_path", "path"],
               },
             },
             {
@@ -230,6 +233,9 @@ export function claude(settings?: ClaudeSettings) {
                   file_path: {
                     type: "string",
                   },
+                  path: {
+                    type: "string",
+                  },
                   content: {
                     type: "string",
                   },
@@ -248,7 +254,7 @@ export function claude(settings?: ClaudeSettings) {
                 openWorldHint: false,
               },
               edits: {
-                paths: ["file_path"],
+                paths: ["file_path", "path"],
               },
             },
             {
@@ -258,6 +264,9 @@ export function claude(settings?: ClaudeSettings) {
                 type: "object",
                 properties: {
                   file_path: {
+                    type: "string",
+                  },
+                  path: {
                     type: "string",
                   },
                   old_string: {
@@ -284,7 +293,7 @@ export function claude(settings?: ClaudeSettings) {
                 openWorldHint: false,
               },
               edits: {
-                paths: ["file_path"],
+                paths: ["file_path", "path"],
               },
             },
             {

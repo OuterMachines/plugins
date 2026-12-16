@@ -2,6 +2,7 @@ import { definePlugin, Provider } from "@outer/authoring/plugin"
 import {
   TRANSCRIPTION_SERVER_ID,
   transcribeAudioDescriptor,
+  transcribeFileDescriptor,
 } from "#transcription/tool"
 
 const transcriptionServer = { entry: "src/mcp-server.ts" } as const
@@ -10,7 +11,7 @@ export default definePlugin({
   id: "transcription",
   displayName: "Transcription",
   description:
-    "Transcribes audio files with the Space's dictation service, for Spaces whose dictation has one.",
+    "Transcribes recordings and committed audio files with the Space's selected transcription service.",
   image: "./assets/icon.svg",
   enabledByDefault: true,
   providers: [
@@ -32,7 +33,7 @@ export default definePlugin({
             "linux-arm64-glibc": transcriptionServer,
             "linux-x64-glibc": transcriptionServer,
           },
-          tools: [transcribeAudioDescriptor],
+          tools: [transcribeAudioDescriptor, transcribeFileDescriptor],
         },
       ],
     }),

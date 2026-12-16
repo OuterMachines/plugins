@@ -14,6 +14,7 @@ import {
   PluginDataResultSchema,
 } from "@outer/gate/contracts/plugin-data"
 import { PLUGIN_COMMAND_MCP_METHOD } from "@outer/gate/contracts/place-server"
+import { canonicalJson } from "@outer/utils/canonical-json"
 import * as Crypto from "@outer/utils/crypto"
 import {
   Cause,
@@ -32,6 +33,7 @@ import {
 import {
   addLinks,
   addReading,
+  type Answer,
   closedEntries,
   type Entry,
   type Goal,
@@ -46,6 +48,7 @@ import {
   readIndex,
   recentLinks,
   recentReadings,
+  recordGoalOperation,
   requireGoal,
   saveClosedGoal,
   saveOpenGoal,
@@ -147,8 +150,6 @@ const refuse = (message: string) => Effect.fail(new GoalRefusal({ message }))
 const hexOf = (bytes: Uint8Array) =>
   [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 
-type Answer = { readonly text: string; readonly meta?: object }
-
 const ownedOpen = (goal: Goal, taskId: string, verb: string) =>
   goal.state !== "open"
     ? refuse(`Goal ${goal.id} has ended (${goal.state}).`)
@@ -242,14 +243,14 @@ const recordingOf = (tool: string) => {
   return undefined
 }
 
-const notRecorded = (tool: string, cause: Error) => {
+const unconfirmed = (tool: string, cause: Error) => {
   const why = isCollision(cause)
     ? "the Space's goal notes kept changing on another computer while it was being saved"
     : cause.message.replace(/\.$/u, "")
   const recording = recordingOf(tool)
   return recording === undefined
     ? `The goals could not be read: ${why}. Try the call again.`
-    : `${recording} was not recorded: ${why}. Nothing was stored; try the call again.`
+    : `${recording} could not be confirmed: ${why}. Check the goal history before trying again.`
 }
 
 export function runGoalsServer() {
@@ -669,6 +670,17 @@ export function runGoalsServer() {
               isError: true,
             },
           })
+        const { name } = call.value
+        const args = call.value.arguments ?? {}
+        const operation =
+          recordingOf(name) === undefined
+            ? undefined
+            : {
+                key: (yield* sha(canonicalJson([taskId, callId]))).slice(
+                  "sha256:".length,
+                ),
+                digest: yield* sha(canonicalJson({ name, args })),
+              }
         const abort = new AbortController()
         const nowMs = yield* Clock.currentTimeMillis
         const snapshot = yield* handleState.load
@@ -677,16 +689,13 @@ export function runGoalsServer() {
           (tx) =>
             Effect.gen(function* () {
               yield* applyPending(tx, snapshot)
-              const answer = yield* runTool(
-                tx,
-                call.value.name,
-                call.value.arguments ?? {},
-                taskId,
-                nowMs,
-              )
+              const run = runTool(tx, name, args, taskId, nowMs)
+              const answer = yield* operation === undefined
+                ? run
+                : recordGoalOperation(tx, operation.key, operation.digest, run)
               return { answer, summary: yield* refreshView(tx, nowMs) }
             }),
-          collidedUnder(call.value.name),
+          collidedUnder(name),
         ).pipe(
           Effect.onInterrupt(() => Effect.sync(() => abort.abort())),
           Effect.result,
@@ -701,7 +710,7 @@ export function runGoalsServer() {
                   text:
                     done.failure instanceof GoalRefusal
                       ? done.failure.message
-                      : notRecorded(call.value.name, done.failure),
+                      : unconfirmed(name, done.failure),
                 },
               ],
               isError: true,

@@ -1,4 +1,5 @@
 import { pluginData, type PluginDataCall } from "@outer/authoring/plugin-data"
+import { HANDLE_META, HandleMetaSchema } from "@outer/gate/contracts/handles"
 import {
   Data,
   Effect,
@@ -106,7 +107,19 @@ const newestFirst = (months: ReadonlyArray<string>) =>
 const addMonth = (months: ReadonlyArray<string>, month: string) =>
   months.includes(month) ? months : [...months, month].sort()
 
+const AnswerSchema = Schema.Struct({
+  text: Schema.String,
+  meta: Schema.optionalKey(Schema.Struct({ [HANDLE_META]: HandleMetaSchema })),
+})
+export type Answer = Schema.Schema.Type<typeof AnswerSchema>
+
+const OperationSchema = Schema.Struct({
+  digest: Schema.String,
+  answer: AnswerSchema,
+})
+
 type StoredFile =
+  | Schema.Schema.Type<typeof OperationSchema>
   | Goal
   | Index
   | GoalsView
@@ -124,6 +137,28 @@ export type Tx = {
   ) => Effect.Effect<A | null, Error>
   readonly write: (path: string, value: StoredFile) => void
   readonly remove: (path: string) => void
+}
+
+export function recordGoalOperation(
+  tx: Tx,
+  key: string,
+  digest: string,
+  run: Effect.Effect<Answer, Error | GoalRefusal>,
+) {
+  return Effect.gen(function* () {
+    const path = `operations/${key}.json`
+    const prior = yield* tx.read(path, OperationSchema)
+    if (prior !== null) {
+      if (prior.digest !== digest)
+        return yield* new GoalRefusal({
+          message: "This goal call already recorded a different request.",
+        })
+      return prior.answer
+    }
+    const answer = yield* run
+    tx.write(path, { digest, answer })
+    return answer
+  })
 }
 
 export const isCollision = (cause: unknown) =>

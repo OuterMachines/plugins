@@ -49,6 +49,7 @@ export default definePlugin({
           tools: [...GOAL_TOOLS],
           handles: {
             scope: "gateway",
+            routing: "origin",
             kind: GOAL_HANDLE_KIND,
             argument: "goal",
             list: GOAL_LIST_TOOL,

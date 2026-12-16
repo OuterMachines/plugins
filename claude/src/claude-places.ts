@@ -1664,21 +1664,207 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
       return shown
     })
 
+  type ClaudeFileToolName = Exclude<
+    ClaudeStandInName,
+    "Bash" | "TaskStop" | "Glob" | "Grep"
+  >
+
+  type ClaudeFieldType = "string" | "integer" | "boolean"
+
+  type ClaudeFileToolSpec = {
+    readonly pathField: "file_path" | "notebook_path"
+    readonly pathAlias?: "path"
+    readonly allowed: Readonly<Record<string, ClaudeFieldType>>
+    readonly required: ReadonlyArray<string>
+  }
+
+  const CLAUDE_FILE_TOOL_SPECS = {
+    Read: {
+      pathField: "file_path",
+      pathAlias: "path",
+      allowed: {
+        file_path: "string",
+        path: "string",
+        offset: "integer",
+        limit: "integer",
+        pages: "string",
+      },
+      required: [],
+    },
+    Write: {
+      pathField: "file_path",
+      pathAlias: "path",
+      allowed: {
+        file_path: "string",
+        path: "string",
+        content: "string",
+      },
+      required: ["content"],
+    },
+    Edit: {
+      pathField: "file_path",
+      pathAlias: "path",
+      allowed: {
+        file_path: "string",
+        path: "string",
+        old_string: "string",
+        new_string: "string",
+        replace_all: "boolean",
+      },
+      required: ["old_string", "new_string"],
+    },
+    NotebookEdit: {
+      pathField: "notebook_path",
+      allowed: {
+        notebook_path: "string",
+        cell_id: "string",
+        new_source: "string",
+        cell_type: "string",
+        edit_mode: "string",
+      },
+      required: ["new_source"],
+    },
+  } satisfies Record<ClaudeFileToolName, ClaudeFileToolSpec>
+
+  function matchesClaudeFieldType(
+    value: Schema.Json,
+    expected: ClaudeFieldType,
+  ) {
+    if (expected === "string") return typeof value === "string"
+    if (expected === "boolean") return typeof value === "boolean"
+    return typeof value === "number" && Number.isInteger(value)
+  }
+
+  function normalizeClaudeFileToolArgs(
+    cwd: string,
+    name: ClaudeFileToolName,
+    args: Readonly<Record<string, Schema.Json>>,
+  ):
+    | {
+        readonly ok: true
+        readonly givenPath: string
+        readonly resolvedPath: string
+        readonly field: "file_path" | "notebook_path"
+        readonly forwardedArgs: Readonly<Record<string, Schema.Json>>
+      }
+    | { readonly ok: false; readonly message: string } {
+    const spec: ClaudeFileToolSpec = CLAUDE_FILE_TOOL_SPECS[name]
+    const unexpected = Object.keys(args).filter(
+      (key) => args[key] !== undefined && !(key in spec.allowed),
+    )
+    if (unexpected.length > 0)
+      return {
+        ok: false,
+        message: `<tool_use_error>Unexpected parameter(s) for ${name}: ${unexpected.join(", ")}.</tool_use_error>`,
+      }
+    const primary = args[spec.pathField]
+    const alias =
+      spec.pathAlias === undefined ? undefined : args[spec.pathAlias]
+    const decodedPrimary =
+      primary === undefined
+        ? Option.none()
+        : Schema.decodeUnknownOption(StringField)(primary)
+    if (primary !== undefined && Option.isNone(decodedPrimary))
+      return {
+        ok: false,
+        message: `<tool_use_error>The ${spec.pathField} must be a string.</tool_use_error>`,
+      }
+    const decodedAlias =
+      alias === undefined
+        ? Option.none()
+        : Schema.decodeUnknownOption(StringField)(alias)
+    if (
+      spec.pathAlias !== undefined &&
+      alias !== undefined &&
+      Option.isNone(decodedAlias)
+    )
+      return {
+        ok: false,
+        message: `<tool_use_error>The ${spec.pathAlias} must be a string.</tool_use_error>`,
+      }
+    if (
+      Option.isSome(decodedPrimary) &&
+      decodedPrimary.value.trim().length === 0
+    )
+      return {
+        ok: false,
+        message: `<tool_use_error>The ${spec.pathField} must be a non-empty string.</tool_use_error>`,
+      }
+    if (
+      spec.pathAlias !== undefined &&
+      Option.isSome(decodedAlias) &&
+      decodedAlias.value.trim().length === 0
+    )
+      return {
+        ok: false,
+        message: `<tool_use_error>The ${spec.pathAlias} must be a non-empty string.</tool_use_error>`,
+      }
+    if (Option.isNone(decodedPrimary) && Option.isNone(decodedAlias))
+      return {
+        ok: false,
+        message:
+          spec.pathAlias === undefined
+            ? `<tool_use_error>The ${spec.pathField} must be a string.</tool_use_error>`
+            : `<tool_use_error>Missing required parameter: ${spec.pathField} (or ${spec.pathAlias}).</tool_use_error>`,
+      }
+    if (
+      Option.isSome(decodedPrimary) &&
+      Option.isSome(decodedAlias) &&
+      absoluteIn(cwd, decodedPrimary.value) !==
+        absoluteIn(cwd, decodedAlias.value)
+    )
+      return {
+        ok: false,
+        message: `<tool_use_error>Provide either ${spec.pathField} or ${spec.pathAlias}, not two different values for ${spec.pathField} and ${spec.pathAlias}.</tool_use_error>`,
+      }
+    for (const field of spec.required) {
+      if (args[field] === undefined)
+        return {
+          ok: false,
+          message: `<tool_use_error>Missing required parameter: ${field}.</tool_use_error>`,
+        }
+    }
+    for (const [key, value] of Object.entries(args)) {
+      if (value === undefined) continue
+      const expected = spec.allowed[key]
+      if (expected !== undefined && !matchesClaudeFieldType(value, expected))
+        return {
+          ok: false,
+          message: `<tool_use_error>Invalid argument type: ${key} must be ${expected === "integer" ? "an integer" : `a ${expected}`}.</tool_use_error>`,
+        }
+    }
+    const givenPath = Option.isSome(decodedPrimary)
+      ? decodedPrimary.value
+      : Option.getOrThrow(decodedAlias)
+    const resolvedPath = absoluteIn(cwd, givenPath)
+    const sanitized = Object.fromEntries(
+      Object.entries(args).filter(
+        ([key, value]) =>
+          value !== undefined &&
+          (spec.pathAlias === undefined || key !== spec.pathAlias),
+      ),
+    )
+    return {
+      ok: true,
+      givenPath,
+      resolvedPath,
+      field: spec.pathField,
+      forwardedArgs: { ...sanitized, [spec.pathField]: resolvedPath },
+    }
+  }
+
   const fileTool = (
     place: Place,
     toolCallId: string,
-    name: Exclude<ClaudeStandInName, "Bash" | "TaskStop" | "Glob" | "Grep">,
+    name: ClaudeFileToolName,
     args: Readonly<Record<string, Schema.Json>>,
   ) =>
     Effect.gen(function* () {
-      const field = name === "NotebookEdit" ? "notebook_path" : "file_path"
-      const given = Schema.decodeUnknownOption(StringField)(args[field])
-      if (Option.isNone(given))
-        return textResult(
-          `<tool_use_error>The ${field} must be a string.</tool_use_error>`,
-          true,
-        )
-      const path = absoluteIn(place.cwd, given.value)
+      const normalized = normalizeClaudeFileToolArgs(place.cwd, name, args)
+      if (!normalized.ok) return textResult(normalized.message, true)
+      const field = normalized.field
+      const given = normalized.givenPath
+      const path = normalized.resolvedPath
       const readKey = `${place.placeId}\u0000${path}`
       if (name === "NotebookEdit" && !readPaths.has(readKey))
         return textResult(NOT_READ, true)
@@ -1696,7 +1882,12 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         staged !== undefined && insidePlaceFolder(place.folder, path)
           ? serveStaged(staged, place, callId, toolName, given, field, path)
           : serve(place, callId, toolName, { ...given, [field]: path }, judge)
-      const asked = yield* run(toolCallId, name, args, judged)
+      const asked = yield* run(
+        toolCallId,
+        name,
+        normalized.forwardedArgs,
+        judged,
+      )
       const answer =
         (name === "Edit" || name === "Write") &&
         asked.isError &&
@@ -1706,7 +1897,11 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
               "Read",
               { file_path: path },
               { permission: "read", path },
-            ).pipe(Effect.andThen(run(toolCallId, name, args, judged)))
+            ).pipe(
+              Effect.andThen(
+                run(toolCallId, name, normalized.forwardedArgs, judged),
+              ),
+            )
           : asked
       const absent = answer.isError
         ? yield* absentFolderAmong(
@@ -1726,7 +1921,7 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
         : undefined
       if (absent !== undefined)
         return textResult(
-          `<tool_use_error>${placeFolderAwaitsCheckoutMessage({ path: given.value, folderName: absent, place: place.placeId, written: name !== "Read" })}</tool_use_error>`,
+          `<tool_use_error>${placeFolderAwaitsCheckoutMessage({ path: given, folderName: absent, place: place.placeId, written: name !== "Read" })}</tool_use_error>`,
           true,
         )
       if (!answer.isError && (name === "Read" || name === "Write"))
@@ -1763,8 +1958,8 @@ export function makeClaudePlaces(input: ClaudePlacesInput) {
           content: [{ type: "image", data: Base64.encode(bytes), mimeType }],
         }
       }
-      if (name === "Write") return renderWrite(answer, given.value, place.cwd)
-      if (name === "Edit") return renderEdit(answer, given.value, place.cwd)
+      if (name === "Write") return renderWrite(answer, given, place.cwd)
+      if (name === "Edit") return renderEdit(answer, given, place.cwd)
       return renderNotebook(answer)
     })
 

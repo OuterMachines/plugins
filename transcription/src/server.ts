@@ -14,6 +14,7 @@ import {
   type TranscriptionHostCall,
   transcribeAudio,
   transcribeAudioDescriptor,
+  transcribeFileDescriptor,
 } from "#transcription/tool"
 
 const CALL_META_KEY = "outer/call"
@@ -45,6 +46,7 @@ type JsonObject = Schema.Schema.Type<typeof Schema.JsonObject>
 
 const listedTools = Schema.decodeUnknownSync(Schema.Json)([
   transcribeAudioDescriptor,
+  transcribeFileDescriptor,
 ])
 
 const messageOf = (cause: unknown) =>
@@ -106,7 +108,9 @@ export function runTranscriptionServer() {
             id,
             result: failedResult(
               name,
-              `This server has no tool named ${name}.`,
+              name === transcribeFileDescriptor.name
+                ? "A committed audio file needs an authorized transcription job."
+                : `This server has no tool named ${name}.`,
             ),
           })
         const callId = call.value._meta?.[CALL_META_KEY]

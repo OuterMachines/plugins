@@ -376,15 +376,30 @@ function claudeWorkspaceFailure(name: string, message: string, cwd?: string) {
         ? reason
         : `${reason} The current working directory is ${JSON.stringify(cwd)}.`,
     )
-  if (/ENOENT|no such file|file not found|file does not exist/iu.test(message))
+  const unwrapped = message
+    .trim()
+    .replace(/^<tool_use_error>\s*/iu, "")
+    .replace(/\s*<\/tool_use_error>$/iu, "")
+    .trim()
+  if (
+    unwrapped.length > 0 &&
+    (/^Tool \S+ input is invalid:/iu.test(unwrapped) ||
+      /input validation error|missing required|required parameter|parameter .* required|unexpected (?:parameter|field|property|key|argument)|unrecognized key|unrecognized_keys|additional propert|invalid (?:input|argument|arguments|parameter|parameters|type|edit_mode|cell_type)|expected .*(?:received|actual)|must be (?:a |an )?(?:string|number|integer|boolean|array|object)|invalid_type|too_small|too_big|provide either file_path or path|both file_path and path|awaits checkout|has no path here until checkout|more than Claude's file tools take|can only (?:read|write) inside its folder|keeps every command inside its sandbox|leads through a link out of this Task's folder/iu.test(
+        unwrapped,
+      ))
+  )
+    return refuse(unwrapped)
+  if (
+    /ENOENT|no such file|file not found|file does not exist/iu.test(unwrapped)
+  )
     return refuse(
       "Workspace file not found. Check the path and the selected Place.",
     )
-  if (/permission|denied|forbidden|not allowed|read.only/iu.test(message))
+  if (/permission|denied|forbidden|not allowed|read.only/iu.test(unwrapped))
     return refuse(
       "Workspace access denied. Check the Folder and Place permissions.",
     )
-  if (/not been read|must read/iu.test(message))
+  if (/not been read|must read/iu.test(unwrapped))
     return refuse("Read the current file before trying to edit it.")
   if (name === "Edit" || name === "NotebookEdit")
     return refuse("The edit failed. Check the current text before retrying.")

@@ -124,6 +124,9 @@ export function opencode(settings?: OpencodeSettings) {
                   path: {
                     type: "string",
                   },
+                  file_path: {
+                    type: "string",
+                  },
                   offset: {
                     type: "number",
                   },
@@ -145,7 +148,7 @@ export function opencode(settings?: OpencodeSettings) {
                 openWorldHint: false,
               },
               reads: {
-                paths: ["path"],
+                paths: ["filePath", "path", "file_path"],
               },
             },
             {
@@ -181,7 +184,7 @@ export function opencode(settings?: OpencodeSettings) {
                 openWorldHint: false,
               },
               reads: {
-                paths: ["path"],
+                paths: ["filePath", "path", "file_path"],
               },
             },
             {
@@ -223,7 +226,7 @@ export function opencode(settings?: OpencodeSettings) {
                 openWorldHint: false,
               },
               reads: {
-                paths: ["path"],
+                paths: ["filePath", "path", "file_path"],
               },
             },
             {
@@ -263,6 +266,9 @@ export function opencode(settings?: OpencodeSettings) {
                   path: {
                     type: "string",
                   },
+                  file_path: {
+                    type: "string",
+                  },
                   oldString: {
                     type: "string",
                   },
@@ -287,7 +293,7 @@ export function opencode(settings?: OpencodeSettings) {
                 openWorldHint: false,
               },
               edits: {
-                paths: ["filePath", "path"],
+                paths: ["filePath", "path", "file_path"],
               },
             },
             {
@@ -297,6 +303,9 @@ export function opencode(settings?: OpencodeSettings) {
                 type: "object",
                 properties: {
                   path: {
+                    type: "string",
+                  },
+                  file_path: {
                     type: "string",
                   },
                   content: {
@@ -317,7 +326,7 @@ export function opencode(settings?: OpencodeSettings) {
                 openWorldHint: false,
               },
               edits: {
-                paths: ["filePath", "path"],
+                paths: ["filePath", "path", "file_path"],
               },
             },
           ],

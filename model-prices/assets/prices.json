@@ -5553,6 +5553,7 @@
       "deepseek-v4-flash-0731": {"input":0.1115,"output":0.27875,"cacheRead":0.0223},
       "deepseek-v4.1-flash": {"input":0.223,"output":1.115,"cacheRead":0.01115},
       "deepseek-v4.1-flash-1017": {"input":0.3345,"output":1.338,"cacheRead":0.03345},
+      "deepseek-v4.1-flash-1214": {"input":0.32199,"output":1.28796,"cacheRead":0.032199},
       "glm-5.3": {"input":1.115,"output":3.345,"cacheRead":0.223},
       "glm-5.3-flash": {"input":0.1115,"output":0.446,"cacheRead":0.0223},
       "kimi-k2.6": {"input":0.669,"output":4.014,"cacheRead":0.16725},
@@ -7294,6 +7295,7 @@
       "crouton-alpha-free": {"input":0,"output":0,"cacheRead":0},
       "deepseek-v4-pro": {"input":0.66,"output":1.98,"cacheRead":0.022},
       "deepseek-v4.1-flash": {"input":0.15,"output":0.6,"cacheRead":0.003},
+      "deepseek-v4.1-flash-fast": {"input":0.3,"output":1.2,"cacheRead":0.006},
       "gemini-4-argon": {"input":4,"output":20,"cacheRead":0.2},
       "gemini-4-argon-contributor": {"input":4,"output":20,"cacheRead":0.2},
       "glm-5.2": {"input":1.4,"output":4.4,"cacheRead":0.26},
@@ -8699,6 +8701,8 @@
       "deepseek-ai/DeepSeek-V4-Flash-0731": {"input":0.03971,"output":0.07941}
     },
     "sakana": {
+      "fugu-max": {"input":1,"output":4.5,"cacheRead":0.1},
+      "fugu-max-v2.0": {"input":1,"output":4.5,"cacheRead":0.1},
       "fugu-ultra": {"input":5,"output":30,"cacheRead":0.5,"tiers":[{"inputTokensAbove":272000,"input":10,"output":45,"cacheRead":1}]},
       "fugu-ultra-20260615": {"input":5,"output":30,"cacheRead":0.5,"tiers":[{"inputTokensAbove":272000,"input":10,"output":45,"cacheRead":1}]},
       "sakana-namazu": {"input":0.95,"output":4,"cacheRead":0.15}

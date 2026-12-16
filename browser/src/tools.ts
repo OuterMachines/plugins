@@ -37,6 +37,11 @@ import {
 } from "#browser/tool-specs"
 import type { ManagedMcpServerTool } from "@outer/gate/contracts/mcp"
 import type { TypingPage } from "@outer/gate/contracts/passwords"
+import {
+  PLACE_HANDLE_META,
+  PLACE_LISTED_HANDLES_META,
+  type PlaceHandleMeta,
+} from "@outer/gate/contracts/place-server"
 import { Effect, Schema } from "effect"
 
 type BrowserToolContent =
@@ -73,7 +78,11 @@ type BrowserToolResult =
   | ReadonlyArray<BrowserToolContent>
   | {
       readonly content: ReadonlyArray<BrowserToolContent>
-      readonly structuredContent: BrowserSnapshotStructured
+      readonly structuredContent?: BrowserSnapshotStructured
+      readonly _meta?: {
+        readonly [PLACE_HANDLE_META]?: PlaceHandleMeta
+        readonly [PLACE_LISTED_HANDLES_META]?: readonly string[]
+      }
     }
 
 type BrowserToolAnswer = Effect.Effect<BrowserToolResult, BrowserToolError>
@@ -114,6 +123,10 @@ const text = (value: string): ReadonlyArray<BrowserToolContent> => [
   { type: "text", text: value },
 ]
 
+const listedTabs = (tabs: ReadonlyArray<BrowserTab>) => ({
+  [PLACE_LISTED_HANDLES_META]: tabs.map((tab) => tab.id),
+})
+
 const tabLine = (tab: BrowserTab) => `${tab.id}: ${tab.page.url()}`
 
 const tail = <A>(entries: ReadonlyArray<A>) => entries.slice(-DIAGNOSTIC_TAIL)
@@ -137,15 +150,20 @@ const describeTab = (
 ) =>
   Effect.gen(function* () {
     const dialog = dialogLine(tab)
-    if (dialog !== undefined)
-      return text(
-        [
-          `Tab: ${tab.id}`,
-          `URL: ${tab.page.url()}`,
-          `Open tabs:\n${browsers.tabsOf(tab.taskId).map(tabLine).join("\n")}`,
-          dialog,
-        ].join("\n\n"),
-      )
+    if (dialog !== undefined) {
+      const tabs = browsers.tabsOf(tab.taskId)
+      return {
+        _meta: listedTabs(tabs),
+        content: text(
+          [
+            `Tab: ${tab.id}`,
+            `URL: ${tab.page.url()}`,
+            `Open tabs:\n${tabs.map(tabLine).join("\n")}`,
+            dialog,
+          ].join("\n\n"),
+        ),
+      }
+    }
     const snapshot = yield* readSnapshot(tab.page)
     const tabs = browsers.tabsOf(tab.taskId)
     const consoleTail = tail(tab.console)
@@ -238,6 +256,7 @@ const describeTab = (
     return {
       content,
       structuredContent,
+      _meta: listedTabs(tabs),
     }
   })
 
@@ -330,7 +349,7 @@ const describeStatus = (
   Effect.gen(function* () {
     const tabs =
       tabId === undefined
-        ? browsers.tabsOf(call.taskId)
+        ? yield* browsers.list(call)
         : [yield* browsers.find(call, tabId)]
     if (tabs.length === 0)
       return text(
@@ -364,19 +383,32 @@ const describeStatus = (
         ].join("\n")
       }),
     )
-    return text(
-      [
-        `This Task's browser tabs (${tabs.length} of at most ${TASK_TAB_LIMIT}); the newest is used when a call names no tab:`,
-        ...lines,
-      ].join("\n"),
-    )
+    return {
+      _meta: listedTabs(tabs),
+      content: text(
+        [
+          `This Task's browser tabs (${tabs.length} of at most ${TASK_TAB_LIMIT}); the newest is used when a call names no tab:`,
+          ...lines,
+        ].join("\n"),
+      ),
+    }
   })
 
 export const browserTools: ReadonlyArray<BrowserTool> = [
   browserTool(browserToolSpecs.open, (browsers, call, args) =>
-    browsers
-      .open(call, args.url)
-      .pipe(Effect.flatMap((tab) => describeTab(browsers, tab, false))),
+    browsers.open(call, args.url).pipe(
+      Effect.flatMap((tab) =>
+        describeTab(browsers, tab, false).pipe(
+          Effect.map((view) => ({
+            ...view,
+            _meta: {
+              ...view._meta,
+              [PLACE_HANDLE_META]: { id: tab.id, action: "create" as const },
+            },
+          })),
+        ),
+      ),
+    ),
   ),
   browserTool(browserToolSpecs.navigate, (browsers, call, args) =>
     onPage(
@@ -652,8 +684,11 @@ export const browserTools: ReadonlyArray<BrowserTool> = [
     ),
   ),
   browserTool(browserToolSpecs.close, (browsers, call, args) =>
-    browsers
-      .closeTab(call, args.tabId)
-      .pipe(Effect.map((tabId) => text(`Closed ${tabId}.`))),
+    browsers.closeTab(call, args.tabId).pipe(
+      Effect.map((tabId) => ({
+        content: text(`Closed ${tabId}.`),
+        _meta: { [PLACE_HANDLE_META]: { id: tabId, action: "close" as const } },
+      })),
+    ),
   ),
 ]

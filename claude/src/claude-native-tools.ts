@@ -78,6 +78,7 @@ export const claudeCodeHarnessToolManifest = {
         type: "object",
         properties: {
           file_path: stringProperty,
+          path: stringProperty,
           offset: integerProperty,
           limit: integerProperty,
           pages: stringProperty,
@@ -86,7 +87,7 @@ export const claudeCodeHarnessToolManifest = {
         required: ["file_path"],
       },
       annotations: READ_ONLY_TOOL,
-      reads: { paths: ["file_path"] },
+      reads: { paths: ["file_path", "path"] },
     },
     {
       name: "Glob",
@@ -140,13 +141,14 @@ export const claudeCodeHarnessToolManifest = {
         type: "object",
         properties: {
           file_path: stringProperty,
+          path: stringProperty,
           content: stringProperty,
           place: placeProperty,
         },
         required: ["file_path", "content"],
       },
       annotations: FILE_REPLACE,
-      edits: { paths: ["file_path"] },
+      edits: { paths: ["file_path", "path"] },
     },
     {
       name: "Edit",
@@ -155,6 +157,7 @@ export const claudeCodeHarnessToolManifest = {
         type: "object",
         properties: {
           file_path: stringProperty,
+          path: stringProperty,
           old_string: stringProperty,
           new_string: stringProperty,
           replace_all: booleanProperty,
@@ -163,7 +166,7 @@ export const claudeCodeHarnessToolManifest = {
         required: ["file_path", "old_string", "new_string"],
       },
       annotations: FILE_EDIT,
-      edits: { paths: ["file_path"] },
+      edits: { paths: ["file_path", "path"] },
     },
     {
       name: "NotebookEdit",

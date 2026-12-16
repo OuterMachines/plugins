@@ -7,6 +7,23 @@ import {
   text,
 } from "drizzle-orm/sqlite-core"
 
+export const swarmOperations = sqliteTable(
+  "swarm_operations",
+  {
+    taskId: text("task_id").notNull(),
+    callId: text("call_id").notNull(),
+    requestDigest: text("request_digest").notNull(),
+    reply: text("reply").notNull(),
+    postId: text("post_id"),
+    postRevision: integer("post_revision"),
+    pending: integer("pending", { mode: "boolean" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.callId] }),
+    index("swarm_pending_idx").on(table.pending, table.postId),
+  ],
+)
+
 export const swarmFeeds = sqliteTable(
   "swarm_feeds",
   {
@@ -57,6 +74,8 @@ export const swarmSubscribers = sqliteTable(
     lastReadAtMs: integer("last_read_at_ms").notNull().default(0),
     attachedAtMs: integer("attached_at_ms").notNull(),
     detachedAtMs: integer("detached_at_ms"),
+    startedAtMs: integer("started_at_ms"),
+    usedFeedAtMs: integer("used_feed_at_ms"),
   },
   (table) => [
     primaryKey({ columns: [table.feedId, table.taskId] }),

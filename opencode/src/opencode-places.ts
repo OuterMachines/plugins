@@ -980,15 +980,188 @@ function escapeDepth(folderPath: string, path: string) {
   return -deepest
 }
 
+function pathAliasOf(
+  input: Readonly<Record<string, Json>>,
+): string | undefined {
+  return (
+    stringOf(input.path) ??
+    stringOf(input.filePath) ??
+    stringOf(input.file_path)
+  )
+}
+
+type OpenCodeToolSpec = {
+  readonly hasPath: boolean
+  readonly allowed: ReadonlySet<string>
+  readonly requiredStrings: ReadonlyArray<string>
+  readonly optionalStrings: ReadonlyArray<string>
+  readonly optionalNumbers: ReadonlyArray<string>
+  readonly optionalBooleans: ReadonlyArray<string>
+}
+
+const OPENCODE_FILE_TOOL_SPECS = {
+  read: {
+    hasPath: true,
+    allowed: new Set([
+      "path",
+      "filePath",
+      "file_path",
+      "offset",
+      "limit",
+      "place",
+    ]),
+    requiredStrings: [],
+    optionalStrings: ["place"],
+    optionalNumbers: ["offset", "limit"],
+    optionalBooleans: [],
+  },
+  write: {
+    hasPath: true,
+    allowed: new Set(["path", "filePath", "file_path", "content", "place"]),
+    requiredStrings: ["content"],
+    optionalStrings: ["place"],
+    optionalNumbers: [],
+    optionalBooleans: [],
+  },
+  edit: {
+    hasPath: true,
+    allowed: new Set([
+      "path",
+      "filePath",
+      "file_path",
+      "oldString",
+      "newString",
+      "replaceAll",
+      "place",
+    ]),
+    requiredStrings: ["oldString", "newString"],
+    optionalStrings: ["place"],
+    optionalNumbers: [],
+    optionalBooleans: ["replaceAll"],
+  },
+  patch: {
+    hasPath: false,
+    allowed: new Set(["patchText", "place"]),
+    requiredStrings: ["patchText"],
+    optionalStrings: ["place"],
+    optionalNumbers: [],
+    optionalBooleans: [],
+  },
+} as const satisfies Readonly<Record<string, OpenCodeToolSpec>>
+
+function openCodeToolSpec(tool: string): OpenCodeToolSpec | undefined {
+  switch (tool) {
+    case "read":
+      return OPENCODE_FILE_TOOL_SPECS.read
+    case "write":
+      return OPENCODE_FILE_TOOL_SPECS.write
+    case "edit":
+      return OPENCODE_FILE_TOOL_SPECS.edit
+    case "patch":
+      return OPENCODE_FILE_TOOL_SPECS.patch
+    default:
+      return undefined
+  }
+}
+
+function normalizeOpenCodeFileInput(
+  tool: string,
+  input: Readonly<Record<string, Json>>,
+  folderPath: string,
+):
+  | { readonly ok: true; readonly input: Readonly<Record<string, Json>> }
+  | { readonly ok: false; readonly error: string } {
+  const spec = openCodeToolSpec(tool)
+  if (spec === undefined) return { ok: true, input }
+  const unexpected = Object.keys(input).filter((key) => !spec.allowed.has(key))
+  if (unexpected.length > 0)
+    return {
+      ok: false,
+      error: `Unexpected parameter(s) for ${tool}: ${unexpected.join(", ")}.`,
+    }
+  for (const field of spec.requiredStrings) {
+    const value = input[field]
+    if (value === undefined)
+      return {
+        ok: false,
+        error: `Missing required parameter: ${field} for ${tool}.`,
+      }
+    if (typeof value !== "string")
+      return {
+        ok: false,
+        error: `Invalid argument type: ${field} must be a string for ${tool}.`,
+      }
+  }
+  for (const field of spec.optionalStrings) {
+    const value = input[field]
+    if (value !== undefined && typeof value !== "string")
+      return {
+        ok: false,
+        error: `Invalid argument type: ${field} must be a string for ${tool}.`,
+      }
+  }
+  for (const field of spec.optionalNumbers) {
+    const value = input[field]
+    if (
+      value !== undefined &&
+      (typeof value !== "number" || !Number.isFinite(value))
+    )
+      return {
+        ok: false,
+        error: `Invalid argument type: ${field} must be a number for ${tool}.`,
+      }
+  }
+  for (const field of spec.optionalBooleans) {
+    const value = input[field]
+    if (value !== undefined && typeof value !== "boolean")
+      return {
+        ok: false,
+        error: `Invalid argument type: ${field} must be a boolean for ${tool}.`,
+      }
+  }
+  if (!spec.hasPath) return { ok: true, input }
+  const candidates = [input.path, input.filePath, input.file_path].filter(
+    (candidate) => candidate !== undefined,
+  )
+  const nonString = candidates.find(
+    (candidate) =>
+      typeof candidate !== "string" || candidate.trim().length === 0,
+  )
+  if (nonString !== undefined)
+    return {
+      ok: false,
+      error: `Invalid path argument for ${tool}: expected a non-empty string.`,
+    }
+  const strings = candidates.filter(
+    (candidate): candidate is string => typeof candidate === "string",
+  )
+  const chosenPath = strings[0]
+  if (chosenPath === undefined)
+    return {
+      ok: false,
+      error: `Missing required parameter: path (or file_path) for ${tool}.`,
+    }
+  const resolved = strings.map((candidate) =>
+    openCodeResolvedIn(folderPath, candidate),
+  )
+  if (new Set(resolved).size > 1)
+    return {
+      ok: false,
+      error: `Provide either path or file_path, not two different values for ${tool}.`,
+    }
+  const { file_path: _fp, filePath: _fP, ...rest } = input
+  return { ok: true, input: { ...rest, path: chosenPath } }
+}
+
 function openCodePlaceJudge(
   tool: string,
   input: Readonly<Record<string, Json>>,
   folderPath: string,
 ): PlaceToolCallJudge | undefined {
   if (tool === "read" || tool === "glob" || tool === "grep")
-    return { permission: "read", path: stringOf(input.path) ?? "." }
+    return { permission: "read", path: pathAliasOf(input) ?? "." }
   if (tool === "edit" || tool === "write") {
-    const path = stringOf(input.path)
+    const path = pathAliasOf(input)
     return path === undefined ? undefined : { permission: "edit", path }
   }
   if (tool === "patch") {
@@ -1010,7 +1183,7 @@ function openCodePlaceJudge(
 
 function editedPaths(tool: string, input: Readonly<Record<string, Json>>) {
   if (tool === "edit" || tool === "write") {
-    const path = stringOf(input.path)
+    const path = pathAliasOf(input)
     return path === undefined ? [] : [{ path, removed: false }]
   }
   if (tool === "patch") return patchPaths(stringOf(input.patchText) ?? "")
@@ -1049,7 +1222,7 @@ function stagedPathsOf(
   const entries =
     tool === "patch"
       ? patchPaths(stringOf(input.patchText) ?? "")
-      : [{ path: stringOf(input.path) ?? "", removed: false }]
+      : [{ path: pathAliasOf(input) ?? "", removed: false }]
   if (entries.length === 0 || entries.some((entry) => entry.path === ""))
     return undefined
   const resolved = entries.map((entry) => ({
@@ -1078,7 +1251,7 @@ function stagedInputOf(
             : whole,
       ),
     }
-  const path = stringOf(input.path) ?? ""
+  const path = pathAliasOf(input) ?? ""
   return path.startsWith("/")
     ? { ...input, path: `${home}${openCodeResolvedIn(folderPath, path)}` }
     : input
@@ -1714,7 +1887,7 @@ export function makeOpenCodePlaces(input: {
     answer: OpenCodePlaceAnswer,
   ) =>
     Effect.gen(function* () {
-      const given = stringOf(request.input.path)
+      const given = pathAliasOf(request.input)
       if (!given || !("error" in answer)) return answer
       const path = given.startsWith("/") ? given : `${place.folder}/${given}`
       const folderName = placeFolderOfPath({
@@ -1751,39 +1924,54 @@ export function makeOpenCodePlaces(input: {
       if (input.staged !== undefined)
         yield* input.staged.warm.pipe(Effect.forkDetach)
       const place = yield* where(request.place, request.callId, request.tool)
+      const normalized = normalizeOpenCodeFileInput(
+        request.tool,
+        request.input,
+        place.folder,
+      )
+      if (!normalized.ok) return { error: normalized.error }
+      const normalizedRequest = { ...request, input: normalized.input }
       if (request.tool === "glob" || request.tool === "grep")
-        return yield* search(place, request)
+        return yield* search(place, normalizedRequest)
       const staged = input.staged
       const paths =
         staged === undefined
           ? undefined
-          : stagedPathsOf(request.tool, request.input, place.folder)
+          : stagedPathsOf(
+              normalizedRequest.tool,
+              normalizedRequest.input,
+              place.folder,
+            )
       if (staged !== undefined && paths !== undefined)
         return yield* explained(
           place,
-          request,
+          normalizedRequest,
           yield* locked(
-            request.place,
+            normalizedRequest.place,
             paths,
-            stagedRun(staged, place, request, paths),
+            stagedRun(staged, place, normalizedRequest, paths),
           ),
         )
       const answered = yield* serverCall(
-        request.place,
-        request.callId,
-        request.tool,
-        request.tool,
+        normalizedRequest.place,
+        normalizedRequest.callId,
+        normalizedRequest.tool,
+        normalizedRequest.tool,
         {
-          input: request.input,
+          input: normalizedRequest.input,
           folder: place.folder,
           environment: place.environment,
         },
-        openCodePlaceJudge(request.tool, request.input, place.folder),
-        request.signal,
+        openCodePlaceJudge(
+          normalizedRequest.tool,
+          normalizedRequest.input,
+          place.folder,
+        ),
+        normalizedRequest.signal,
       )
       if (answered.result === undefined) {
         const errorType = stringOf(answered.errorType)
-        return yield* explained(place, request, {
+        return yield* explained(place, normalizedRequest, {
           error:
             stringOf(answered.error) ??
             `OpenCode's ${request.tool} gave no result in ${request.place}.`,
@@ -1791,13 +1979,15 @@ export function makeOpenCodePlaces(input: {
         })
       }
       yield* writeThrough(
-        request.place,
-        request.callId,
-        request.tool,
+        normalizedRequest.place,
+        normalizedRequest.callId,
+        normalizedRequest.tool,
         place.folder,
-        editedPaths(request.tool, request.input),
+        editedPaths(normalizedRequest.tool, normalizedRequest.input),
       )
-      return yield* explained(place, request, { result: answered.result })
+      return yield* explained(place, normalizedRequest, {
+        result: answered.result,
+      })
     }).pipe(
       Effect.catch((refusal) => Effect.succeed({ error: refusal.message })),
       Effect.provide(NodeFileSystem.layer),

@@ -138,7 +138,7 @@
         "match": {
           "messageIncludes": [
             "status: failed",
-            "run_refused: Unsupported run() options. Use place, inputs, outputs, sandbox, detached, stdin, tty, require, prefer or resources. A command cannot disable Place restrictions.",
+            "run_refused: Unsupported run() option: dangerouslyDisableSandbox. Use place, inputs, outputs, sandbox, detached, stdin, tty, timeoutMs, require, prefer or resources. A command cannot disable Place restrictions.",
             "Unconfirmed effects\nNone recorded.",
             "Completed effects\nNone recorded."
           ]

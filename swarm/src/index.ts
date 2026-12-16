@@ -114,6 +114,7 @@ export default definePlugin({
           tools: [...FEED_TOOLS],
           handles: {
             scope: "gateway",
+            routing: "origin",
             kind: "feed",
             argument: "feed",
             list: FEED_LIST_TOOL,

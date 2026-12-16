@@ -18,6 +18,13 @@ import {
   type Scope,
 } from "effect"
 import * as Semaphore from "effect/Semaphore"
+import {
+  type FeedFile,
+  type FeedFilesSchema,
+  type FileView,
+  fileKey,
+  visibleFiles,
+} from "#swarm/files"
 import type { ResolvedSwarmSettings, SwarmFiltering } from "#swarm/settings"
 import type {
   FeedRecord,
@@ -37,6 +44,12 @@ const MENTION_PATTERN = /(?:^|[^\w.])@([a-zA-Z0-9][a-zA-Z0-9._:/-]{0,63})/gu
 const decodeClassifyResult = Schema.decodeUnknownOption(McpClassifyResultSchema)
 
 export type SwarmHostBridge = {
+  readonly access: (
+    taskId: string,
+    identity: { readonly callId: string } | { readonly handleId: string },
+    raw: typeof FeedFilesSchema.Type,
+    saved: readonly FeedFile[],
+  ) => Effect.Effect<FileView>
   readonly classify: (input: {
     readonly handleId: string
     readonly rubric: string
@@ -52,10 +65,12 @@ export type SwarmHostBridge = {
     readonly handleId: string
     readonly taskId: string
     readonly mode: HandleNotifyMode
+    readonly eventId?: string
+    readonly grantRevision?: string | undefined
     readonly fallback?: HandleNotifyFallback | undefined
     readonly key?: string | undefined
     readonly text: string
-  }) => Effect.Effect<void>
+  }) => Effect.Effect<boolean>
   readonly clearNotify: (input: {
     readonly handleId: string
     readonly taskId: string
@@ -130,7 +145,6 @@ function postSubjectText(post: PostRecord): string {
   const parts = [
     `[${post.kind}] ${post.authorLabel}:`,
     post.body,
-    ...(post.files.length === 0 ? [] : [`Files: ${post.files.join(", ")}`]),
     ...(post.tags.length === 0 ? [] : [`Tags: ${post.tags.join(", ")}`]),
   ]
   return parts.join("\n")
@@ -140,9 +154,6 @@ function subscriberCandidateText(subscriber: SubscriberRecord): string {
   const parts = [
     ...(subscriber.title === null ? [] : [`Title: ${subscriber.title}`]),
     ...(subscriber.goal === null ? [] : [`Goal: ${subscriber.goal}`]),
-    ...(subscriber.activeFiles.length === 0
-      ? []
-      : [`Active files: ${subscriber.activeFiles.join(", ")}`]),
   ]
   return parts.length === 0 ? `Task ${subscriber.taskId}` : parts.join("\n")
 }
@@ -173,25 +184,12 @@ function fallbackLexicalRelevance(
   }
 }
 
-function fileOverlap(
-  postFiles: ReadonlyArray<string>,
-  activeFiles: ReadonlyArray<string>,
-): boolean {
-  if (postFiles.length === 0 || activeFiles.length === 0) return false
-  const activeLower = activeFiles.map((file) => file.toLowerCase())
-  for (const postFile of postFiles) {
-    const needle = postFile.toLowerCase()
-    if (
-      activeLower.some(
-        (active) =>
-          active === needle ||
-          active.endsWith(`/${needle}`) ||
-          needle.endsWith(`/${active}`),
-      )
-    )
-      return true
-  }
-  return false
+function fileOverlap(post: PostRecord, subscriber: SubscriberRecord) {
+  const keys = new Set(subscriber.activeFiles.map(fileKey))
+  return post.files.some((file) => {
+    const key = fileKey(file)
+    return key !== null && keys.has(key)
+  })
 }
 
 const POST_FANOUT_RUBRIC =
@@ -207,6 +205,29 @@ export function makeSwarmScorer(input: {
   readonly scope: Scope.Scope
 }) {
   const catchups = new Map<string, Deferred.Deferred<string | undefined>>()
+  const grants = new Map<
+    string,
+    { readonly revision: string; readonly files: readonly FeedFile[] }
+  >()
+  const accessFor = (
+    feedId: string,
+    taskId: string,
+    files: readonly FeedFile[],
+  ) => input.host.access(taskId, { handleId: feedId }, [], files)
+  const visiblePosts = (
+    feedId: string,
+    taskId: string,
+    posts: readonly PostRecord[],
+  ) =>
+    Effect.gen(function* () {
+      const files = posts.flatMap((post) => post.files)
+      const access = yield* accessFor(feedId, taskId, files)
+      return {
+        posts: posts.filter((post) => visibleFiles(post.files, access)),
+        access,
+        files,
+      }
+    })
   const catchupFibers = new Map<string, Fiber.Fiber<void>>()
   const catchupGenerations = new Map<string, number>()
   const catchupKey = (feedId: string, taskId: string) =>
@@ -265,32 +286,41 @@ export function makeSwarmScorer(input: {
       return results
     })
 
-  const buildTrailerNotice = (
-    feed: FeedRecord,
-    taskId: string,
-  ): {
-    readonly text: string
-    readonly fallback: HandleNotifyFallback
-  } | null => {
-    const unread = input.store.unreadScoredFor(feed.feedId, taskId)
-    if (unread.length === 0) return null
-    const top = unread[0]
-    if (top === undefined) return null
-    const extra = unread.length - 1
-    const suffix =
-      extra === 0
-        ? ""
-        : ` (+${String(extra)} more; call tools.swarm.feed_read({feed: "${feed.feedId}"}))`
-    const hasFollowUp = unread.some(
-      (entry) =>
-        entry.score.deliveryMode === "followUp" ||
-        entry.score.deliveryMode === "steer",
-    )
-    return {
-      text: `[feed ${feed.feedId} (${feed.label})] ${top.post.authorLabel}: ${previewOf(top.post.body)}${suffix}`,
-      fallback: hasFollowUp ? "followUp" : "drop",
-    }
-  }
+  const buildTrailerNotice = (feed: FeedRecord, taskId: string) =>
+    Effect.gen(function* () {
+      const entries = input.store.unreadScoredFor(feed.feedId, taskId)
+      const access = yield* accessFor(
+        feed.feedId,
+        taskId,
+        entries.flatMap((entry) => entry.post.files),
+      )
+      const unread = entries.filter((entry) =>
+        visibleFiles(entry.post.files, access),
+      )
+      if (unread.length === 0) return null
+      const top = unread[0]
+      if (top === undefined) return null
+      const extra = unread.length - 1
+      const suffix =
+        extra === 0
+          ? ""
+          : ` (+${String(extra)} more; call tools.swarm.feed_read({feed: "${feed.feedId}"}))`
+      const hasFollowUp = unread.some(
+        (entry) =>
+          entry.score.deliveryMode === "followUp" ||
+          entry.score.deliveryMode === "steer",
+      )
+      return {
+        text: `[feed ${feed.feedId} (${feed.label})] ${top.post.authorLabel}: ${previewOf(top.post.body)}${suffix}`,
+        eventId: JSON.stringify(
+          unread.map((entry) => [entry.post.postId, entry.post.revision]),
+        ),
+        fallback: hasFollowUp ? ("followUp" as const) : ("drop" as const),
+        grantRevision: unread.some((entry) => entry.post.files.length > 0)
+          ? access?.revision
+          : undefined,
+      }
+    })
 
   const scoreAndDeliverPost = (
     feedId: string,
@@ -303,9 +333,17 @@ export function makeSwarmScorer(input: {
       const current = input.store.getPost(postId)
       if (current === undefined || current.revision !== revision) return
       if (feed.mode === "pull_only") return
-      const subscribers = input.store
+      const candidates = input.store
         .activeSubscribersOf(feedId)
         .filter((subscriber) => subscriber.taskId !== current.authorTaskId)
+      const revisions = new Map<string, string>()
+      const subscribers: SubscriberRecord[] = []
+      for (const sub of candidates) {
+        const access = yield* accessFor(feedId, sub.taskId, current.files)
+        if (!visibleFiles(current.files, access)) continue
+        if (access) revisions.set(sub.taskId, access.revision)
+        subscribers.push(sub)
+      }
       if (subscribers.length === 0) return
       const now = yield* Clock.currentTimeMillis
       const parentPost =
@@ -330,7 +368,7 @@ export function makeSwarmScorer(input: {
             readAtMs: null,
             scoredAtMs: now,
           })
-          const notice = buildTrailerNotice(feed, subscriber.taskId)
+          const notice = yield* buildTrailerNotice(feed, subscriber.taskId)
           if (notice !== null)
             yield* input.host.notify({
               handleId: feedId,
@@ -339,6 +377,8 @@ export function makeSwarmScorer(input: {
               fallback: "followUp",
               key: `feed:${feedId}`,
               text: notice.text,
+              eventId: notice.eventId,
+              grantRevision: notice.grantRevision,
             })
         }
         return
@@ -374,7 +414,11 @@ export function makeSwarmScorer(input: {
               subject: postSubjectText(current),
               candidates: toScore.map((subscriber) => ({
                 id: subscriber.taskId,
-                context: subscriberCandidateText(subscriber),
+                context:
+                  subscriberCandidateText(subscriber) +
+                  (fileOverlap(current, subscriber)
+                    ? "\nThis post references a file this subscriber is using."
+                    : ""),
               })),
             })
 
@@ -388,7 +432,14 @@ export function makeSwarmScorer(input: {
         if (liveSub === undefined || liveSub.detachedAtMs !== null) continue
         const urgentReason = fastUrgent.get(subscriber.taskId)
         const modelScore = scored.get(subscriber.taskId)
-        const touchesFile = fileOverlap(current.files, liveSub.activeFiles)
+        const revisionAtScore = revisions.get(subscriber.taskId)
+        if (
+          revisionAtScore &&
+          (yield* accessFor(feedId, subscriber.taskId, current.files))
+            ?.revision !== revisionAtScore
+        )
+          continue
+        const touchesFile = fileOverlap(current, liveSub)
         let score = urgentReason !== undefined ? 1 : (modelScore?.score ?? 0)
         if (touchesFile && score < 0.72) score = Math.min(1, score + 0.25)
         const urgent =
@@ -435,11 +486,12 @@ export function makeSwarmScorer(input: {
             handleId: feedId,
             taskId: subscriber.taskId,
             mode: "steer",
+            grantRevision: revisionAtScore,
             key: `feed:${feedId}:urgent:${current.postId}:r${String(current.revision)}`,
             text: `[urgent feed ${feedId} (${feed.label})${reason === null ? "" : ` — ${reason}`}] ${current.authorLabel}: ${previewOf(current.body, 320)}\nCall tools.swarm.feed_read({feed: "${feedId}"}) for full thread context.`,
           })
         } else if (deliveryMode === "followUp" || deliveryMode === "trailer") {
-          const notice = buildTrailerNotice(feed, subscriber.taskId)
+          const notice = yield* buildTrailerNotice(feed, subscriber.taskId)
           if (notice !== null)
             yield* input.host.notify({
               handleId: feedId,
@@ -448,10 +500,15 @@ export function makeSwarmScorer(input: {
               fallback: notice.fallback,
               key: `feed:${feedId}`,
               text: notice.text,
+              eventId: notice.eventId,
+              grantRevision: notice.grantRevision,
             })
         }
       }
-    }).pipe(Effect.ignore)
+    }).pipe(
+      Effect.tap(() => Effect.sync(() => input.store.scored(postId, revision))),
+      Effect.ignore,
+    )
 
   const inFlightPosts = new Map<
     string,
@@ -504,9 +561,19 @@ export function makeSwarmScorer(input: {
         liveSubBefore.detachedAtMs !== null
       )
         return undefined
-      const recent = input.store
-        .recentPostsOf(feed.feedId, CATCHUP_RECENT_POSTS)
-        .filter((post) => post.authorTaskId !== subscriber.taskId)
+      const {
+        posts: recent,
+        access,
+        files,
+      } = yield* visiblePosts(
+        feed.feedId,
+        subscriber.taskId,
+        input.store
+          .recentPostsOf(feed.feedId, CATCHUP_RECENT_POSTS)
+          .filter((post) => post.authorTaskId !== subscriber.taskId),
+      )
+      if (catchupGenerations.get(key) !== generation) return undefined
+      if (access) grants.set(key, { revision: access.revision, files })
       if (recent.length === 0)
         return `Attached to swarm feed ${feed.feedId} (${feed.label})${feed.topic === null ? "" : ` — ${feed.topic}`}. No prior posts yet; use tools.swarm.feed_post to share findings and tools.swarm.feed_read to pull updates.`
       const now = yield* Clock.currentTimeMillis
@@ -528,6 +595,12 @@ export function makeSwarmScorer(input: {
                 { id: post.postId, score: 1 },
               ]),
             )
+      if (
+        access &&
+        (yield* accessFor(feed.feedId, subscriber.taskId, files))?.revision !==
+          access.revision
+      )
+        return undefined
       const liveFeedAfter = input.store.getFeed(feed.feedId)
       const liveSubAfter = input.store.getSubscriber(
         feed.feedId,
@@ -588,7 +661,7 @@ export function makeSwarmScorer(input: {
           (entry) =>
             `- [${entry.post.postId}${entry.urgent ? " URGENT" : ""}] ${entry.post.authorLabel}: ${previewOf(entry.post.body, 220)}`,
         ),
-        `Use tools.swarm.feed_read({feed: "${feed.feedId}"}) for updates and tools.swarm.feed_post({feed: "${feed.feedId}", body}) to share findings.`,
+        `Use tools.swarm.feed_read({feed: "${feed.feedId}", view: "all"}) to read full posts or filter by tag/kind/author/replyTo/query, tools.swarm.feed_read({feed: "${feed.feedId}"}) for new updates, and tools.swarm.feed_post({feed: "${feed.feedId}", body}) to share findings.`,
       ]
       return lines.join("\n")
     })
@@ -610,6 +683,7 @@ export function makeSwarmScorer(input: {
       const priorFiber = catchupFibers.get(key)
       if (priorFiber !== undefined) yield* Fiber.interrupt(priorFiber)
       if (catchupGenerations.get(key) !== generation) return
+      grants.delete(key)
       const deferred = yield* Deferred.make<string | undefined>()
       catchups.set(key, deferred)
       const fiber = yield* buildCatchupDigest(
@@ -661,7 +735,15 @@ export function makeSwarmScorer(input: {
           subNow.detachedAtMs !== null
         )
           return undefined
-        if (Option.isSome(ready)) return ready.value
+        const grant = grants.get(key)
+        grants.delete(key)
+        if (
+          Option.isSome(ready) &&
+          (!grant ||
+            (yield* accessFor(feedId, taskId, grant.files))?.revision ===
+              grant.revision)
+        )
+          return ready.value
       }
       const feed = input.store.getFeed(feedId)
       const subscriber = input.store.getSubscriber(feedId, taskId)
@@ -672,9 +754,13 @@ export function makeSwarmScorer(input: {
         subscriber.detachedAtMs !== null
       )
         return undefined
-      const recent = input.store
-        .recentPostsOf(feedId, CATCHUP_MAX_ITEMS)
-        .filter((post) => post.authorTaskId !== taskId)
+      const { posts: recent } = yield* visiblePosts(
+        feedId,
+        taskId,
+        input.store
+          .recentPostsOf(feedId, CATCHUP_MAX_ITEMS)
+          .filter((post) => post.authorTaskId !== taskId),
+      )
       if (recent.length === 0)
         return `Attached to swarm feed ${feed.feedId} (${feed.label}). Use tools.swarm.feed_post to share findings and tools.swarm.feed_read to pull updates.`
       const lines = [
@@ -692,6 +778,7 @@ export function makeSwarmScorer(input: {
       const key = catchupKey(feedId, taskId)
       catchupGenerations.set(key, (catchupGenerations.get(key) ?? 0) + 1)
       catchups.delete(key)
+      grants.delete(key)
       const fiber = catchupFibers.get(key)
       if (fiber !== undefined) {
         catchupFibers.delete(key)
@@ -713,6 +800,7 @@ export function makeSwarmScorer(input: {
         if (!key.startsWith(prefix)) continue
         catchupGenerations.set(key, (catchupGenerations.get(key) ?? 0) + 1)
         catchups.delete(key)
+        grants.delete(key)
       }
       for (const [key, fiber] of catchupFibers.entries()) {
         if (!key.startsWith(prefix)) continue
@@ -728,22 +816,98 @@ export function makeSwarmScorer(input: {
         )
     })
 
-  const refreshTrailerAfterRead = (feed: FeedRecord, taskId: string) => {
-    const notice = buildTrailerNotice(feed, taskId)
-    if (notice === null)
-      return input.host.clearNotify({
+  const refreshTrailerAfterRead = (feed: FeedRecord, taskId: string) =>
+    Effect.gen(function* () {
+      const notice = yield* buildTrailerNotice(feed, taskId)
+      if (notice === null) {
+        yield* input.host.clearNotify({
+          handleId: feed.feedId,
+          taskId,
+        })
+        return
+      }
+      yield* input.host.notify({
         handleId: feed.feedId,
         taskId,
+        mode: "trailer",
+        fallback: notice.fallback,
+        key: `feed:${feed.feedId}`,
+        text: notice.text,
+        eventId: notice.eventId,
+        grantRevision: notice.grantRevision,
       })
-    return input.host.notify({
-      handleId: feed.feedId,
-      taskId,
-      mode: "trailer",
-      fallback: notice.fallback,
-      key: `feed:${feed.feedId}`,
-      text: notice.text,
     })
-  }
+
+  const isCoordinatorSubscriber = (
+    feed: FeedRecord,
+    subscriber: { readonly taskId: string; readonly role: string },
+  ) => subscriber.role === "owner" || subscriber.taskId === feed.createdByTaskId
+
+  const notifyPeersSettled = (params: {
+    readonly feedId: string
+    readonly detachedSubscriber: SubscriberRecord | undefined
+    readonly detachedAtMs: number
+  }) =>
+    Effect.gen(function* () {
+      const prior = params.detachedSubscriber
+      if (prior === undefined || prior.detachedAtMs !== null) return
+      const feed = input.store.getFeed(params.feedId)
+      if (feed === undefined || feed.closedAtMs !== null) return
+      if (isCoordinatorSubscriber(feed, prior)) return
+      if (prior.startedAtMs === null && prior.usedFeedAtMs === null) return
+      const subscribers = input.store.subscribersOf(params.feedId)
+      const activePeers = subscribers.filter(
+        (sub) =>
+          sub.detachedAtMs === null && !isCoordinatorSubscriber(feed, sub),
+      )
+      const detachedPeers = subscribers.filter(
+        (sub) =>
+          sub.detachedAtMs !== null &&
+          !isCoordinatorSubscriber(feed, sub) &&
+          (sub.startedAtMs !== null || sub.usedFeedAtMs !== null),
+      )
+      if (activePeers.length !== 1 || detachedPeers.length === 0) return
+      const remaining = activePeers[0]
+      if (remaining === undefined) return
+      const access = yield* accessFor(
+        params.feedId,
+        remaining.taskId,
+        input.store.postFiles([params.feedId]),
+      )
+      const stats = input.store.feedStats(params.feedId, { access })
+      const hasActivity =
+        (stats?.postCount ?? 0) > 0 ||
+        remaining.usedFeedAtMs !== null ||
+        remaining.lastReadAtMs > 0
+      if (!hasActivity) return
+      const labels = detachedPeers
+        .map((sub) => sub.title ?? sub.taskId)
+        .slice(0, 6)
+      const extraCount = detachedPeers.length - labels.length
+      const summary =
+        extraCount > 0
+          ? `${labels.join(", ")}, +${String(extraCount)} more`
+          : labels.join(", ")
+      const noticeText = `[feed ${feed.feedId} (${feed.label})] All other peer subscribers have detached or settled (${summary}). You are the only remaining non-coordinator subscriber. Call tools.swarm.feed_read({feed: "${feed.feedId}"}) to review any unread posts, then wrap up and settle your Task.`
+      yield* Effect.gen(function* () {
+        const delivered = yield* input.host.notify({
+          handleId: feed.feedId,
+          taskId: remaining.taskId,
+          mode: "steer",
+          key: `feed:${feed.feedId}:peers-settled:${remaining.taskId}:${prior.taskId}:${String(params.detachedAtMs)}`,
+          text: noticeText,
+        })
+        if (!delivered)
+          yield* input.host.notify({
+            handleId: feed.feedId,
+            taskId: remaining.taskId,
+            mode: "trailer",
+            fallback: "followUp",
+            key: `feed:${feed.feedId}:peers-settled`,
+            text: noticeText,
+          })
+      }).pipe(Effect.ignore, Effect.forkIn(input.scope))
+    })
 
   return {
     schedulePostScoring,
@@ -752,5 +916,6 @@ export function makeSwarmScorer(input: {
     clearCatchup,
     cancelFeedWork,
     refreshTrailerAfterRead,
+    notifyPeersSettled,
   }
 }

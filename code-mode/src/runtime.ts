@@ -154,14 +154,31 @@ function codeModeBridgeExtensions(
       Effect.tryPromise({
         try: async () => {
           if (!input.placeHost?.waitForChild) throw unavailable("tool")
-          const ids = Schema.decodeUnknownSync(RunnerChildWaitSchema)(value)
+          const decoded = Schema.decodeUnknownSync(RunnerChildWaitSchema)(value)
+          const taskIds = "taskIds" in decoded ? decoded.taskIds : decoded
+          const timeoutMs = "taskIds" in decoded ? decoded.timeoutMs : undefined
+          const deadline =
+            timeoutMs === undefined ? undefined : Date.now() + timeoutMs
           for (;;) {
             context.signal.throwIfAborted()
+            const sliceRequest =
+              deadline === undefined
+                ? taskIds
+                : {
+                    taskIds,
+                    timeoutMs: Math.max(0, Math.ceil(deadline - Date.now())),
+                  }
             const outcome = await input.placeHost.waitForChild(
-              ids,
+              sliceRequest,
               context.signal,
             )
-            if (outcome !== null) return outcome
+            if (outcome !== null) {
+              if ("timedOut" in outcome && outcome.timedOut) {
+                if (deadline !== undefined && Date.now() < deadline) continue
+                return outcome
+              }
+              return outcome
+            }
           }
         },
         catch: placeFailure("read"),
@@ -189,17 +206,49 @@ function codeModeBridgeExtensions(
             onExcessProperty: "error",
           })(value)
           if (request.kind === "select_account") throw unavailable("tool")
-          const reply = await input.placeHost.job(request, context)
-          if (request.kind === "run" && isUnplacedJob(reply)) return reply
-          if (!reply.ok) {
-            const refused = new Error(
-              reply.error.code + ": " + reply.error.message,
-            )
-            if (reply.error.code === "denied")
-              Object.assign(refused, { decided: true })
-            throw refused
+          if (request.kind !== "wait" || request.timeoutMs === undefined) {
+            const reply = await input.placeHost.job(request, context)
+            if (request.kind === "run" && isUnplacedJob(reply)) return reply
+            if (!reply.ok) {
+              const refused = new Error(
+                reply.error.code + ": " + reply.error.message,
+              )
+              if (reply.error.code === "denied")
+                Object.assign(refused, { decided: true })
+              throw refused
+            }
+            return reply
           }
-          return reply
+          const deadline = Date.now() + request.timeoutMs
+          for (;;) {
+            context.signal.throwIfAborted()
+            const remainingMs = Math.max(0, Math.ceil(deadline - Date.now()))
+            const reply = await input.placeHost.job(
+              { ...request, timeoutMs: remainingMs },
+              context,
+            )
+            if (!reply.ok) {
+              const refused = new Error(
+                reply.error.code + ": " + reply.error.message,
+              )
+              if (reply.error.code === "denied")
+                Object.assign(refused, { decided: true })
+              throw refused
+            }
+            if (
+              !("receiptId" in reply) ||
+              [
+                "completed",
+                "failed",
+                "needs_review",
+                "canceled",
+                "unconfirmed",
+              ].includes(reply.state)
+            )
+              return reply
+            if (Date.now() < deadline) continue
+            return { ...reply, timedOut: true as const }
+          }
         },
         catch: placeFailure("run"),
       }),

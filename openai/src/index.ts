@@ -836,6 +836,7 @@ export const openaiTranscriptionService = Provider.make({
       credentialProviderIds: [OPENAI_PROVIDER_ID],
       serviceId: OPENAI_TRANSCRIPTION_SERVICE_ID,
       modelEgress: OPENAI_TRANSCRIPTION_MODEL_EGRESS,
+      execution: { mode: "hosted", residency: "external", network: "brokered" },
       displayName: "OpenAI Transcription",
       description:
         "Uses OpenAI API key auth to transcribe audio for this space.",
@@ -880,6 +881,7 @@ export const openaiCodexTranscriptionService = Provider.make({
       credentialProviderIds: [OPENAI_CODEX_PROVIDER_ID],
       serviceId: OPENAI_CODEX_TRANSCRIPTION_SERVICE_ID,
       modelEgress: OPENAI_CODEX_TRANSCRIPTION_MODEL_EGRESS,
+      execution: { mode: "hosted", residency: "external", network: "brokered" },
       displayName: "ChatGPT Transcription",
       description:
         "Uses ChatGPT OAuth auth to transcribe 24 kHz PCM audio through Codex.",
@@ -1135,6 +1137,7 @@ export const openaiImageService = Provider.make({
   capabilities: [
     {
       type: "image_service",
+      execution: { mode: "hosted", residency: "external", network: "brokered" },
       imageServiceId: OPENAI_IMAGE_SERVICE_ID,
       credentialProviderIds: [OPENAI_PROVIDER_ID],
       serviceId: OPENAI_IMAGE_SERVICE_ID,
@@ -1174,6 +1177,7 @@ export const openaiCodexImageService = Provider.make({
   capabilities: [
     {
       type: "image_service",
+      execution: { mode: "hosted", residency: "external", network: "brokered" },
       imageServiceId: OPENAI_CODEX_IMAGE_SERVICE_ID,
       credentialProviderIds: [OPENAI_CODEX_PROVIDER_ID],
       serviceId: OPENAI_CODEX_IMAGE_SERVICE_ID,

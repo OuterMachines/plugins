@@ -36,7 +36,7 @@ export const NoteInputSchema = Schema.Struct({
     ),
   ),
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)),
-  expiresAt: Schema.optionalKey(TimestampSchema),
+  expiresAt: Schema.optionalKey(Schema.NullOr(TimestampSchema)),
 })
 export type NoteInput = Schema.Schema.Type<typeof NoteInputSchema>
 

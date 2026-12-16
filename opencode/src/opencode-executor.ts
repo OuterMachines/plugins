@@ -501,10 +501,12 @@ function openCodeInstructions(
 }
 
 function workspaceFailure(name: string, message: string) {
-  if (/denied|forbidden|not allowed|read.only|permission/iu.test(message))
-    return workspaceRefusal(
-      "Workspace access denied. Check the Folder and Place permissions.",
+  if (
+    /missing (?:required|key)|required parameter|unexpected (?:parameter|field|property|key|argument)|is unexpected|is missing|unrecognized|invalid (?:.*argument|input|parameter|parameters|type)|must be (?:a |an )?(?:string|number|integer|boolean|array|object)|expected .*(?:received|actual)|provide either path or file_path|cannot read|can only (?:read|write) inside its folder|keeps every command inside its sandbox|leads through a link out of this Task's folder/iu.test(
+      message,
     )
+  )
+    return workspaceRefusal(message)
   if (/checkout|check out/iu.test(message))
     return workspaceRefusal(
       "Check out the Folder with tools.files.task before using the workspace.",
@@ -512,6 +514,10 @@ function workspaceFailure(name: string, message: string) {
   if (/no such file|not found|does not exist|ENOENT/iu.test(message))
     return workspaceRefusal(
       "Workspace file not found. Check the path and the selected Place.",
+    )
+  if (/denied|forbidden|not allowed|read.only|permission/iu.test(message))
+    return workspaceRefusal(
+      "Workspace access denied. Check the Folder and Place permissions.",
     )
   if (/interrupted/iu.test(message))
     return workspaceRefusal(

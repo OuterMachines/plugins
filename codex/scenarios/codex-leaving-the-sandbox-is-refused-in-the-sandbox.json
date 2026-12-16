@@ -145,7 +145,7 @@
         "match": {
           "messageIncludes": [
             "status: failed",
-            "run_refused: Unsupported run() options. Use place, inputs, outputs, sandbox, detached, stdin, tty, require, prefer or resources. A command cannot disable Place restrictions."
+            "run_refused: Unsupported run() options: sandbox_permissions, justification. Use place, inputs, outputs, sandbox, detached, stdin, tty, timeoutMs, require, prefer or resources. A command cannot disable Place restrictions."
           ]
         },
         "timeoutMs": 45000

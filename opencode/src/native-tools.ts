@@ -45,6 +45,7 @@ export const openCodeHarnessToolManifest = (input: {
         type: "object",
         properties: {
           path: stringProperty,
+          file_path: stringProperty,
           offset: numberProperty,
           limit: numberProperty,
           place: placeProperty,
@@ -52,7 +53,7 @@ export const openCodeHarnessToolManifest = (input: {
         required: ["path"],
       },
       annotations: READ_ONLY_TOOL,
-      reads: { paths: ["path"] },
+      reads: { paths: ["filePath", "path", "file_path"] },
     },
     {
       name: "glob",
@@ -111,6 +112,7 @@ export const openCodeHarnessToolManifest = (input: {
         type: "object",
         properties: {
           path: stringProperty,
+          file_path: stringProperty,
           oldString: stringProperty,
           newString: stringProperty,
           replaceAll: booleanProperty,
@@ -119,7 +121,7 @@ export const openCodeHarnessToolManifest = (input: {
         required: ["path", "oldString", "newString"],
       },
       annotations: FILE_EDIT,
-      edits: { paths: ["filePath", "path"] },
+      edits: { paths: ["filePath", "path", "file_path"] },
     },
     {
       name: "write",
@@ -128,13 +130,14 @@ export const openCodeHarnessToolManifest = (input: {
         type: "object",
         properties: {
           path: stringProperty,
+          file_path: stringProperty,
           content: stringProperty,
           place: placeProperty,
         },
         required: ["path", "content"],
       },
       annotations: FILE_REPLACE,
-      edits: { paths: ["filePath", "path"] },
+      edits: { paths: ["filePath", "path", "file_path"] },
     },
   ],
 })

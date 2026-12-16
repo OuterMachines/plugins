@@ -68,9 +68,9 @@ type TaskBrowser = {
   readonly context: Promise<BrowserContext>
   readonly identity: Promise<ChromeIdentity | null>
   readonly tabs: Map<string, BrowserTab>
-  proxy: string | undefined
-  authorityDigest: string | undefined
-  nextTab: number
+  readonly proxy: string | undefined
+  readonly authorityDigest: string | undefined
+  readonly browser: Promise<Browser>
   opening: number
 }
 
@@ -206,13 +206,9 @@ export type TaskBrowsers = ReturnType<typeof createTaskBrowsers>
 
 export const createTaskBrowsers = (target: BrowserTarget) => {
   const tasks = new Map<string, TaskBrowser>()
-  const authorities: Array<{ readonly digest: string; file: string }> = []
-  let browser: Promise<Browser> | undefined
-  let launchedTrust = ""
+  const instances = new Map<string | undefined, Promise<Browser>>()
   let closed = false
   let sweeper: Fiber.Fiber<unknown> | undefined
-
-  const trustedKey = () => authorities.map(({ digest }) => digest).join(",")
 
   const authorityFileOf = async (egress: TaskEgress | undefined) => {
     if (egress?.authority === undefined) return egress?.authorityFile
@@ -224,32 +220,14 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
     return file
   }
 
-  const learnAuthority = (egress: TaskEgress | undefined) =>
+  const authorityOf = (egress: TaskEgress | undefined) =>
     attempt(async () => {
       const file = await authorityFileOf(egress)
       if (file === undefined) return undefined
       const digest = new Bun.CryptoHasher("sha256")
         .update(await Bun.file(file).bytes())
         .digest("hex")
-      const known = authorities.find((entry) => entry.digest === digest)
-      if (known !== undefined) {
-        known.file = file
-        return digest
-      }
-      authorities.push({ digest, file })
-      if (authorities.length > TRUSTED_AUTHORITY_LIMIT) {
-        const activeDigests = new Set(
-          Array.from(tasks.values())
-            .map((task) => task.authorityDigest)
-            .filter((d): d is string => d !== undefined),
-        )
-        const removable = authorities.findIndex(
-          (entry) =>
-            entry.digest !== digest && !activeDigests.has(entry.digest),
-        )
-        if (removable !== -1) authorities.splice(removable, 1)
-      }
-      return digest
+      return { digest, file }
     })
 
   const forgetTask = (task: TaskBrowser) => {
@@ -257,30 +235,39 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
     task.tabs.clear()
   }
 
-  const sharedBrowser = (call: BrowserCall) => {
-    if (browser === undefined) {
-      launchedTrust = trustedKey()
-      const files = authorities.map(({ file }) => file)
-      const launched = call
-        .runtime()
-        .then((runtime) => launchBrowser(target, runtime, files))
-        .catch((cause: unknown) => {
-          throw launchFailure(cause)
-        })
-        .then((started) => {
-          started.on("disconnected", () => {
-            if (browser === launched) browser = undefined
-            for (const task of Array.from(tasks.values())) forgetTask(task)
-          })
-          return started
-        })
-      browser = launched
-      void launched.catch(() => {
-        if (browser === launched) browser = undefined
+  const sharedBrowser = (
+    call: BrowserCall,
+    authority: { digest: string; file: string } | undefined,
+  ) => {
+    const key = authority?.digest
+    const existing = instances.get(key)
+    if (existing) return existing
+    const launched = call
+      .runtime()
+      .then((runtime) =>
+        launchBrowser(
+          target,
+          runtime,
+          authority === undefined ? [] : [authority.file],
+        ),
+      )
+      .catch((cause: unknown) => {
+        throw launchFailure(cause)
       })
-      startSweeping()
-    }
-    return browser
+      .then((started) => {
+        started.on("disconnected", () => {
+          if (instances.get(key) === launched) instances.delete(key)
+          for (const task of Array.from(tasks.values()))
+            if (task.browser === launched) forgetTask(task)
+        })
+        return started
+      })
+    instances.set(key, launched)
+    void launched.catch(() => {
+      if (instances.get(key) === launched) instances.delete(key)
+    })
+    startSweeping()
+    return launched
   }
 
   const startSweeping = () => {
@@ -288,7 +275,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
     sweeper = Effect.runFork(
       Effect.sleep(SWEEP_INTERVAL).pipe(
         Effect.andThen(sweep),
-        Effect.repeat({ until: () => browser === undefined }),
+        Effect.repeat({ until: () => instances.size === 0 }),
         Effect.ensuring(Effect.sync(() => (sweeper = undefined))),
       ),
     )
@@ -300,11 +287,12 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       0,
     )
 
-  const taskBrowser = (call: BrowserCall) => {
-    const existing = tasks.get(call.taskId)
-    if (existing !== undefined) return existing
+  const taskBrowser = (
+    call: BrowserCall,
+    authority: { digest: string; file: string } | undefined,
+  ) => {
     const proxy = call.egress?.proxy
-    const shared = sharedBrowser(call)
+    const shared = sharedBrowser(call, authority)
     const identity = shared.then(readChromeIdentity).catch(() => null)
     const context = Promise.all([shared, identity]).then(
       ([started, presented]) =>
@@ -321,8 +309,8 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       identity,
       tabs: new Map(),
       proxy,
-      authorityDigest: undefined,
-      nextTab: 1,
+      authorityDigest: authority?.digest,
+      browser: shared,
       opening: 0,
     }
     tasks.set(call.taskId, created)
@@ -405,7 +393,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       await presentAsChromeWhileOpen(page, identity).catch(() => {})
     const now = Date.now()
     const tab: BrowserTab = {
-      id: `tab-${task.nextTab++}`,
+      id: `tab-${crypto.randomUUID()}`,
       taskId: task.taskId,
       page,
       createdAt: now,
@@ -448,8 +436,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
         return yield* new BrowserToolError({
           message: "The browser is shut down.",
         })
-      yield* touch(call)
-      const task = taskBrowser(call)
+      const task = yield* currentContext(call, { open: true })
       if (atLimit(task))
         return yield* new BrowserToolError({
           message: `Too many browser tabs are open (${TASK_TAB_LIMIT} per Task, ${INSTANCE_TAB_LIMIT} in all). Close one with browser_close or reuse an open tab.`,
@@ -464,27 +451,44 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       return tab
     })
 
-  const restartLock = Effect.runSync(Semaphore.make(1))
+  const contextLock = Effect.runSync(Semaphore.make(1))
 
-  const touch = (call: BrowserCall) =>
-    restartLock.withPermits(1)(
+  const currentContext = (
+    call: BrowserCall,
+    requested: { open: true } | { tabId: string | undefined },
+  ) =>
+    contextLock.withPermits(1)(
       Effect.gen(function* () {
-        const digest = yield* learnAuthority(call.egress)
-        if (browser !== undefined && trustedKey() !== launchedTrust) {
-          for (const taskId of Array.from(tasks.keys()))
-            yield* closeTask(taskId).pipe(Effect.ignore)
-          yield* closeBrowser
+        const existing = tasks.get(call.taskId)
+        if (!existing && "tabId" in requested)
+          return yield* new BrowserToolError({
+            message:
+              requested.tabId === undefined
+                ? "This Task has no open browser tab. Open one with browser_open."
+                : `This Task's browser tab ${requested.tabId} is no longer available in this Place.`,
+          })
+        const authority = yield* authorityOf(call.egress)
+        if (existing) {
+          if (
+            existing.proxy === call.egress?.proxy &&
+            existing.authorityDigest === authority?.digest
+          )
+            return existing
+          yield* closeTask(call.taskId)
+          return yield* new BrowserToolError({
+            message:
+              "This Task's browser session ended because its web access changed. Open a new tab explicitly.",
+          })
         }
-        const task = tasks.get(call.taskId)
-        if (task !== undefined && digest !== undefined) {
-          task.authorityDigest = digest
+        if (!instances.has(authority?.digest) && instances.size > 0) {
+          yield* closeUnused
+          if (instances.size >= TRUSTED_AUTHORITY_LIMIT)
+            return yield* new BrowserToolError({
+              message:
+                "Too many separate browser sessions are active. Close unused tabs before opening another one.",
+            })
         }
-        const proxy = call.egress?.proxy
-        if (task === undefined || proxy === undefined || task.proxy === proxy)
-          return
-        // Never call setHTTPCredentials() with proxy credentials: it sends Basic auth
-        // to any untrusted origin returning HTTP 401. Recreate the context instead.
-        yield* closeTask(call.taskId)
+        return taskBrowser(call, authority)
       }),
     )
 
@@ -519,9 +523,16 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       (left, right) => left.createdAt - right.createdAt,
     )
 
+  const list = (call: BrowserCall) =>
+    Effect.gen(function* () {
+      if (!tasks.has(call.taskId)) return []
+      yield* currentContext(call, { tabId: undefined })
+      return tabsOf(call.taskId)
+    })
+
   const find = (call: BrowserCall, tabId: string | undefined) =>
     Effect.gen(function* () {
-      yield* touch(call)
+      yield* currentContext(call, { tabId })
       const taskId = call.taskId
       const tabs = tabsOf(taskId)
       const tab =
@@ -548,18 +559,24 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       return tab.id
     })
 
-  const recordingContext = (call: BrowserCall) => () =>
-    sharedBrowser(call).then((started) => started.newContext())
+  const recordingContext = (call: BrowserCall) => async () => {
+    const existing = tasks.get(call.taskId)
+    if (!existing)
+      throw new BrowserToolError({
+        message: "The tab's browser session ended before recording.",
+      })
+    return (await existing.browser).newContext()
+  }
 
-  const closeBrowser = Effect.suspend(() => {
-    const shared = browser
-    browser = undefined
-    return shared === undefined
-      ? Effect.void
-      : attempt(async () => {
-          const started = await shared.catch(() => undefined)
-          await started?.close()
-        }).pipe(Effect.ignore)
+  const closeUnused = Effect.gen(function* () {
+    for (const [key, shared] of instances) {
+      if ([...tasks.values()].some((task) => task.browser === shared)) continue
+      instances.delete(key)
+      yield* attempt(async () => {
+        const started = await shared.catch(() => undefined)
+        await started?.close()
+      }).pipe(Effect.ignore)
+    }
   })
 
   const sweep = Effect.gen(function* () {
@@ -573,7 +590,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
       if (task.tabs.size === 0 && task.opening === 0)
         yield* closeTask(task.taskId).pipe(Effect.ignore)
     }
-    if (tasks.size === 0) yield* closeBrowser
+    yield* closeUnused
   })
 
   const dispose = Effect.gen(function* () {
@@ -581,7 +598,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
     if (sweeper !== undefined) yield* Fiber.interrupt(sweeper)
     for (const taskId of Array.from(tasks.keys()))
       yield* closeTask(taskId).pipe(Effect.ignore)
-    yield* closeBrowser
+    yield* closeUnused
   })
 
   return {
@@ -590,6 +607,7 @@ export const createTaskBrowsers = (target: BrowserTarget) => {
     history,
     find,
     tabsOf,
+    list,
     closeTab,
     recordingContext,
     closeTask,

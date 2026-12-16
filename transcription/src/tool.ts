@@ -1,4 +1,7 @@
-import type { ManagedMcpServerTool } from "@outer/gate/contracts/mcp"
+import {
+  type ManagedMcpToolDescriptor,
+  ProgramJobInputFileSchema,
+} from "@outer/gate/contracts/space-resources"
 import { TranscriptionResultSchema } from "@outer/gate/contracts/dictation-transcription"
 import { Effect, Path, Schema } from "effect"
 
@@ -39,8 +42,8 @@ const AUDIO_MEDIA_TYPES = new Map([
   ["webm", "audio/webm"],
 ])
 
-const inputSchema = () => {
-  const document = Schema.toJsonSchemaDocument(TranscribeAudioSchema)
+const jsonSchema = <A, I>(schema: Schema.Codec<A, I>) => {
+  const document = Schema.toJsonSchemaDocument(schema)
   return Schema.decodeUnknownSync(Schema.JsonObject)(
     Object.keys(document.definitions).length > 0
       ? { ...document.schema, $defs: document.definitions }
@@ -48,11 +51,40 @@ const inputSchema = () => {
   )
 }
 
-export const transcribeAudioDescriptor: ManagedMcpServerTool = {
+export const transcribeFileDescriptor: ManagedMcpToolDescriptor = {
+  name: "transcribe_file",
+  description:
+    "Transcribe a committed audio file with the Space's explicitly selected file transcription service and model. Give source as an authorized Folder alias, relative path and optional revision. An eligible, authorized computer reads verified content in a private offline job. Check the job receipt before retrying. Use transcribe_audio for a local recording or a service with approved external processing.",
+  inputSchema: jsonSchema(
+    Schema.Struct({
+      source: ProgramJobInputFileSchema,
+      mimeType: Schema.NonEmptyString,
+    }),
+  ),
+  outputSchema: jsonSchema(TranscriptionResultSchema),
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  transcription: true,
+  execution: {
+    mode: "distributed",
+    residency: "fleet",
+    network: "locked",
+    effects: "read_only",
+    retry: "reconcile",
+    provider: "transcription_service",
+    files: { source: { direction: "input", key: "audio" } },
+  },
+}
+
+export const transcribeAudioDescriptor: ManagedMcpToolDescriptor = {
   name: "transcribe_audio",
   description:
     "Transcribe an audio file (wav, mp3, m4a, caf, aiff, webm, ogg, flac), such as a voice memo, to text with this Space's dictation service. Give the file's absolute path; files the person sent are under .outer/files/ in the Task's folder. Use place to specify where the file is. By default it is read from the Place selected for this Attempt.",
-  inputSchema: inputSchema(),
+  inputSchema: jsonSchema(TranscribeAudioSchema),
   annotations: {
     readOnlyHint: true,
     destructiveHint: false,

@@ -21,6 +21,7 @@
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "@outer/authoring": "workspace:*",
+    "@outer/effect-drizzle-sqlite": "workspace:*",
     "@outer/gate": "workspace:*",
     "@outer/utils": "workspace:*",
     "drizzle-orm": "catalog:",

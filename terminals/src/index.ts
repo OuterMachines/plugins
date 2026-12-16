@@ -4,6 +4,7 @@ import {
   DESCRIBED_TOOLS,
   LIST_TOOL,
   OPEN_TOOL,
+  READ_TOOL,
 } from "@outermachines/terminals/tools"
 import {
   TERMINALS_PLUGIN_ID,
@@ -80,13 +81,33 @@ export default definePlugin({
             "linux-arm64-glibc": placeServer,
             "linux-x64-glibc": placeServer,
           },
-          tools: terminalTools,
+          tools: terminalTools.map((tool) =>
+            tool.name === READ_TOOL
+              ? {
+                  ...tool,
+                  execution: {
+                    mode: "pinned",
+                    residency: "fleet",
+                    network: "inherit",
+                    effects: "read_only",
+                    retry: "idempotent",
+                  },
+                }
+              : tool,
+          ),
           needs: ["commands"],
           serves: "task",
           review: "reuse",
           describes: [...DESCRIBED_TOOLS],
           wake: LIST_TOOL,
-          handles: { argument: "terminal", list: LIST_TOOL },
+          handles: {
+            scope: "place",
+            argument: "terminal",
+            list: LIST_TOOL,
+            sharing: "exclusive",
+            inherit: "none",
+            releaseOn: "attempt_stop",
+          },
           commands: [
             {
               command: "terminal",

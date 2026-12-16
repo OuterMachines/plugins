@@ -9,7 +9,14 @@ In `program_run`, open a terminal on the selected Place with
 `await tools.terminals.terminal_open({label: "build"})`. The optional `place`
 selects a different Place by id. You can also supply `command` and `folder`.
 The result includes the screen and terminal id, such as `t-k3m9qa`. Later
-calls use the id alone. Outer remembers which Place holds it.
+calls use the id alone. Outer remembers which Place holds it even if a
+later turn runs on a different computer.
+
+If a connection breaks while sending a line, wait for the original computer
+to return and use `tools.terminals.terminal_read({ terminal: id })`.
+Check the screen and the command's effects before sending anything again.
+If the terminal ended, report the loss. Opening another terminal starts a
+separate shell.
 
 In a place that asks (Ask for approval or Approve for me) the terminal's
 prompt is Outer's, not a shell's: each line you send runs as its own
